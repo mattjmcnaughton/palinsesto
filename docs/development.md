@@ -56,6 +56,16 @@ uv run uvicorn palinsesto.app:app --port 55438
 
 Provision the fixture's identity once, with `uv run python -m palinsesto.bootstrap --issuer http://127.0.0.1:55439 --subject synthetic-user`. Then open http://127.0.0.1:55438, sign in, and in Settings enter the fake's client ID `0123456789abcdef0123456789abcdef` and secret `fedcba9876543210fedcba9876543210`. Never expose the auto-approving OIDC fixture publicly. In an orb, run these with `amp orb service start`.
 
+## Measure first
+
+In production each SQL statement is a round trip from the Box to Neon, about 30 ms, so a request's statement count is most of its time. Python time and response size matter next, because the desk response carries the whole catalog and log book.
+
+- `tests/integration/test_read_cost.py` pins the statements each request runs, in `BUDGET`, and checks that they stay the same on a desk with 30 closed weeks. Change a number there on purpose, never to make a test pass.
+- `src/lib/coldLoad.test.tsx` pins the GETs each screen makes on a cold load: the session, then the desk.
+- When a write changes the desk, its response is the new desk, so the browser applies it and doesn't read again.
+- Do work per record with dicts built once, never by scanning every row for each record.
+- Responses over 1 KB are gzipped, and hashed `/assets/` files are cached for a year.
+
 ## Migrations
 
 Import tables in `palinsesto.models` so Alembic sees them. Create a migration with `uv run alembic revision --autogenerate --rev-id 000N -m …`, review it, and bump `SCHEMA_REVISION` in `routers/health.py`.

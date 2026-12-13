@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "../../routes/__root";
-import { demoDesk, mockApi, withCurrentWeek } from "../mocks/api";
+import { expect, userEvent, within } from "storybook/test";
+import { conversation, demoDesk, mockApi, producer, withCurrentWeek } from "../mocks/api";
 
 // The whole app as the browser sees it: sign-in gate, then the desk.
 const meta = {
@@ -32,6 +33,33 @@ export const AlbumRecord: Story = {
   },
 };
 export const Settings: Story = { args: { screen: "settings" } };
+
+const openProducer: Story["play"] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(await canvas.findByRole("button", { name: /Producer/ }));
+  await expect(await canvas.findByRole("complementary", { name: "Producer" })).toBeVisible();
+};
+/** The Producer drawer, fresh: suggestions and the model key it runs on. */
+export const ProducerEmpty: Story = { play: openProducer };
+/** A reply with a drafted Pick and memory waiting for approval. */
+export const ProducerWithDrafts: Story = {
+  parameters: { msw: mockApi({ conversation }) },
+  play: openProducer,
+};
+/** What it knows: memories to keep or dismiss. */
+export const ProducerMemories: Story = {
+  play: async (context) => {
+    await openProducer(context);
+    await userEvent.click(
+      within(context.canvasElement).getByRole("tab", { name: /What it knows/ }),
+    );
+  },
+};
+/** No model key yet: turns are refused until the operator provisions one. */
+export const ProducerNoKey: Story = {
+  parameters: { msw: mockApi({ producer: { ...producer, model_key: { state: "missing" } } }) },
+  play: openProducer,
+};
 /** A new Workspace: nothing in the catalog and Dead air on the log. */
 export const EmptyDesk: Story = {
   parameters: {

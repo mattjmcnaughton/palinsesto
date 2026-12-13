@@ -119,6 +119,13 @@ async def unlink(
     )
 
 
+@router.delete("/picks/{album_id}")
+async def remove_pick(
+    workspace_id: UUID, album_id: UUID, session: Session, token: Token
+):
+    return await desk.write(session, token, workspace_id, desk.remove_pick(album_id))
+
+
 @router.put("/policy")
 async def policy(workspace_id: UUID, body: PolicyInput, session: Session, token: Token):
     change = desk.set_policy(Policy(**body.model_dump()))

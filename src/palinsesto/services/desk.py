@@ -22,12 +22,15 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
+from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import albums, service_links
+from palinsesto.models.producer import picks
 from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
+from palinsesto.repositories import producer as producer_repo
 from palinsesto.services.access import (
     AuthenticatedActor,
     RejectionError,
@@ -89,6 +92,13 @@ async def ensure_open_week(session, workspace) -> None:
     )
 
 
+def picks_of(data: dict) -> list[p.Pick]:
+    return [
+        p.Pick(x["album_id"], x["reason"], date.fromisoformat(x["picked_on"]))
+        for x in data["picks"]
+    ]
+
+
 def view(data: dict, policy: r.Policy) -> dict:
     """The desk as the browser reads it: records plus what the engine derives."""
     desk = domain(data, policy)
@@ -99,7 +109,7 @@ def view(data: dict, policy: r.Policy) -> dict:
         "policy": asdict(policy),
         "current_week_id": current.id,
         "week_numbers": {w.id: w.number for w in desk.weeks},
-        "candidates": [asdict(c) for c in r.candidates(desk)],
+        "candidates": [asdict(c) for c in p.candidates(desk, picks_of(data))],
         "checks": [asdict(c) for c in r.checks(desk, current)],
         "spotify": public_connection(connection),
         "sync": public_sync(data.pop("sync", None)),
@@ -137,11 +147,12 @@ def public_sync(run) -> dict | None:
 
 
 async def load(session, workspace_id: int) -> dict:
-    """The desk's records plus the latest sync run."""
+    """The desk's records plus the latest sync run and the Workspace's Picks."""
     data = await repo.load(session, workspace_id)
     data["sync"] = await jobs.latest(
         session, workspace_id, SYNC_KIND, stale_after=settings.job_stale_after
     )
+    data["picks"] = await producer_repo.picks_of(session, workspace_id)
     return data
 
 
@@ -325,10 +336,9 @@ def add_entry(album_uuid: UUID):
         existing = await entries_of(session, week["id"])
         if any(e["album_id"] == album for e in existing):
             return
-        desk = domain(
-            await repo.load(session, workspace["id"]), policy_of(workspace["policy"])
-        )
-        entry = r.entry_for(desk, str(album_uuid))
+        data = await load(session, workspace["id"])
+        desk = domain(data, policy_of(workspace["policy"]))
+        entry = p.entry_for(desk, picks_of(data), str(album_uuid))
         await session.execute(
             insert(log_entries).values(
                 week_id=week["id"],
@@ -492,5 +502,40 @@ def record_sent(sent: dict):
         await session.execute(
             update(weeks).where(weeks.c.id == week["id"]).values(sent=sent)
         )
+
+    return change
+
+
+def add_pick(album_uuid: UUID, reason: str):
+    """Put an album in the Picks lane with the sourced reason the owner approved."""
+
+    async def change(session, workspace):
+        album = await album_or_404(session, workspace["id"], album_uuid)
+        exists = await session.scalar(
+            select(picks.c.id).where(
+                picks.c.workspace_id == workspace["id"], picks.c.album_id == album
+            )
+        )
+        if exists:
+            raise RejectionError("already_picked", "That album is already a Pick.", 409)
+        await session.execute(
+            insert(picks).values(
+                workspace_id=workspace["id"], album_id=album, reason=reason
+            )
+        )
+
+    return change
+
+
+def remove_pick(album_uuid: UUID):
+    async def change(session, workspace):
+        album = await album_or_404(session, workspace["id"], album_uuid)
+        result = await session.execute(
+            delete(picks).where(
+                picks.c.workspace_id == workspace["id"], picks.c.album_id == album
+            )
+        )
+        if not result.rowcount:
+            raise not_found("pick")
 
     return change

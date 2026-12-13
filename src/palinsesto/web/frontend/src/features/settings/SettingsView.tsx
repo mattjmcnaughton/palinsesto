@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Policy } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { ApiKeys } from "./ApiKeys";
 import { SpotifySetup } from "./SpotifySetup";
 
 type NumKey = { [K in keyof Policy]: Policy[K] extends number ? K : never }[keyof Policy];
@@ -98,6 +99,9 @@ export function SettingsView() {
 
           <h2>Services</h2>
           <SpotifySetup />
+
+          <h2>Agents</h2>
+          <ApiKeys />
 
           <h2>Rotation policy</h2>
           <p className="dim">The rules every log is checked against on the meter bridge.</p>

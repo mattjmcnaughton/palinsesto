@@ -33,6 +33,19 @@ class Settings(BaseSettings):
     job_stale_after: float = 600
     # How often the runner checks the queue without being woken.
     job_poll_interval: float = 30
+    # The Producer (built-in agent). Each User's turns run on their own
+    # OpenRouter key, which the operator provisions with a spend limit
+    # (python -m palinsesto.model_keys) using the management key below. There
+    # is no shared key. `stub` is a deterministic test model for local work.
+    producer_model: str = "openai/gpt-6-luna"
+    openrouter_api_url: str = "https://openrouter.ai/api/v1"
+    openrouter_management_key: SecretStr = SecretStr("")
+    # Web search and page fetch through OpenRouter's Exa engine. Off by default:
+    # OpenRouter's zero-data-retention routing covers the model, not Exa, which
+    # keeps its own retention. Production turns it on (Matt approved).
+    producer_web_tools: bool = False
+    producer_daily_messages: int = 200
+    producer_reply_timeout: int = 90
 
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/palinsesto"

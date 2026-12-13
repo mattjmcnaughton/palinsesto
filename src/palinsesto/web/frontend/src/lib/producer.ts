@@ -1,0 +1,129 @@
+// The Producer as the API returns it, and its streamed turns.
+import { ApiError, csrfToken } from "./api";
+
+export interface Proposal {
+  id: string;
+  tool: "propose_pick" | "propose_genre";
+  state: "pending" | "applied" | "dismissed";
+  interface: "producer" | "mcp" | "api";
+  error: string | null;
+  created_at: string;
+  album_id: string | null;
+  spotify_ref: string | null;
+  title: string;
+  artists: string[];
+  year: number | null;
+  genre: string | null;
+  image_url: string | null;
+  reason: string;
+}
+export interface Memory {
+  id: string;
+  text: string;
+  state: "proposed" | "kept" | "dismissed";
+  interface: "producer" | "mcp" | "api";
+  created_at: string;
+}
+export interface ModelKey {
+  state: "missing" | "provisioned";
+  hint?: string;
+  limit_usd?: string | null;
+  limit_reset?: string | null;
+}
+export interface Overview {
+  proposals: Proposal[];
+  memories: Memory[];
+  model_key: ModelKey;
+  provider: string;
+  web_tools: boolean;
+}
+export type Card = ({ kind: "proposal" } & Proposal) | ({ kind: "memory" } & Memory);
+export interface Message {
+  role: "owner" | "producer";
+  content: string;
+  cards: Card[];
+  /** Tool lines while a reply streams; never stored. */
+  tools?: { name: string; status: "started" | "done" | "failed" }[];
+  error?: string;
+}
+
+/** What each tool line says while it runs. */
+export const TOOL_LABELS: Record<string, string> = {
+  read_desk: "Reading this week's desk",
+  search_library: "Searching your Library",
+  read_taste: "Reading your guidance, memories and log book",
+  read_log_book: "Reading the log book",
+  search_spotify: "Matching on Spotify",
+  list_proposals: "Checking open proposals",
+  propose_pick: "Proposing a Pick",
+  propose_genre: "Proposing a genre",
+  propose_memory: "Proposing a memory",
+};
+
+export type TurnEvent =
+  | { event: "delta"; data: { text: string } }
+  | { event: "tool"; data: { name: string; status: "started" | "done" | "failed" } }
+  | { event: "proposal"; data: Proposal }
+  | { event: "memory"; data: Memory }
+  | { event: "done"; data: { conversation_id: string } }
+  | { event: "error"; data: { code: string; message: string } };
+
+/** Send one message and call `on` for each server-sent event until the turn ends. */
+export async function streamTurn(
+  workspaceId: string,
+  content: string,
+  on: (event: TurnEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/workspaces/${workspaceId}/producer/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+      body: JSON.stringify({ content }),
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    });
+  } catch {
+    throw new ApiError(null, "network_unavailable", "Could not reach Palinsesto. Try again.");
+  }
+  if (!response.ok || !response.body) {
+    let code = `http_${response.status}`;
+    let message = "The Producer couldn't start.";
+    try {
+      const detail = (await response.json())?.detail;
+      if (detail?.code) code = detail.code;
+      if (detail?.message) message = detail.message;
+    } catch {
+      // Not JSON.
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end = buffer.indexOf("\n\n");
+    while (end >= 0) {
+      const frame = parseFrame(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+      if (frame) on(frame);
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+export function parseFrame(frame: string): TurnEvent | null {
+  let event = "";
+  let data = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event: ")) event = line.slice(7);
+    else if (line.startsWith("data: ")) data = line.slice(6);
+  }
+  if (!event || !data) return null;
+  return { event, data: JSON.parse(data) } as TurnEvent;
+}

@@ -12,6 +12,7 @@
  */
 import { http, HttpResponse, delay } from "msw";
 import type { Desk, SpotifyErrorCode, SpotifyStatus, SyncRun } from "../../lib/desk";
+import type { Message, Overview } from "../../lib/producer";
 import fixture from "./desk.json";
 
 export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
@@ -29,6 +30,8 @@ export const setup = {
 type Choice<T> = T | "loading" | "failed" | "signed_out";
 interface Options {
   desk?: Choice<Desk>;
+  producer?: Choice<Overview>;
+  conversation?: Message[];
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
@@ -74,6 +77,76 @@ const SEARCH = [
   },
 ];
 
+const albumNamed = (title: string) =>
+  Object.values(demoDesk.albums).find((a) => a.title === title) ??
+  Object.values(demoDesk.albums)[0];
+const proposed = albumNamed("Promises");
+
+/** The Producer with Matt's own model key, one Pick and one memory waiting. */
+export const producer: Overview = {
+  model_key: { state: "provisioned", hint: "…a1b2", limit_usd: "10", limit_reset: "monthly" },
+  provider: "openai/gpt-6-luna",
+  web_tools: false,
+  proposals: [
+    {
+      id: "7f0c2a52-0000-4000-8000-0000000000p1",
+      tool: "propose_pick",
+      state: "pending",
+      interface: "producer",
+      error: null,
+      created_at: "2026-12-12T21:04:00+00:00",
+      album_id: proposed.id,
+      spotify_ref: null,
+      title: proposed.title,
+      artists: ["Synthetic Artist"],
+      year: 2021,
+      genre: null,
+      image_url: null,
+      reason: "Synthetic reason: slow and spacious, it suits a late Sunday hour.",
+    },
+  ],
+  memories: [
+    {
+      id: "7f0c2a52-0000-4000-8000-0000000000m1",
+      text: "Likes one long ambient record to close the week.",
+      state: "proposed",
+      interface: "producer",
+      created_at: "2026-12-12T21:04:00+00:00",
+    },
+    {
+      id: "7f0c2a52-0000-4000-8000-0000000000m2",
+      text: "Skips live albums unless asked.",
+      state: "kept",
+      interface: "producer",
+      created_at: "2026-12-01T10:00:00+00:00",
+    },
+  ],
+};
+
+/** A finished turn: the owner's ask and the Producer's reply with its drafts. */
+export const conversation: Message[] = [
+  { role: "owner", content: "Find one pick for this week from my Library.", cards: [] },
+  {
+    role: "producer",
+    content:
+      "From your Library, **Promises** fits the late slot you keep for quiet records. I drafted it as a Pick, and noted that you like to close the week with something long.",
+    cards: [
+      { kind: "proposal", ...producer.proposals[0] },
+      { kind: "memory", ...producer.memories[0] },
+    ],
+  },
+];
+
+const API_KEYS = [
+  {
+    id: "7f0c2a52-0000-4000-8000-0000000000k1",
+    name: "Claude Code",
+    hint: "9f3c",
+    created_at: "2026-12-10T18:00:00+00:00",
+    last_used_at: "2026-12-12T20:15:00+00:00",
+  },
+];
+
 export function mockApi(options: Options = {}) {
   const desk = options.desk ?? demoDesk;
   const base = "/api/workspaces/:workspace";
@@ -84,6 +157,15 @@ export function mockApi(options: Options = {}) {
     http.get(`${base}/desk`, () => answer(desk)),
     http.get(`${base}/spotify/setup`, () => answer(options.setup ?? setup)),
     http.post(`${base}/spotify/search`, () => HttpResponse.json(SEARCH)),
+    http.get(`${base}/producer`, () => answer(options.producer ?? producer)),
+    http.get(`${base}/producer/usage`, () => HttpResponse.json({ usd_month: 0.42, limit_usd: 10 })),
+    http.get(`${base}/producer/conversation`, () =>
+      HttpResponse.json({
+        id: options.conversation?.length ? "7f0c2a52-0000-4000-8000-0000000000c1" : null,
+        messages: options.conversation ?? [],
+      }),
+    ),
+    http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");
       console.info("[storybook write]", request.method, path);

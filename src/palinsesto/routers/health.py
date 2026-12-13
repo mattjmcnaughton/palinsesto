@@ -7,7 +7,7 @@ router = APIRouter(tags=["health"])
 
 # Bump deliberately when adopting a new schema; rollback compatibility must be
 # assessed before changing this contract. Connectivity alone cannot admit traffic.
-SCHEMA_REVISION = "0003"
+SCHEMA_REVISION = "0004"
 
 
 @router.get("/healthz")

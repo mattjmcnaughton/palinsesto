@@ -72,10 +72,8 @@ class CatalogTool:
 
 
 async def mix_settings(session, workspace_id: int) -> dict:
-    """The owner's guidance and sliders (daily mixes, migration 0002)."""
-    # Until daily mixes lands, its read does not exist yet.
-    read = getattr(desk_repo, "mix_settings", None)
-    return dict(await read(session, workspace_id)) if read else {}
+    """The owner's guidance and sliders, as Daily mixes stores them."""
+    return dict(await desk_repo.mix_settings(session, workspace_id))
 
 
 # --- reads ----------------------------------------------------------------------

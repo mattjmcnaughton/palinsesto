@@ -1,11 +1,9 @@
 """producer: picks, proposals, memories, conversations, api and model keys
 
 Revision ID: 0004
-Revises: 0001
+Revises: 0003
 
-Additive: new tables, a defaulted column, and a wider lane CHECK. Lands after
-daily mixes (0002) and jobs (0003); set down_revision to "0003" when rebasing
-onto them.
+Additive: new tables, a defaulted column, and a wider lane CHECK.
 """
 
 import sqlalchemy as sa
@@ -14,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision = "0004"
-down_revision = "0001"
+down_revision = "0003"
 branch_labels = None
 depends_on = None
 

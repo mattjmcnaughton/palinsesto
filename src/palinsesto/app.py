@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -34,6 +35,12 @@ def create_app() -> FastAPI:
 
     app.state.auth_settings = settings
     app.state.oidc_provider = OIDCProvider(settings)
+
+    # The desk response carries the whole catalog and log book (about 600 KB
+    # after three years) on every read and write; gzip cuts it about sixfold, and
+    # the script threefold. It holds no secret: the CSRF token travels only in
+    # the small session response, below the minimum size.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     @app.middleware("http")
     async def private_api_responses(request, call_next):

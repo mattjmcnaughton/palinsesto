@@ -17,13 +17,21 @@ FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 # written for.
 BACKEND_PREFIXES = frozenset({"api", "auth", "healthz", "readyz"})
 
+# Vite names every file under assets/ by its content hash, so a URL never changes
+# meaning and browsers may keep it for good. index.html still revalidates, so a
+# deploy reaches the next page load.
+IMMUTABLE = "public, max-age=31536000, immutable"
+
 
 class SPAStaticFiles(StaticFiles):
     """Serve client-side routes while preserving API and missing-asset errors."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
+            if path.startswith("assets/") and response.status_code in (200, 304):
+                response.headers["Cache-Control"] = IMMUTABLE
+            return response
         except HTTPException as exc:
             if exc.status_code != 404 or not _is_spa_navigation(path, scope):
                 raise

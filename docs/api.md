@@ -20,7 +20,7 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null).
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null).
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk 
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a catalog album |
 | DELETE | `/albums/{album_id}/links/{service}` | | Unpatch a service link |
 | PUT | `/policy` | full policy | Replace the rotation policy (422 if minimum ≥ maximum) |
+| DELETE | `/picks/{album_id}` | | Remove a Pick |
 
 ## Spotify
 
@@ -54,3 +55,26 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | POST | `/spotify/daily/{day}` | Send a nonempty daily mix in order. Only updates that date’s private playlist. The desk returns `daily[day]` with `album_ids` and `sent`. |
 | POST | `/spotify/send` | Create or replace the open week's private playlist; records `sent` |
 | DELETE | `/spotify` | Forget the credentials and token; the catalog and links stay |
+
+## Producer
+
+Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn without the User's model key answers 403 `model_key_required`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `` | `{proposals, memories, model_key, provider, web_tools}` |
+| GET | `/usage` | Spend this month and the key's limit |
+| GET, DELETE | `/conversation` | The current conversation (kept 30 days), or clear it |
+| POST | `/messages` | `{text}`: a streamed turn (SSE events `delta`, `tool`, `proposal`, `memory`, `done`, `error`) |
+| POST | `/proposals/{id}/apply`, `/proposals/{id}/dismiss` | Apply a Proposal (returns the desk) or dismiss it |
+| POST | `/memories/{id}/keep`, `/memories/{id}/dismiss` | Keep or dismiss a Memory |
+
+## API keys and tools
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET, POST | `/api/api-keys` | List keys, or `{name}` to make one; the token is returned once |
+| DELETE | `/api/api-keys/{id}` | Revoke |
+| GET | `/api/tools` | The tool catalog with JSON schemas (`Authorization: Bearer pal_…`) |
+| POST | `/api/tools/{name}` | Run a tool with its arguments as the body |
+| POST | `/mcp` | The same catalog over MCP (streamable HTTP); see `technical/mcp-clients.md` |

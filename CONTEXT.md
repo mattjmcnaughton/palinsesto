@@ -15,7 +15,7 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Week | Seven days from a Monday, numbered by ISO week. Exactly one week is on the desk (open); closed weeks are in the log book. |
 | Log, program log | The open week's albums in air order, with each album's in-time on the clock. |
 | Log entry | An album on a week's log, with its lane, reason, and later a verdict and note. |
-| Lane (rotation category) | Why an album is a candidate. **Currents**: new releases within the currents window by an artist with another album in the Library. **First plays**: saved or playlisted albums by artists never logged. **Gold**: heavy-rotation albums past the cooldown. **Recurrents**: more from artists marked keep. **Search** (`manual`): added by hand. |
+| Lane (rotation category) | Why an album is a candidate. **Currents**: new releases within the currents window by an artist with another album in the Library. **First plays**: saved or playlisted albums by artists never logged. **Gold**: heavy-rotation albums past the cooldown. **Recurrents**: more from artists marked keep. **Picks** (`pick`): albums the owner approved from the Producer, each with its sourced reason; no weekly minimum. **Search** (`manual`): added by hand. |
 | Candidate | An album the engine puts in a lane this week, with a reason built only from the owner's own facts, never "recommended for you". |
 | Reason | The sentence explaining a candidate, such as "Heavy rotation in week 40. Off the log 7 weeks." It is kept on the log entry. |
 | Skip | Hide a candidate for this week only. |
@@ -30,3 +30,10 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
 | Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |
 | Outputs | The services an album record is patched to, shown on its record. |
+| Producer | The built-in agent in a drawer beside every screen. It reads the desk, Library, log book and Spotify search, and drafts Proposals and Memories. It never changes anything itself. |
+| Pick | An album the owner approved from a Proposal. It sits in the Picks lane, ahead of the engine's lane for that album, until the album is logged in a week that closes after the pick day. |
+| Proposal | A write drafted by the Producer, MCP or the tools API: a Pick (catalog album or Spotify ref, with a reason) or a genre for an album. Pending until the owner applies or dismisses it in the browser. |
+| Memory | A short fact about the owner's taste. Agents propose memories; only kept memories reach the Producer. Memory belongs to the User. |
+| Tool catalog | The one set of tools (reads plus drafting writes) served to the Producer, over REST at `/api/tools` and over MCP at `/mcp`. |
+| API key | A `pal_` bearer token an owner makes in Settings > Agents for an outside agent. It works only on `/api/tools` and `/mcp`, and can draft but never apply. |
+| Model key | The User's own OpenRouter key with a spending limit, provisioned by the operator. The Producer runs only on it, routed to zero-data-retention endpoints. |

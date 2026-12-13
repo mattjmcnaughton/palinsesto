@@ -23,11 +23,12 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 - **Sign-in admission (decided: Matt only for now):** as in Accanto, two gates. The verified email must be on `OIDC_ALLOWED_EMAILS`, and an operator must first provision the exact Auth0 issuer and subject with `python -m palinsesto.bootstrap`, which creates the User and its Workspace. Sign-in never creates accounts.
 - **Where the engine runs:** the candidate engine and policy checks are Python (`domains/rotation.py`). The desk API returns candidates and checks with the records, and the browser only displays them.
 - **Week numbers** are ISO week numbers of the week's Monday.
-- **Agent, MCP and API:** once Accanto proves its design, copy it. That design is in `docs/prd/02-agent-access.md` and `docs/tdds/03-agent-access.md` on Accanto's `transactions-inbox` branch (PR #39), discussed in [this Accanto thread](https://ampcode.com/threads/T-01a200e9-cc7d-7328-aa9e-238b59f1a420). In short:
-  - One service-level tool catalog, exposed as REST, as MCP at `/mcp` (API-key bearer tokens), and through a built-in pydantic-ai sidebar agent.
-  - Writes are only proposed by default.
-
-  Leave room for this design, but don't build it before Accanto finishes.
+- **Agent, MCP and API (decided, built):** copied from Accanto's design (PRD 02 and TDD 03 on Accanto PR #39), with Koach's MCP mount.
+  - One tool catalog (`services/tools.py`), exposed to the built-in Producer, as REST at `/api/tools` and as MCP at `/mcp`, both with API-key bearer tokens.
+  - Writes are only drafted as Proposals; the owner applies them in the browser. Memory is per User, proposed by agents and kept by the owner.
+  - Zero-data-retention providers only. Each User has their own OpenRouter key with a spending limit, as in Aleph; there is no shared key.
+  - Web search and fetch would go through OpenRouter's server tools with `engine=exa`, so no separate Exa key. OpenRouter's ZDR setting covers model inference only; Exa calls follow OpenRouter's Exa account and Exa's terms, and Exa offers ZDR only on its own Growth plan. Web tools stay off (`PRODUCER_WEB_TOOLS=false`) until Matt accepts that or picks another route. Fetched pages are untrusted input.
+  - Agent suggestions land in a Picks lane with no weekly minimum. Discogs and Last.fm stay out.
 
 ## Data sources (decided)
 
@@ -50,4 +51,4 @@ Spotify is the Library's source. Matt later allowed MusicBrainz for genre tags (
 2. Done. Backend: User, Workspace, Auth0 sign-in and sessions (follow Accanto's `services/access.py` and `oidc.py`). Then the catalog, weeks, log entries, verdicts and policy API, with the candidate engine as a pure domain module.
 3. Integrations: the Spotify connection (signals, search, discographies and playlist export) with a fake server for tests. Done in the first pass, ahead of order, once the data source was decided.
 4. Deploy as an Amp Box with Neon and Auth0, following `docs/technical/box-operations.md` in Accanto.
-5. Agent, MCP and API with keys, once Accanto has proven them.
+5. Done. The Producer, MCP and the tools API with keys, and the Picks lane.

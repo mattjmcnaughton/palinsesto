@@ -298,6 +298,18 @@
 .producer-toggle {
   white-space: nowrap;
 }
+/* On the light Daily mixes header, an outlined blue button like its links. */
+.studio .producer-toggle {
+  background: transparent;
+  color: var(--blue);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 14px;
+}
+.studio .producer-toggle:is(:hover, [aria-expanded="true"]) {
+  background: var(--blue);
+  color: var(--paper);
+}
 @media (max-width: 560px) {
   /* Full screen on a phone, over the Daily mixes tabs below the hero. */
   .producer {

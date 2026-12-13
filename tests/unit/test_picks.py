@@ -14,7 +14,6 @@ def desk(albums, past=()):
         albums={a.id: a for a in albums},
         weeks=(*past, r.Week("now", MONDAY, (), False)),
         policy=r.Policy(),
-        signals=r.Signals(),
     )
 
 

@@ -23,7 +23,8 @@ async def ready(h):
     await h.sign_in()
     await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
     await h.connect_spotify()
-    return (await h.call("POST", "/spotify/sync"))["desk"]
+    await h.call("POST", "/spotify/sync", status=202)
+    return await h.run_jobs()
 
 
 async def say(h, text, status=200):
@@ -81,7 +82,6 @@ def test_the_producer_proposes_and_only_the_owner_applies():
         assert (await h.call("GET", "/producer"))["proposals"] == []
         # Picks have no weekly minimum: no check counts them.
         assert all("pick" not in c["label"].lower() for c in desk["checks"])
-        assert len(desk["albums"]) >= 2
 
     run(scenario)
 

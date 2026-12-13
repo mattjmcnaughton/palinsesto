@@ -589,14 +589,14 @@
       "note": "",
       "links": [
         {
-          "service": "spotify",
-          "ref": "spotify:album:l6vcTQh89aLQNAHCDcTMb8",
-          "matched_by": "import"
-        },
-        {
           "service": "bandcamp",
           "ref": "nalasinephro.bandcamp.com/album/endlessness",
           "matched_by": "manual"
+        },
+        {
+          "service": "spotify",
+          "ref": "spotify:album:l6vcTQh89aLQNAHCDcTMb8",
+          "matched_by": "import"
         }
       ]
     },
@@ -814,14 +814,14 @@
       "note": "",
       "links": [
         {
-          "service": "spotify",
-          "ref": "spotify:album:HWlM7WR6j8r4zg1OdstmF0",
-          "matched_by": "import"
-        },
-        {
           "service": "bandcamp",
           "ref": "jdilla.bandcamp.com/album/donuts",
           "matched_by": "manual"
+        },
+        {
+          "service": "spotify",
+          "ref": "spotify:album:HWlM7WR6j8r4zg1OdstmF0",
+          "matched_by": "import"
         }
       ]
     },
@@ -1119,14 +1119,14 @@
       "note": "",
       "links": [
         {
-          "service": "spotify",
-          "ref": "spotify:album:4dwlqLK7knIJwZ0V6hajAL",
-          "matched_by": "import"
-        },
-        {
           "service": "bandcamp",
           "ref": "madvillain.bandcamp.com/album/madvillainy",
           "matched_by": "manual"
+        },
+        {
+          "service": "spotify",
+          "ref": "spotify:album:4dwlqLK7knIJwZ0V6hajAL",
+          "matched_by": "import"
         }
       ]
     },
@@ -1388,14 +1388,14 @@
       "note": "Movement 6 is the one. Play it loud.",
       "links": [
         {
-          "service": "spotify",
-          "ref": "spotify:album:8bSB4hyDEbkpMfCJyvwZKP",
-          "matched_by": "import"
-        },
-        {
           "service": "bandcamp",
           "ref": "luakabop.bandcamp.com/album/promises",
           "matched_by": "manual"
+        },
+        {
+          "service": "spotify",
+          "ref": "spotify:album:8bSB4hyDEbkpMfCJyvwZKP",
+          "matched_by": "import"
         }
       ]
     },
@@ -1994,6 +1994,13 @@
     }
   ],
   "sync": null,
+  "picks": [
+    {
+      "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
+      "reason": "Synthetic note: a quiet record for this week's late hours.",
+      "picked_on": "2026-12-13"
+    }
+  ],
   "policy": {
     "min_hours": 4,
     "max_hours": 8,
@@ -2017,6 +2024,12 @@
     "34d39b5d-9f50-55bc-9871-a7fbb79eaa02": 47
   },
   "candidates": [
+    {
+      "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
+      "lane": "pick",
+      "reason": "Synthetic note: a quiet record for this week's late hours.",
+      "rank": 1
+    },
     {
       "album_id": "5f3b1815-41e9-5007-8a98-209d9f3f6783",
       "lane": "recurrent",
@@ -2147,12 +2160,6 @@
       "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
       "lane": "first",
       "reason": "Never logged. Rock, 2026.",
-      "rank": 0
-    },
-    {
-      "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
-      "lane": "first",
-      "reason": "Never logged. Folk, 2026.",
       "rank": 0
     },
     {

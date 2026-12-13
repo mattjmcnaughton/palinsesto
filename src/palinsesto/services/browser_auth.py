@@ -122,20 +122,20 @@ async def provision(session, issuer, subject, *, name="My desk", time_zone=None)
 async def account_metadata(session, actor):
     async with session.begin():
         await revalidate_actor(session, actor)
-        user = await session.scalar(
-            select(users.c.uuid).where(users.c.id == actor.user_id)
-        )
+        # One query: every page load waits on this before it can read the desk.
         workspace = (
             (
                 await session.execute(
-                    select(workspaces).where(workspaces.c.owner_id == actor.user_id)
+                    select(workspaces, users.c.uuid.label("user_uuid"))
+                    .join(users, users.c.id == workspaces.c.owner_id)
+                    .where(workspaces.c.owner_id == actor.user_id)
                 )
             )
             .mappings()
             .one()
         )
         return {
-            "user": {"id": str(user)},
+            "user": {"id": str(workspace["user_uuid"])},
             "workspace": {
                 "id": str(workspace["uuid"]),
                 "name": workspace["name"],

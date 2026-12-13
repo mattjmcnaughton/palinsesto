@@ -8,7 +8,17 @@ from dataclasses import asdict, fields
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import (
+    BigInteger,
+    Integer,
+    column,
+    delete,
+    func,
+    insert,
+    select,
+    update,
+    values,
+)
 
 from palinsesto.domains import rotation as r
 from palinsesto.models.accounts import workspaces
@@ -126,9 +136,12 @@ async def write(session, actor, workspace_uuid, change) -> dict:
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_week(session, workspace)
         await change(session, workspace)
-        workspace = await owned_workspace(session, actor, workspace_uuid)
+        # The lock still holds, so only the policy can have changed.
+        policy = await session.scalar(
+            select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
+        )
         data = await repo.load(session, workspace["id"])
-    return view(data, policy_of(workspace["policy"]))
+    return view(data, policy_of(policy))
 
 
 def not_found(what: str):
@@ -169,12 +182,17 @@ async def entries_of(session, week_id):
 
 
 async def renumber(session, ordered_ids: list[int]) -> None:
-    for position, entry_id in enumerate(ordered_ids):
-        await session.execute(
-            update(log_entries)
-            .where(log_entries.c.id == entry_id)
-            .values(position=position)
-        )
+    """Number the entries in order with one statement, at any length of week."""
+    if not ordered_ids:
+        return
+    order = values(
+        column("id", BigInteger), column("position", Integer), name="ordered"
+    ).data([(entry_id, position) for position, entry_id in enumerate(ordered_ids)])
+    await session.execute(
+        update(log_entries)
+        .where(log_entries.c.id == order.c.id)
+        .values(position=order.c.position)
+    )
 
 
 # Changes. Each takes (session, workspace) once bound to its arguments.

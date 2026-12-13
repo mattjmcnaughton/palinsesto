@@ -45,12 +45,16 @@ async def load(session, workspace_id: int) -> dict:
         .order_by(album_artists.c.position),
     )
 
-    def links_of(column, key):
-        return [
+    # Group once: scanning every row per record grows with the square of the data.
+    linked: dict[tuple[str, int], list[dict]] = {}
+    for r in links:
+        column = "album_id" if r["album_id"] is not None else "artist_id"
+        linked.setdefault((column, r[column]), []).append(
             {"service": r["service"], "ref": r["ref"], "matched_by": r["matched_by"]}
-            for r in links
-            if r[column] == key
-        ]
+        )
+
+    def links_of(column, key):
+        return linked.get((column, key), [])
 
     credited: dict[int, list[str]] = {}
     for c in credit_rows:
@@ -69,6 +73,9 @@ async def load(session, workspace_id: int) -> dict:
         .where(weeks.c.workspace_id == workspace_id)
         .order_by(log_entries.c.position),
     )
+    entries_by_week: dict[int, list] = {}
+    for e in entry_rows:
+        entries_by_week.setdefault(e["week_id"], []).append(e)
     signal = (
         (
             await session.execute(
@@ -131,8 +138,7 @@ async def load(session, workspace_id: int) -> dict:
                         "verdict": e["verdict"],
                         "note": e["note"],
                     }
-                    for e in entry_rows
-                    if e["week_id"] == w["id"]
+                    for e in entries_by_week.get(w["id"], [])
                 ],
             }
             for w in week_rows

@@ -51,7 +51,7 @@ tests/
 - **Catalog first:** albums and artists are Palinsesto's records; Spotify is a `service_link` child row. Weeks and log entries never store a service ID.
 - **Secrets:** the Spotify client secret and refresh token are sealed with Fernet (`CONNECTION_SECRET_KEY`) and never returned or logged. Spotify failures become safe error codes (`integrations/spotify.ERRORS`).
 - **Integrations** live in `integrations/<provider>.py` and are tested against a fake server in `tests/fakes/`. Mark tests that reach a real service `@pytest.mark.external`.
-- **Agent, MCP and API keys** are not built yet. They will copy Accanto's design once proven there; `services/access.py` is where API-key and MCP credentials will join browser sessions.
+- **Producer, MCP and API keys:** one tool catalog (`services/tools.py`) serves the Producer, `/api/tools` and `/mcp`. Agent writes only draft Proposals; the owner applies them in the browser. The Producer runs on each User's own OpenRouter key with zero data retention.
 - **DTOs** are Pydantic models for API I/O, separate from database tables.
 - Use synthetic data only in fixtures, stories and screenshots.
 
@@ -62,3 +62,4 @@ tests/
 - `docs/development.md`: setup, local sign-in, Storybook, tests; read its "Measure first" section before changing a read, a write or the desk response
 - `docs/api.md`: API reference
 - `docs/technical/box-operations.md`: the planned Amp Box deployment (not deployed yet)
+- `docs/technical/mcp-clients.md`: connecting outside agents with an API key

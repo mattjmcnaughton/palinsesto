@@ -43,7 +43,11 @@ it.each<[Screen, string[]]>([
   ["log", ["/api/auth/session", desk]],
   ["book", ["/api/auth/session", desk]],
   ["library", ["/api/auth/session", desk]],
-  ["settings", ["/api/auth/session", desk, `/api/workspaces/${WORKSPACE}/spotify/setup`]],
+  // Settings lists the owner's API keys under Agents.
+  [
+    "settings",
+    ["/api/auth/session", desk, `/api/workspaces/${WORKSPACE}/spotify/setup`, "/api/api-keys"],
+  ],
 ])("a cold %s screen reads only what it shows", async (name, expected) => {
   expect(await readsOnLoad(name)).toEqual(expected);
 });

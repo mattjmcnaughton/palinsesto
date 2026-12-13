@@ -10,8 +10,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from palinsesto.config import settings
 from palinsesto.db import async_session
 from palinsesto.logging import configure_logging
+from palinsesto.mcp_server import LazyMCP, MountMCP
 from palinsesto.oidc import OIDCProvider
-from palinsesto.routers import browser_auth, desk, health, spotify
+from palinsesto.routers import browser_auth, desk, health, producer, spotify
 from palinsesto.services.access import RejectionError
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.spotify import SYNC_KIND, sync_step
@@ -28,7 +29,8 @@ async def lifespan(app: FastAPI):
     await runner.start()
     app.state.wake_jobs = runner.wake
     try:
-        yield
+        async with app.state.mcp.serving():
+            yield
     finally:
         app.state.wake_jobs = None
         await runner.stop()
@@ -88,6 +90,15 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(desk.router)
     app.include_router(spotify.router)
+    app.include_router(producer.router)
+
+    # MCP at /mcp, dispatched before routing so the SPA never answers it.
+    # Factories read app state on each call, so tests can swap the database.
+    app.state.mcp = LazyMCP(
+        lambda: getattr(app.state, "sessions", async_session),
+        lambda: spotify.connection_for(app),
+    )
+    app.add_middleware(MountMCP, mcp=app.state.mcp)
 
     # Mount frontend static files (only serves if dist/ exists)
     mount_frontend(app)

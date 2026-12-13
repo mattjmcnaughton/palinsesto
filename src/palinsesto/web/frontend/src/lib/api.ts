@@ -21,6 +21,7 @@ let csrf = "";
 export const setCsrf = (token: string) => {
   csrf = token;
 };
+export const csrfToken = () => csrf;
 
 async function apiError(response: Response): Promise<ApiError> {
   let code = `http_${response.status}`;

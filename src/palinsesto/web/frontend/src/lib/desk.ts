@@ -12,7 +12,7 @@ export type GenreId =
   | "ambient"
   | "hiphop"
   | "unsorted";
-export type Lane = "current" | "first" | "gold" | "recurrent" | "manual";
+export type Lane = "current" | "first" | "gold" | "recurrent" | "pick" | "manual";
 export type Verdict = "heavy" | "keep" | "pulled";
 
 export interface ServiceLink {
@@ -135,6 +135,8 @@ export interface Desk {
   current_week_id: string;
   week_numbers: Record<string, number>;
   candidates: Candidate[];
+  /** Albums the owner approved from the Producer, newest first. */
+  picks: { album_id: string; reason: string; picked_on: string }[];
   checks: Check[];
   spotify: SpotifyStatus;
   sync: SyncRun | null;
@@ -176,6 +178,12 @@ export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: s
     name: "Recurrents",
     code: "REC",
     desc: "More from artists you kept in rotation.",
+  },
+  {
+    id: "pick",
+    name: "Picks",
+    code: "PCK",
+    desc: "Found by the Producer and approved by you, each with its source. No weekly minimum.",
   },
 ];
 export const laneCode = (l: Lane) =>

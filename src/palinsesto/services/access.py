@@ -1,13 +1,14 @@
 """Credential resolution and Workspace authorization shared by every adapter.
 
-Browser sessions are the only credential today. API keys and MCP will be added
-here as further credential kinds once Accanto has proven that design; every
-service already takes an AuthenticatedActor rather than an HTTP request.
+Two credential kinds: browser sessions, and API keys (services/api_keys.py),
+which work only on the tool catalog over REST and MCP. Every service takes an
+AuthenticatedActor rather than an HTTP request. `interface` says who acts:
+the owner in the browser, the Producer, or an outside agent over MCP or REST.
 """
 
 import hashlib
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
@@ -15,6 +16,7 @@ from uuid import UUID
 from sqlalchemy import insert, select, update
 
 from palinsesto.models.accounts import sessions, workspaces
+from palinsesto.models.producer import api_keys
 
 
 class RejectionError(Exception):
@@ -23,12 +25,19 @@ class RejectionError(Exception):
         super().__init__(message)
 
 
+Interface = Literal["browser", "producer", "mcp", "api"]
+
+
 @dataclass(frozen=True)
 class AuthenticatedActor:
     user_id: int
-    credential_kind: Literal["session"]
+    credential_kind: Literal["session", "api_key"]
     credential_uuid: UUID
     credential_digest: str = field(repr=False)
+    interface: Interface = field(default="browser", compare=False)
+
+    def acting_as(self, interface: Interface) -> "AuthenticatedActor":
+        return replace(self, interface=interface)
 
 
 def digest(value: str) -> str:
@@ -60,6 +69,24 @@ async def resolve_actor(session, token: str, *, lock=False) -> AuthenticatedActo
 
 
 async def revalidate_actor(session, actor: AuthenticatedActor, *, lock=False):
+    if actor.credential_kind == "api_key":
+        # Checked on every call, so revoking a key stops its agent at once.
+        row = (
+            (
+                await session.execute(
+                    select(api_keys).where(api_keys.c.uuid == actor.credential_uuid)
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if (
+            not row
+            or row["digest"] != actor.credential_digest
+            or row["revoked_at"] is not None
+        ):
+            raise invalid_credential()
+        return actor
     query = select(sessions).where(sessions.c.uuid == actor.credential_uuid)
     if lock:
         query = query.with_for_update()

@@ -14,6 +14,7 @@ import { LogBookView } from "../book/LogBookView";
 import { DailyMix } from "../daily/DailyMix";
 import { LibraryView } from "../library/LibraryView";
 import { LogView } from "../log/LogView";
+import { ProducerPanel } from "../producer/ProducerPanel";
 import { SettingsView } from "../settings/SettingsView";
 
 export type Screen = "daily" | "log" | "book" | "library" | "settings";
@@ -57,6 +58,19 @@ export function Shell({
     );
 
   // Command line: find an album in the catalog and add it.
+  // The Producer drawer, open across screens; Cmd/Ctrl+J toggles it.
+  const [producer, setProducer] = useState(false);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key === "j" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setProducer((open) => !open);
+      }
+    };
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, []);
+
   const [q, setQ] = useState("");
   const [hit, setHit] = useState(0);
   const cmd = useRef<HTMLInputElement>(null);
@@ -113,6 +127,15 @@ export function Shell({
             />
             {connected ? "Spotify connected" : "Connect Spotify"}
           </a>
+          <button
+            type="button"
+            className="btn producer-toggle"
+            aria-expanded={producer}
+            title="Producer (Cmd+J)"
+            onClick={() => setProducer((open) => !open)}
+          >
+            Producer
+          </button>
         </div>
       </header>
 
@@ -229,6 +252,8 @@ export function Shell({
           )}
         </footer>
       )}
+
+      {producer && <ProducerPanel onClose={() => setProducer(false)} />}
 
       {toast && (
         <output className={`toast${toast.error ? " err" : ""}`} key={toast.id}>

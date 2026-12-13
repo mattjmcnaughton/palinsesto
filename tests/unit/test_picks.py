@@ -1,0 +1,62 @@
+"""The Picks lane on small hand-built desks."""
+
+from datetime import date, timedelta
+
+from palinsesto.domains import picks as p
+from palinsesto.domains import rotation as r
+
+MONDAY = date(2026, 11, 16)
+
+
+def desk(albums, past=()):
+    return r.Desk(
+        artists={"a": "A", "b": "B"},
+        albums={a.id: a for a in albums},
+        weeks=(*past, r.Week("now", MONDAY, (), False)),
+        policy=r.Policy(),
+        signals=r.Signals(),
+    )
+
+
+def album(id_, artist="a"):
+    return r.Album(id_, id_.title(), (artist,), date(2001, 1, 1), 2700, "jazz")
+
+
+def test_a_pick_wins_over_the_engine_lane_until_it_is_logged():
+    fresh, heavy = album("fresh"), album("heavy", "b")
+    past = r.Week(
+        "w6",
+        MONDAY - timedelta(weeks=6),
+        (r.Entry("heavy", "gold", "", "heavy"),),
+        True,
+    )
+    d = desk([fresh, heavy], past=[past])
+    # Without Picks, the engine puts them in First plays and Gold.
+    assert {c.album_id: c.lane for c in p.candidates(d, [])} == {
+        "fresh": "first",
+        "heavy": "gold",
+    }
+    chosen = [
+        p.Pick("heavy", "#2 on a list.", MONDAY - timedelta(days=3)),
+        p.Pick("fresh", "#9 on a list.", MONDAY - timedelta(days=9)),
+    ]
+    found = p.candidates(d, chosen)
+    # Newest Pick first, each once, with the owner's approved reason.
+    assert [(c.album_id, c.lane, c.reason) for c in found] == [
+        ("heavy", "pick", "#2 on a list."),
+        ("fresh", "pick", "#9 on a list."),
+    ]
+    assert p.entry_for(d, chosen, "fresh") == r.Entry("fresh", "pick", "#9 on a list.")
+
+    # Logged in a week that closed after the Pick, it is spent: the engine
+    # decides again. Heavy's logging six weeks ago came before its Pick.
+    logged = r.Week(
+        "w1", MONDAY - timedelta(weeks=1), (r.Entry("fresh", "pick", ""),), True
+    )
+    later = desk([fresh, heavy], past=[past, logged])
+    assert [c.album_id for c in p.candidates(later, chosen) if c.lane == "pick"] == [
+        "heavy"
+    ]
+    assert p.entry_for(later, chosen, "fresh").lane != "pick"
+    # A Pick for an album no longer in the catalog is ignored.
+    assert p.candidates(desk([fresh]), [p.Pick("gone", "x", MONDAY)])[0].lane == "first"

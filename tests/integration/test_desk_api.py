@@ -53,6 +53,7 @@ class Harness:
             connection_secret_key=Fernet.generate_key().decode(),
             spotify_accounts_url=spotify.ACCOUNTS,
             spotify_api_url=spotify.API,
+            producer_model="stub",
         )
         app = self.app = create_app()
         app.state.auth_settings = self.config
@@ -108,6 +109,13 @@ class Harness:
         )
         assert response.status_code == status, response.text
         return response.json()
+
+    async def call_root(self, method, path, status=200, **kwargs):
+        response = await self.browser.request(
+            method, path, headers=self.headers, **kwargs
+        )
+        assert response.status_code == status, response.text
+        return response.json() if response.content else None
 
     async def connect_spotify(self):
         """Click Connect, follow Spotify's consent, and come back to Settings."""

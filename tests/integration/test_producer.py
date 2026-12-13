@@ -1,0 +1,277 @@
+"""The Producer, API keys, the tool catalog over REST and MCP, and model keys.
+
+Same harness as test_desk_api: real Postgres, synthetic sign-in, fake Spotify.
+The Producer runs on the stub model (services/stub_model.py), so every turn
+calls real catalog tools without a network.
+"""
+
+import json
+
+import httpx
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from palinsesto.models.producer import model_keys
+from palinsesto.services import model_keys as model_key_service
+from tests.integration.test_desk_api import CREDENTIALS, run
+
+
+async def ready(h):
+    """A signed-in owner with Spotify connected and a synced Library."""
+    await h.provision()
+    await h.sign_in()
+    await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+    await h.connect_spotify()
+    return (await h.call("POST", "/spotify/sync"))["desk"]
+
+
+async def say(h, text, status=200):
+    """Send one message and return its SSE events as (name, data) pairs."""
+    response = await h.browser.post(
+        h.path("/producer/messages"), headers=h.headers, json={"content": text}
+    )
+    assert response.status_code == status, response.text
+    if status != 200:
+        return response.json()
+    events = []
+    for frame in response.text.split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in frame.splitlines() if ": " in line)
+        if "event" in lines:
+            events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def picks(desk):
+    return {
+        c["album_id"]: c["reason"] for c in desk["candidates"] if c["lane"] == "pick"
+    }
+
+
+def test_the_producer_proposes_and_only_the_owner_applies():
+    async def scenario(h):
+        desk = await ready(h)
+        events = await say(h, "Find me a pick for this week")
+        names = [name for name, _ in events]
+        assert names[-1] == "done", events
+        assert ("tool", {"name": "propose_pick", "status": "done"}) in events
+        [card] = [data for name, data in events if name == "proposal"]
+        assert card["state"] == "pending"
+        assert card["reason"] == "From your Library. Never logged."
+        # Drafting changed nothing on the desk.
+        assert picks(await h.call("GET", "/desk")) == {}
+
+        # The card survives a reload with the reply.
+        talk = await h.call("GET", "/producer/conversation")
+        assert [m["role"] for m in talk["messages"]] == ["owner", "producer"]
+        assert talk["messages"][1]["cards"][0]["id"] == card["id"]
+
+        desk = await h.call("POST", f"/producer/proposals/{card['id']}/apply")
+        album = card["album_id"]
+        assert picks(desk) == {album: "From your Library. Never logged."}
+        # A Pick keeps its lane and sourced reason on the log.
+        desk = await h.call("POST", "/log/entries", json={"album_id": album})
+        entry = desk["weeks"][-1]["entries"][-1]
+        assert (entry["lane"], entry["reason"]) == (
+            "pick",
+            "From your Library. Never logged.",
+        )
+        # Applying twice is refused; the pane no longer lists it.
+        await h.call("POST", f"/producer/proposals/{card['id']}/apply", status=409)
+        assert (await h.call("GET", "/producer"))["proposals"] == []
+        # Picks have no weekly minimum: no check counts them.
+        assert all("pick" not in c["label"].lower() for c in desk["checks"])
+        assert len(desk["albums"]) >= 2
+
+    run(scenario)
+
+
+def test_memories_are_kept_only_after_approval():
+    async def scenario(h):
+        await ready(h)
+        events = await say(h, "remember I love 70s dub")
+        [memory] = [data for name, data in events if name == "memory"]
+        assert memory["state"] == "proposed"
+        listed = (await h.call("GET", "/producer"))["memories"]
+        assert [(m["text"], m["state"]) for m in listed] == [
+            ("I love 70s dub", "proposed")
+        ]
+        kept = await h.call("POST", f"/producer/memories/{memory['id']}/keep")
+        assert kept["state"] == "kept"
+        await h.call("POST", f"/producer/memories/{memory['id']}/keep", status=409)
+        # Read back through the catalog: approved memories are the owner's text.
+        taste = json.loads(
+            next(
+                d["text"]
+                for n, d in await say(h, "[tool read_taste {}]")
+                if n == "delta"
+            )
+        )
+        assert taste["memories"] == [{"owner_text": "I love 70s dub"}]
+        forgotten = await h.call("POST", f"/producer/memories/{memory['id']}/dismiss")
+        assert forgotten["state"] == "dismissed"
+
+    run(scenario)
+
+
+def test_api_keys_reach_the_catalog_over_rest_and_mcp_but_never_apply():
+    async def scenario(h):
+        await ready(h)
+        made = await h.call_root(
+            "POST", "/api/api-keys", status=201, json={"name": "Claude Code"}
+        )
+        token = made["token"]
+        assert token.startswith("pal_")
+        listed = await h.call_root("GET", "/api/api-keys")
+        assert [k["name"] for k in listed] == ["Claude Code"]
+        assert all("token" not in k for k in listed)
+
+        agent = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=h.app),
+            base_url=h.oidc.origin,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        async with agent, h.app.state.mcp.serving():
+            tools = (await agent.get("/api/tools")).json()["tools"]
+            names = {t["name"] for t in tools}
+            assert {"read_desk", "propose_pick", "propose_memory"} <= names
+            assert not any("key" in n or "apply" in n for n in names)
+
+            found = await agent.post(
+                "/api/tools/search_spotify", json={"query": "brass"}
+            )
+            ref = found.json()["albums"][0]["spotify_ref"]
+            drafted = await agent.post(
+                "/api/tools/propose_pick",
+                json={"spotify_ref": ref, "reason": "#3 on a synthetic list."},
+            )
+            assert drafted.status_code == 200, drafted.text
+            assert drafted.json()["proposed"] is True
+            proposal = drafted.json()["proposal_id"]
+            # A key is not a browser credential: it cannot apply its own draft.
+            refused = await agent.post(h.path(f"/producer/proposals/{proposal}/apply"))
+            assert refused.status_code == 401
+            bad = await agent.post("/api/tools/propose_pick", json={"reason": "x"})
+            assert bad.status_code == 422
+
+            mcp_headers = {"Accept": "application/json, text/event-stream"}
+            listing = await agent.post(
+                "/mcp",
+                headers=mcp_headers,
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            )
+            assert listing.status_code == 200, listing.text
+            assert listing.headers["cache-control"] == "no-store"
+            mcp_tools = {t["name"] for t in listing.json()["result"]["tools"]}
+            assert mcp_tools == names
+            called = await agent.post(
+                "/mcp",
+                headers=mcp_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "propose_memory",
+                        "arguments": {"text": "Sundays lean quiet."},
+                    },
+                },
+            )
+            result = called.json()["result"]
+            assert result["structuredContent"]["proposed"] is True
+            # Browsers are refused at /mcp.
+            browser = await agent.post(
+                "/mcp", headers={**mcp_headers, "Origin": h.oidc.origin}, json={}
+            )
+            assert browser.status_code == 403
+
+            # The owner sees both drafts and applies the Pick, importing it.
+            pane = await h.call("GET", "/producer")
+            assert [p["interface"] for p in pane["proposals"]] == ["api"]
+            assert [m["interface"] for m in pane["memories"]] == ["mcp"]
+            desk = await h.call("POST", f"/producer/proposals/{proposal}/apply")
+            titles = {desk["albums"][a]["title"] for a in picks(desk)}
+            assert titles == {"Brass Weather"}
+
+            await h.call_root("DELETE", f"/api/api-keys/{made['id']}", status=204)
+            assert (await agent.get("/api/tools")).status_code == 401
+            revoked = await agent.post(
+                "/mcp",
+                headers=mcp_headers,
+                json={"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+            )
+            assert revoked.status_code == 401
+
+    run(scenario)
+
+
+def test_a_real_model_needs_the_users_own_provisioned_key():
+    async def scenario(h):
+        await ready(h)
+        h.config.producer_model = "openai/gpt-6-luna"
+        h.config.openrouter_management_key = SecretStr("sk-or-v1-management-synth")
+        refused = await say(h, "hello", status=403)
+        assert refused["detail"]["code"] == "model_key_required"
+
+        secret = "sk-or-v1-" + "synthetic" * 6
+        seen = []
+
+        def openrouter(request: httpx.Request) -> httpx.Response:
+            seen.append((request.method, request.url.path))
+            if request.method == "POST":
+                body = json.loads(request.content)
+                assert body["limit"] == 5.0 and body["limit_reset"] == "weekly"
+                return httpx.Response(
+                    201, json={"key": secret, "data": {"hash": "h-synthetic"}}
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "usage_daily": 0.01,
+                        "usage_monthly": 1.25,
+                        "limit": 5,
+                        "limit_remaining": 3.75,
+                        "limit_reset": "weekly",
+                    }
+                },
+            )
+
+        transport = httpx.MockTransport(openrouter)
+        session = await h.call("GET", "/producer")
+        assert session["model_key"] == {"state": "missing"}
+        async with h.sessions() as db:
+            from decimal import Decimal
+
+            provisioned = await model_key_service.provision(
+                db, h.workspace, Decimal(5), "weekly", h.config, transport
+            )
+        assert provisioned == {
+            "hint": secret[-4:],
+            "limit_usd": "5",
+            "limit_reset": "weekly",
+        }
+        pane = await h.call("GET", "/producer")
+        assert pane["model_key"]["hint"] == secret[-4:]
+        assert secret not in json.dumps(pane)
+        async with h.sessions() as db:
+            # Other tests' Users share the database: take this run's key.
+            stored = (
+                (
+                    await db.execute(
+                        select(model_keys).order_by(model_keys.c.id.desc()).limit(1)
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        assert secret not in stored["ciphertext"]
+        fernet = Fernet(h.config.connection_secret_key.get_secret_value())
+        decrypted = fernet.decrypt(stored["ciphertext"])
+        assert decrypted.decode() == secret
+
+        h.app.state.openrouter_transport = transport
+        spend = await h.call("GET", "/producer/usage")
+        assert (spend["usd_month"], spend["limit_usd"]) == (1.25, 5)
+
+    run(scenario)

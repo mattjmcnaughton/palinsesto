@@ -21,9 +21,10 @@ GENRE_NAMES = {
     "hiphop": "Hip-hop",
     "unsorted": "Unsorted",
 }
-# Candidate lanes, then `manual` for an album added by search or by hand.
+# Candidate lanes, then `pick` (an album the owner approved from the Producer,
+# see domains/picks.py) and `manual` for an album added by search or by hand.
 CANDIDATE_LANES = ("current", "first", "gold", "recurrent")
-LANES = (*CANDIDATE_LANES, "manual")
+LANES = (*CANDIDATE_LANES, "pick", "manual")
 # heavy: a keeper. keep: more from this artist. pulled: not for me.
 VERDICTS = ("heavy", "keep", "pulled")
 MONTHS = [

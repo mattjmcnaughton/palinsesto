@@ -21,10 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from palinsesto.domains.rotation import Policy
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.producer import picks
 from palinsesto.models.weeks import log_entries, weeks
-from palinsesto.repositories import desk as repo
 from palinsesto.services.browser_auth import provision
-from palinsesto.services.desk import view
+from palinsesto.services.desk import load, view
 
 
 def stable(kind: str, key: str):
@@ -138,7 +138,17 @@ async def build(seed: dict, url: str) -> dict:
                         note=e.get("note", ""),
                     )
                 )
-        data = {**await repo.load(session, workspace), "sync": None}
+        # One Pick the owner approved from the Producer, on an album never logged.
+        logged = {e["albumId"] for w in seed["weeks"] for e in w["entries"]}
+        picked = next(k for k in seed["albums"] if k not in logged)
+        await session.execute(
+            insert(picks).values(
+                workspace_id=workspace,
+                album_id=album_ids[picked],
+                reason="Synthetic note: a quiet record for this week's late hours.",
+            )
+        )
+        data = {**await load(session, workspace), "sync": None}
         await conn.rollback()
     await engine.dispose()
     synced = datetime.fromisoformat(seed["signals"]["syncedAt"]).replace(tzinfo=UTC)

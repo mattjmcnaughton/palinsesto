@@ -369,6 +369,11 @@ class SpotifyConnection:
                 )
         return result
 
+    async def lookup(self, actor, workspace_uuid, ref: str) -> RemoteAlbum:
+        """One Spotify album, read without importing it."""
+        workspace, api = await self._session_api(actor, workspace_uuid)
+        return await self._call(workspace, api.album(ref))
+
     async def import_album(self, actor, workspace_uuid, ref: str) -> UUID:
         """Make a catalog record from a Spotify album; Spotify becomes one link."""
         workspace, api = await self._session_api(actor, workspace_uuid)

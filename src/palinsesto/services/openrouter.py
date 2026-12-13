@@ -1,0 +1,119 @@
+"""The Producer's model: one OpenRouter model per User key, zero data retention.
+
+After Accanto's services/openrouter.py. Every request is routed only to
+zero-data-retention endpoints that do not collect data. The key is always the
+calling User's own provisioned key; there is no shared key, so the provider
+never falls back to OPENROUTER_API_KEY from the environment.
+
+Web search and page fetch are OpenRouter server tools on the Exa engine,
+billed to the same key. OpenRouter's ZDR routing does not cover Exa, which
+keeps its own retention policy, so they are added only when
+PRODUCER_WEB_TOOLS is on. Their results reach the model inside OpenRouter, not
+through Palinsesto, so the instructions mark them as untrusted.
+"""
+
+import hashlib
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr
+
+if TYPE_CHECKING:
+    from pydantic_ai.models import Model
+
+STUB_MODEL_ID = "stub"
+# One built model per active key, so each turn does not open a new HTTP pool.
+_cache: dict[tuple[str, str, bool], Any] = {}
+MAX_CACHED = 64
+
+# Server tools appended to every request when web tools are on.
+WEB_TOOLS = [
+    {
+        "type": "openrouter:web_search",
+        "parameters": {"engine": "exa", "max_results": 8, "max_uses": 4},
+    },
+    {
+        "type": "openrouter:web_fetch",
+        "parameters": {"engine": "exa", "max_uses": 3, "max_content_tokens": 20000},
+    },
+]
+
+
+class ProducerUnavailableError(Exception):
+    """The Producer cannot run with this configuration; the message is safe."""
+
+
+def model_id(config) -> str:
+    """The configured model, refusing the stub on a public HTTPS origin."""
+    chosen = config.producer_model.strip()
+    if not chosen:
+        raise ProducerUnavailableError("An operator must set PRODUCER_MODEL.")
+    if chosen == STUB_MODEL_ID:
+        origin = urlsplit(config.browser_origin or "")
+        host = origin.hostname or ""
+        # Reserved test names only (RFC 2606), never a real public origin.
+        local = host in {"localhost", "127.0.0.1"} or host.endswith(".test")
+        if origin.scheme == "https" and not local:
+            raise ProducerUnavailableError("PRODUCER_MODEL=stub is for tests only.")
+    return chosen
+
+
+def build(name: str, secret: str, web_tools: bool) -> "Model":
+    """An OpenRouter model with ZDR routing, and the web server tools if asked."""
+    from pydantic_ai.models.openrouter import (
+        OpenRouterModel,
+        OpenRouterModelSettings,
+        OpenRouterProviderConfig,
+    )
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    class ProducerModel(OpenRouterModel):
+        def _get_tool_choice(self, model_settings, model_request_parameters):
+            tools, choice = super()._get_tool_choice(
+                model_settings, model_request_parameters
+            )
+            if web_tools:
+                tools = [*tools, *WEB_TOOLS]
+            return tools, choice
+
+    return ProducerModel(
+        name,
+        provider=OpenRouterProvider(api_key=secret),
+        settings=OpenRouterModelSettings(
+            openrouter_provider=OpenRouterProviderConfig(
+                zdr=True, data_collection="deny"
+            )
+        ),
+    )
+
+
+def resolve_model(config, key: SecretStr | None) -> "Model":
+    """The model for one User's turn; `key` is their OpenRouter key."""
+    from palinsesto.services.stub_model import build_stub_model
+
+    chosen = model_id(config)
+    if chosen == STUB_MODEL_ID:
+        return build_stub_model()
+    if key is None or not key.get_secret_value():
+        raise ProducerUnavailableError(
+            "You don't have an OpenRouter key yet. Ask the operator for one."
+        )
+    secret = key.get_secret_value()
+    web = bool(config.producer_web_tools)
+    cached = (chosen, hashlib.sha256(secret.encode()).hexdigest(), web)
+    if cached not in _cache:
+        if len(_cache) >= MAX_CACHED:
+            _cache.clear()
+        _cache[cached] = build(chosen, secret, web)
+    return _cache[cached]
+
+
+def provider_label(config) -> str:
+    """What Settings says about where turns go."""
+    try:
+        chosen = model_id(config)
+    except ProducerUnavailableError:
+        return "Not configured"
+    if chosen == STUB_MODEL_ID:
+        return "Deterministic test model; nothing leaves Palinsesto"
+    return f"{chosen} through OpenRouter, zero-data-retention endpoints only"

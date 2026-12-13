@@ -1,4 +1,4 @@
-"""Read a Workspace's catalog, weeks and signals; write catalog records."""
+"""Read a Workspace's catalog and weeks; write catalog records."""
 
 from datetime import date, datetime
 from uuid import UUID
@@ -8,7 +8,7 @@ from sqlalchemy import func, insert, select
 
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
-from palinsesto.models.connections import connections, signals
+from palinsesto.models.connections import connections
 from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 
 
@@ -97,15 +97,6 @@ async def load(session, workspace_id: int) -> dict:
     entries_by_week: dict[int, list] = {}
     for e in entry_rows:
         entries_by_week.setdefault(e["week_id"], []).append(e)
-    signal = (
-        (
-            await session.execute(
-                select(signals).where(signals.c.workspace_id == workspace_id)
-            )
-        )
-        .mappings()
-        .first()
-    )
     connection = (
         (
             await session.execute(
@@ -175,11 +166,6 @@ async def load(session, workspace_id: int) -> dict:
             }
             for w in week_rows
         ],
-        "signals": (
-            {"synced_at": signal["synced_at"].isoformat(), **signal["data"]}
-            if signal
-            else None
-        ),
         "connection": connection,
     }
 

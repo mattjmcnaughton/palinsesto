@@ -1,7 +1,9 @@
 """The candidate engine and weekly rules, on small hand-built desks."""
 
 from datetime import date, timedelta
-from typing import get_args
+
+import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from palinsesto.domains import rotation as r
 from palinsesto.dtos.desk import Genre
@@ -18,16 +20,15 @@ def week(offset, entries, *, closed=True):
     return r.Week(f"w{offset}", starts, tuple(entries), closed)
 
 
-NO_SIGNALS, DEFAULT_POLICY = r.Signals(), r.Policy()
+DEFAULT_POLICY = r.Policy()
 
 
-def desk(albums, past=(), current=(), signals=NO_SIGNALS, policy=DEFAULT_POLICY):
+def desk(albums, past=(), current=(), policy=DEFAULT_POLICY):
     return r.Desk(
         artists={a.artist_ids[0]: a.artist_ids[0].upper() for a in albums},
         albums={a.id: a for a in albums},
         weeks=(*past, week(0, current, closed=False)),
         policy=policy,
-        signals=signals,
     )
 
 
@@ -35,8 +36,13 @@ def lanes(d):
     return {c.album_id: c.lane for c in r.candidates(d)}
 
 
-def test_genre_dto_matches_domain():
-    assert set(get_args(Genre)) == set(r.GENRES)
+def test_genre_is_any_lowercase_slug():
+    genre = TypeAdapter(Genre)
+    for ok in ("jazz", "reggae", "drum-and-bass", "unsorted"):
+        assert genre.validate_python(ok) == ok
+    for bad in ("Reggae", "dub reggae", "-dub", "", "x" * 81):
+        with pytest.raises(ValidationError):
+            genre.validate_python(bad)
 
 
 def test_gold_returns_exactly_at_cooldown():
@@ -49,29 +55,30 @@ def test_gold_returns_exactly_at_cooldown():
 
 
 def test_current_window_edges():
-    sig = r.Signals(followed_artist_ids=frozenset({"a"}))
+    # An older album puts artist "a" in the Library; "b" has only its new one.
+    back = album("back", "a", released=date(2001, 1, 1))
     policy = r.Policy(current_window_days=21)
     inside = album("inside", "a", released=MONDAY - timedelta(days=21))
     outside = album("outside", "a", released=MONDAY - timedelta(days=22))
     early = album("early", "a", released=MONDAY + timedelta(days=6))
-    found = lanes(desk([inside, outside, early], signals=sig, policy=policy))
+    lone = album("lone", "b", released=MONDAY - timedelta(days=2))
+    d = desk([back, inside, outside, early, lone], policy=policy)
+    found = lanes(d)
     assert found["inside"] == "current"
     assert found["early"] == "current"
-    # Outside the window it is not current; the artist is followed but never
-    # logged and has no top tracks, so it is a first play.
+    # Outside the window, or by an artist with no other Library album, it is a
+    # first play: saved or playlisted and never logged.
     assert found["outside"] == "first"
+    assert found["lone"] == "first"
+    reason = next(c.reason for c in r.candidates(d) if c.album_id == "inside")
+    assert reason == "3 more albums by A in your Library. Out 26 Oct."
 
 
 def test_pulled_artist_hides_every_album_but_not_currents():
     old = album("old", "a")
     other = album("other", "a")
     new = album("new", "a", released=MONDAY - timedelta(days=2))
-    sig = r.Signals(followed_artist_ids=frozenset({"a"}))
-    d = desk(
-        [old, other, new],
-        past=[week(3, [r.Entry("old", "first", "", "pulled")])],
-        signals=sig,
-    )
+    d = desk([old, other, new], past=[week(3, [r.Entry("old", "first", "", "pulled")])])
     assert lanes(d) == {"new": "current"}
 
 
@@ -82,10 +89,13 @@ def test_keep_fills_recurrents_with_unlogged_albums_only():
     assert r.candidates(d)[0].reason == "You kept A in rotation in week 45."
 
 
-def test_top_tracks_make_gold_and_one_track_makes_nothing():
-    two, one = album("two", "a"), album("one", "b")
-    sig = r.Signals(top_tracks={"two": 2, "one": 1})
-    assert lanes(desk([two, one], signals=sig)) == {"two": "gold"}
+def test_gold_comes_only_from_heavy_rotation():
+    # Logged without a verdict, kept, or never logged: none of these is Gold.
+    plain, kept, fresh = album("plain", "a"), album("kept", "b"), album("fresh", "c")
+    past = [
+        week(10, [r.Entry("plain", "first", ""), r.Entry("kept", "first", "", "keep")])
+    ]
+    assert "gold" not in lanes(desk([plain, kept, fresh], past=past)).values()
 
 
 def test_entry_for_falls_back_to_manual():
@@ -113,6 +123,14 @@ def test_checks_count_lanes_length_and_repeat_artist():
     # Jazz is 3 of 5 hours: 60%, over the 40% cap. Unsorted never counts as a genre.
     assert not checks["genre"].ok and checks["genre"].value == "Jazz 60%"
     assert not checks["artist"].ok and checks["artist"].value == "X"
+
+
+def test_a_genre_outside_the_named_ones_is_title_cased():
+    a = album("a", "x", seconds=3 * 3600, genre="dub-reggae")
+    b = album("b", "y", seconds=2 * 3600, genre="jazz")
+    d = desk([a, b], current=[r.Entry("a", "manual", ""), r.Entry("b", "manual", "")])
+    genre = next(c for c in r.checks(d, d.current) if c.id == "genre")
+    assert genre.value == "Dub reggae 60%"
 
 
 def test_unsorted_alone_never_breaks_the_genre_rule():

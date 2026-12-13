@@ -1993,36 +1993,7 @@
       ]
     }
   ],
-  "signals": {
-    "synced_at": "2026-11-20T07:42:00+00:00",
-    "top_tracks": {
-      "014e8654-14d0-5796-862e-4e07a9ed70a6": 3,
-      "08fe643b-f27d-5c22-a023-c49f1b7a4795": 2,
-      "1f151e20-87b6-50af-ae02-c39959f7d419": 3,
-      "5681e59b-a062-5f19-a862-84aeb25e7ac7": 3,
-      "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7": 4,
-      "d7865237-0588-59d7-a558-546b9bdab685": 2
-    },
-    "recent_tracks": {
-      "cd6b945c-33f9-58bc-8d14-2efc1e591afc": 14,
-      "e6aee2b5-468e-5454-b28c-c369785c7436": 9
-    },
-    "top_artist_ids": [
-      "c3990766-96f9-5e96-bf68-46c61dfe8288",
-      "565029ed-4ca8-5443-b50f-62a359b5c470",
-      "2abf29a8-9535-57a2-b2e2-b6492d6fa587",
-      "4d5892f7-6b86-5430-9220-acab4d5ea9a3",
-      "7c991391-0510-5830-bd4f-e443b75fddf3"
-    ],
-    "followed_artist_ids": [
-      "2abf29a8-9535-57a2-b2e2-b6492d6fa587",
-      "1f15aac4-2560-54f4-9414-5ae0a0970121",
-      "ca86763e-f2a1-54d2-b754-50287fe6a51e",
-      "c07a8bfa-c0ee-5680-9a50-5570a6e72133",
-      "0bb8ebbe-1198-5e68-b4c8-de0e7efff59d",
-      "fd8ccf7e-b9f2-5185-a29b-d2e8fbac9904"
-    ]
-  },
+  "sync": null,
   "policy": {
     "min_hours": 4,
     "max_hours": 8,
@@ -2137,76 +2108,76 @@
       "rank": 6
     },
     {
-      "album_id": "1f151e20-87b6-50af-ae02-c39959f7d419",
-      "lane": "gold",
-      "reason": "3 of your top tracks are on it. Never logged.",
-      "rank": 1.5
-    },
-    {
-      "album_id": "d7865237-0588-59d7-a558-546b9bdab685",
-      "lane": "gold",
-      "reason": "2 of your top tracks are on it. Never logged.",
-      "rank": 1.0
-    },
-    {
       "album_id": "57a0d087-9617-5466-b31e-76dde955248d",
       "lane": "first",
-      "reason": "New to you. Jazz, 2024.",
+      "reason": "Never logged. Jazz, 2024.",
+      "rank": 0
+    },
+    {
+      "album_id": "cd6b945c-33f9-58bc-8d14-2efc1e591afc",
+      "lane": "first",
+      "reason": "Never logged. Rock, 2026.",
       "rank": 0
     },
     {
       "album_id": "099422fb-6531-5a20-b5d4-aabb4b6d93a2",
       "lane": "first",
-      "reason": "New to you. Folk, 2024.",
+      "reason": "Never logged. Folk, 2024.",
+      "rank": 0
+    },
+    {
+      "album_id": "c5e6050b-48e1-5373-99f7-4f1c8fa1945e",
+      "lane": "first",
+      "reason": "Never logged. Hip-hop, 2026.",
+      "rank": 0
+    },
+    {
+      "album_id": "1f151e20-87b6-50af-ae02-c39959f7d419",
+      "lane": "first",
+      "reason": "Never logged. Rock, 1977.",
       "rank": 0
     },
     {
       "album_id": "261fe5b8-8f6f-55d9-8a83-eb042691d37d",
       "lane": "first",
-      "reason": "New to you. R&B and soul, 2021.",
+      "reason": "Never logged. R&B and soul, 2021.",
+      "rank": 0
+    },
+    {
+      "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
+      "lane": "first",
+      "reason": "Never logged. Rock, 2026.",
+      "rank": 0
+    },
+    {
+      "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
+      "lane": "first",
+      "reason": "Never logged. Folk, 2026.",
+      "rank": 0
+    },
+    {
+      "album_id": "d7865237-0588-59d7-a558-546b9bdab685",
+      "lane": "first",
+      "reason": "Never logged. Rock, 1988.",
       "rank": 0
     },
     {
       "album_id": "12388e8e-6514-5eea-bc92-8aa9d5157406",
       "lane": "first",
-      "reason": "New to you. R&B and soul, 2024.",
+      "reason": "Never logged. R&B and soul, 2024.",
       "rank": 0
     },
     {
       "album_id": "c511e187-8a23-50b3-97a5-928923450272",
       "lane": "first",
-      "reason": "New to you. Ambient, 2020.",
+      "reason": "Never logged. Ambient, 2020.",
       "rank": 0
     },
     {
       "album_id": "22160053-b9b1-5eed-bcf8-b114315569c0",
       "lane": "current",
-      "reason": "You follow Floating Points. Out 13 Nov.",
+      "reason": "1 more album by Floating Points in your Library. Out 13 Nov.",
       "rank": -3
-    },
-    {
-      "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
-      "lane": "current",
-      "reason": "You follow Bon Iver. Out 13 Nov.",
-      "rank": -3
-    },
-    {
-      "album_id": "c5e6050b-48e1-5373-99f7-4f1c8fa1945e",
-      "lane": "current",
-      "reason": "You follow Little Simz. Out 6 Nov.",
-      "rank": -10
-    },
-    {
-      "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
-      "lane": "current",
-      "reason": "Turnstile is in your top artists. Out 6 Nov.",
-      "rank": -10
-    },
-    {
-      "album_id": "cd6b945c-33f9-58bc-8d14-2efc1e591afc",
-      "lane": "current",
-      "reason": "Japanese Breakfast is in your top artists. Out 30 Oct.",
-      "rank": -17
     }
   ],
   "checks": [
@@ -2253,6 +2224,7 @@
     "error": null,
     "account_name": "Synthetic Listener",
     "connected_at": "2026-11-02T09:00:00+00:00",
-    "synced_at": "2026-11-20T07:42:00+00:00"
+    "synced_at": "2026-11-20T07:42:00+00:00",
+    "needs_reconnect": false
   }
 }

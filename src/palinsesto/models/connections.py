@@ -1,4 +1,4 @@
-"""A Workspace's encrypted service connection and its latest listening signals."""
+"""A Workspace's encrypted service connection and its Connect authorizations."""
 
 from sqlalchemy import (
     Column,
@@ -8,7 +8,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.catalog import one_of
@@ -29,6 +28,8 @@ connections = table(
     Column("error", String(40)),
     Column("account_name", String(200)),
     Column("connected_at", DateTime(timezone=True)),
+    # The scopes Spotify granted at Connect; null for grants made before 0003.
+    Column("scopes", String(500)),
     Column("synced_at", DateTime(timezone=True)),
     created_at(),
     one_of("service", ("spotify",)),
@@ -43,12 +44,4 @@ authorizations = table(
     Column("binding_digest", String(64), nullable=False),
     Column("verifier", String, nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False),
-)
-# The latest listening signals, already mapped to catalog UUIDs
-# (see domains/rotation.Signals). Replaced on every sync.
-signals = table(
-    "listening_signals",
-    Column("workspace_id", ForeignKey("workspace.id"), nullable=False, unique=True),
-    Column("synced_at", DateTime(timezone=True), nullable=False),
-    Column("data", JSONB, nullable=False),
 )

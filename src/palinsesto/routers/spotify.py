@@ -22,17 +22,21 @@ prefix = "/api/workspaces/{workspace_id}/spotify"
 CONNECT_COOKIE = "palinsesto_spotify"
 
 
-def connection(request: Request) -> SpotifyConnection:
-    config = request.app.state.auth_settings
+def connection_for(app) -> SpotifyConnection:
+    config = app.state.auth_settings
     return SpotifyConnection(
-        getattr(request.app.state, "sessions", async_session),
+        getattr(app.state, "sessions", async_session),
         config,
         Endpoints(
             config.spotify_accounts_url,
             config.spotify_api_url,
-            getattr(request.app.state, "spotify_transport", None),
+            getattr(app.state, "spotify_transport", None),
         ),
     )
+
+
+def connection(request: Request) -> SpotifyConnection:
+    return connection_for(request.app)
 
 
 @router.get(prefix + "/setup")
@@ -92,10 +96,26 @@ async def callback(request: Request, token: Token):
     return response
 
 
-@router.post(prefix + "/sync")
+@router.post(prefix + "/sync", status_code=202)
 async def sync(workspace_id: UUID, request: Request, session: Session, token: Token):
-    result = await connection(request).sync(token, workspace_id)
-    return {**result, "desk": await desk.read(session, token, workspace_id)}
+    """Queue a library sync; the desk's `sync` reports its progress."""
+    run, created = await connection(request).start_sync(token, workspace_id)
+    wake = getattr(request.app.state, "wake_jobs", None)
+    if wake:
+        wake()
+    return {
+        "job": {"id": str(run), "created": created},
+        "desk": await desk.read(session, token, workspace_id),
+    }
+
+
+@router.delete(prefix + "/sync")
+async def cancel_sync(
+    workspace_id: UUID, request: Request, session: Session, token: Token
+):
+    """Stop the running sync. Albums it already imported stay."""
+    await connection(request).cancel_sync(token, workspace_id)
+    return await desk.read(session, token, workspace_id)
 
 
 @router.post(prefix + "/search")

@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     spotify_accounts_url: str = "https://accounts.spotify.com"
     spotify_api_url: str = "https://api.spotify.com/v1"
 
+    # Background jobs (services/jobs.py). A step must finish well inside its lease.
+    job_concurrent_steps: int = 2
+    job_step_timeout: float = 240
+    job_stale_after: float = 600
+    # How often the runner checks the queue without being woken.
+    job_poll_interval: float = 30
+
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/palinsesto"
     )

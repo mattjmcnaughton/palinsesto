@@ -11,7 +11,7 @@
  * and are logged to the browser console.
  */
 import { http, HttpResponse, delay } from "msw";
-import type { Desk, SpotifyErrorCode, SpotifyStatus } from "../../lib/desk";
+import type { Desk, SpotifyErrorCode, SpotifyStatus, SyncRun } from "../../lib/desk";
 import fixture from "./desk.json";
 
 export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
@@ -91,9 +91,29 @@ export function mockApi(options: Options = {}) {
       if (custom) return custom();
       await delay(300);
       const body = typeof desk === "string" ? demoDesk : desk;
-      return HttpResponse.json(path === "/spotify/sync" ? { imported: 0, desk: body } : body);
+      return HttpResponse.json(
+        path === "/spotify/sync" && request.method === "POST"
+          ? { job: { id: "00000000-0000-4000-8000-000000000001", created: true }, desk: body }
+          : body,
+      );
     }),
   ];
+}
+
+/** The demo desk with its latest library sync in another state. */
+export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk {
+  return {
+    ...demoDesk,
+    sync: {
+      id: "00000000-0000-4000-8000-000000000001",
+      steps: 0,
+      counts: {},
+      error_code: null,
+      created_at: "2026-11-20T07:40:00+00:00",
+      finished_at: null,
+      ...sync,
+    },
+  };
 }
 
 /** The demo desk with a different Spotify connection. */

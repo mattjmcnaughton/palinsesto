@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { ApiError, fetchJson } from "../../lib/api";
-import type { Desk, SpotifyErrorCode } from "../../lib/desk";
+import { type Desk, type SpotifyErrorCode, type SyncRun, syncing } from "../../lib/desk";
 import { deskKey, useStore } from "../../lib/store";
 
 export const DASHBOARD = "https://developer.spotify.com/dashboard";
@@ -69,6 +69,34 @@ export const ERROR_HELP: Record<
     fix: <>Click Connect Spotify to sign in again. Nothing else needs to change.</>,
   },
 };
+
+/** What the latest library sync did, or how far it has got. */
+export function syncSummary(run: SyncRun | null): string | null {
+  if (!run) return null;
+  const c = run.counts;
+  const albums = (n = 0) => `${n} new ${n === 1 ? "album" : "albums"}`;
+  switch (run.state) {
+    case "queued":
+    case "running":
+      return c.saved_albums === undefined
+        ? "Starting."
+        : `Read ${c.saved_albums} saved albums and ${c.playlists_read ?? 0} of ${c.playlists ?? "your"} playlists so far. ${albums(c.imported)}.`;
+    case "succeeded":
+      return `${albums(c.imported)} from ${c.saved_albums ?? 0} saved albums and ${c.playlists ?? 0} of your playlists.`;
+    case "cancelled":
+      return "Stopped. The albums it imported stay in your Library.";
+    case "failed": {
+      const code = run.error_code ?? "";
+      const spotify = ERROR_HELP[code.replace(/^spotify_/, "") as SpotifyErrorCode];
+      if (spotify) return `Stopped: ${spotify.title}.`;
+      if (code === "spotify_rate_limited")
+        return "Spotify asked Palinsesto to slow down. Sync again in a few minutes.";
+      if (code === "interrupted")
+        return "Interrupted by a restart. Sync again; imported albums stay.";
+      return "Stopped by an error. Sync again; imported albums stay.";
+    }
+  }
+}
 
 function Dash() {
   return (
@@ -158,6 +186,7 @@ export function SpotifySetup() {
 
   const has = spotify.state !== "not_set_up";
   const connected = spotify.state === "connected";
+  const active = syncing(desk);
   const error = spotify.state === "error" ? spotify.error : null;
   const shownError: SpotifyErrorCode | null =
     error ?? (saveError?.code === "spotify_invalid_client" ? "invalid_client" : null);
@@ -207,9 +236,10 @@ export function SpotifySetup() {
         <span className="dim">{status.text}</span>
       </div>
       <p className="dim">
-        Palinsesto uses your own Spotify developer app. Spotify supplies your follows, top artists
-        and tracks, and recent plays; album search; new releases for Currents; and the weekly
-        playlist. Your client secret and Spotify sign-in are stored encrypted and never shown again.
+        Palinsesto uses your own Spotify developer app. Sync imports your saved albums, and any
+        album with 2 or more tracks on playlists you made. Spotify also supplies album search and
+        receives the weekly playlist. Your client secret and Spotify sign-in are stored encrypted
+        and never shown again.
       </p>
 
       {shownError && (
@@ -227,6 +257,19 @@ export function SpotifySetup() {
         </div>
       )}
 
+      {connected && spotify.needs_reconnect && (
+        <div className="alert" role="alert">
+          <h4>Connect Spotify again</h4>
+          <p>
+            Sync now reads your saved albums and the playlists you made. Spotify needs your
+            permission for that once.
+          </p>
+          <a className="btn primary" href={connectUrl}>
+            Connect Spotify again
+          </a>
+        </div>
+      )}
+
       {connected && (
         <div className="connected">
           <dl className="kv">
@@ -236,18 +279,39 @@ export function SpotifySetup() {
             <dd className="mono">{spotify.client_id}</dd>
             <dt>Last sync</dt>
             <dd>{spotify.synced_at ? new Date(spotify.synced_at).toLocaleString() : "Never"}</dd>
+            {desk.sync && (
+              <>
+                <dt>{active ? "Syncing" : "Last run"}</dt>
+                <dd aria-live="polite">{syncSummary(desk.sync)}</dd>
+              </>
+            )}
           </dl>
           <div className="row-btns">
             <button
               type="button"
               className="btn primary"
-              disabled={busy}
+              disabled={busy || active || spotify.needs_reconnect}
               onClick={() =>
-                act("POST", "/spotify/sync", undefined, "Synced your listening from Spotify.")
+                act(
+                  "POST",
+                  "/spotify/sync",
+                  undefined,
+                  "Sync started. New albums appear in your Library as it runs.",
+                )
               }
             >
-              {busy ? "Syncing" : "Sync now"}
+              {active ? "Syncing" : "Sync now"}
             </button>
+            {active && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => act("DELETE", "/spotify/sync", undefined, "Sync stopped.")}
+              >
+                Stop sync
+              </button>
+            )}
             {confirmDisconnect ? (
               <>
                 <button

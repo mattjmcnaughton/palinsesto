@@ -8,18 +8,30 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from palinsesto.config import settings
+from palinsesto.db import async_session
 from palinsesto.logging import configure_logging
 from palinsesto.oidc import OIDCProvider
 from palinsesto.routers import browser_auth, desk, health, spotify
 from palinsesto.services.access import RejectionError
+from palinsesto.services.jobs import JobRunner
+from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.web.serve import mount_frontend
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan handler."""
+    """Application lifespan handler; runs background jobs until shutdown."""
     configure_logging()
-    yield
+    sessions = getattr(app.state, "sessions", async_session)
+    handlers = {SYNC_KIND: sync_step(spotify.connection_for(app))}
+    runner = JobRunner(app.state.auth_settings, sessions, handlers)
+    await runner.start()
+    app.state.wake_jobs = runner.wake
+    try:
+        yield
+    finally:
+        app.state.wake_jobs = None
+        await runner.stop()
 
 
 def create_app() -> FastAPI:
@@ -35,6 +47,7 @@ def create_app() -> FastAPI:
 
     app.state.auth_settings = settings
     app.state.oidc_provider = OIDCProvider(settings)
+    app.state.wake_jobs = None
 
     # The desk response carries the whole catalog and log book (about 600 KB
     # after three years) on every read and write; gzip cuts it about sixfold, and

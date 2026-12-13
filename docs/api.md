@@ -20,7 +20,7 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `signals` and `spotify` (connection status without secrets).
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null).
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
@@ -47,7 +47,8 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | PUT | `/spotify/credentials` | `{client_id, client_secret}`: verified with Spotify, then sealed; returns the desk |
 | GET | `/spotify/connect` | Redirect to Spotify's consent page (PKCE) |
 | GET | `/api/spotify/callback` | Spotify's redirect target; stores the token or the error, then returns to `/#/settings` |
-| POST | `/spotify/sync` | Read signals, import the albums they point at; `{imported, desk}` |
+| POST | `/spotify/sync` | 202: queue a library sync, or return the active one; `{job: {id, created}, desk}`. 409 `spotify_reconnect_required` until the owner connects again with the library scopes |
+| DELETE | `/spotify/sync` | Stop the active sync; albums it imported stay |
 | POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_catalog` |
 | POST | `/spotify/import` | `{ref, add}`: catalog the album, and add it to the open week |
 | POST | `/spotify/daily/{day}` | Send a nonempty daily mix in order. Only updates that date’s private playlist. The desk returns `daily[day]` with `album_ids` and `sent`. |

@@ -21,16 +21,19 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from palinsesto.config import settings
 from palinsesto.domains import rotation as r
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import albums, service_links
 from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 from palinsesto.repositories import desk as repo
+from palinsesto.repositories import jobs
 from palinsesto.services.access import (
     AuthenticatedActor,
     RejectionError,
     owned_workspace,
 )
+from palinsesto.services.spotify import SYNC_KIND, needs_reconnect
 
 
 def policy_of(stored: dict) -> r.Policy:
@@ -39,7 +42,6 @@ def policy_of(stored: dict) -> r.Policy:
 
 
 def domain(data: dict, policy: r.Policy) -> r.Desk:
-    sig = data["signals"] or {}
     return r.Desk(
         artists={k: v["name"] for k, v in data["artists"].items()},
         albums={
@@ -66,12 +68,6 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
             for w in data["weeks"]
         ),
         policy=policy,
-        signals=r.Signals(
-            frozenset(sig.get("followed_artist_ids", [])),
-            frozenset(sig.get("top_artist_ids", [])),
-            dict(sig.get("top_tracks", {})),
-            dict(sig.get("recent_tracks", {})),
-        ),
     )
 
 
@@ -106,6 +102,7 @@ def view(data: dict, policy: r.Policy) -> dict:
         "candidates": [asdict(c) for c in r.candidates(desk)],
         "checks": [asdict(c) for c in r.checks(desk, current)],
         "spotify": public_connection(connection),
+        "sync": public_sync(data.pop("sync", None)),
     }
 
 
@@ -120,14 +117,39 @@ def public_connection(row) -> dict:
         "account_name": row["account_name"],
         "connected_at": row["connected_at"] and row["connected_at"].isoformat(),
         "synced_at": row["synced_at"] and row["synced_at"].isoformat(),
+        "needs_reconnect": row["state"] == "connected" and needs_reconnect(row),
     }
+
+
+def public_sync(run) -> dict | None:
+    """The latest library sync: state, counts and a safe error code."""
+    if run is None:
+        return None
+    return {
+        "id": str(run["uuid"]),
+        "state": run["state"],
+        "steps": run["steps"],
+        "counts": run["counts"],
+        "error_code": run["error_code"],
+        "created_at": run["created_at"].isoformat(),
+        "finished_at": run["finished_at"] and run["finished_at"].isoformat(),
+    }
+
+
+async def load(session, workspace_id: int) -> dict:
+    """The desk's records plus the latest sync run."""
+    data = await repo.load(session, workspace_id)
+    data["sync"] = await jobs.latest(
+        session, workspace_id, SYNC_KIND, stale_after=settings.job_stale_after
+    )
+    return data
 
 
 async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_week(session, workspace)
-        data = await repo.load(session, workspace["id"])
+        data = await load(session, workspace["id"])
     return view(data, policy_of(workspace["policy"]))
 
 
@@ -141,7 +163,7 @@ async def write(session, actor, workspace_uuid, change) -> dict:
         policy = await session.scalar(
             select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
         )
-        data = await repo.load(session, workspace["id"])
+        data = await load(session, workspace["id"])
     return view(data, policy_of(policy))
 
 

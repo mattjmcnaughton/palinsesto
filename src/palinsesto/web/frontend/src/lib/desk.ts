@@ -99,6 +99,21 @@ export interface SpotifyStatus {
   account_name?: string | null;
   connected_at?: string | null;
   synced_at?: string | null;
+  /** Connected before sync read saved albums and playlists: Connect again once. */
+  needs_reconnect?: boolean;
+}
+/** The latest library sync, a background job. Counts grow as it runs. */
+export interface SyncRun {
+  id: string;
+  state: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  steps: number;
+  counts: Partial<
+    Record<"saved_albums" | "playlists" | "playlists_read" | "playlist_albums" | "imported", number>
+  >;
+  /** A safe code such as "spotify_token_revoked" or "interrupted". */
+  error_code: string | null;
+  created_at: string;
+  finished_at: string | null;
 }
 export interface MixSettings {
   guidance: string;
@@ -116,13 +131,13 @@ export interface Desk {
   albums: Record<string, Album>;
   /** Oldest first; the last one is on the desk. */
   weeks: Week[];
-  signals: { synced_at: string } | null;
   policy: Policy;
   current_week_id: string;
   week_numbers: Record<string, number>;
   candidates: Candidate[];
   checks: Check[];
   spotify: SpotifyStatus;
+  sync: SyncRun | null;
 }
 
 export const GENRES: { id: GenreId; name: string }[] = [
@@ -142,14 +157,19 @@ export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: s
     id: "current",
     name: "Currents",
     code: "CUR",
-    desc: "New albums from artists you follow or play a lot.",
+    desc: "New albums from artists already in your Library.",
   },
-  { id: "first", name: "First plays", code: "ADD", desc: "Artists you have never put on a log." },
+  {
+    id: "first",
+    name: "First plays",
+    code: "ADD",
+    desc: "Saved or playlisted albums by artists you have never logged.",
+  },
   {
     id: "gold",
     name: "Gold",
     code: "GLD",
-    desc: "Heavy rotation albums off the log a while, and old favourites never logged.",
+    desc: "Heavy rotation albums off the log a while.",
   },
   {
     id: "recurrent",
@@ -176,6 +196,8 @@ export const SERVICE_NAMES: Record<ServiceId, string> = {
   bandcamp: "Bandcamp",
 };
 export const SERVICE_ORDER: ServiceId[] = ["spotify", "apple", "tidal", "bandcamp"];
+
+export const syncing = (d: Desk) => d.sync?.state === "queued" || d.sync?.state === "running";
 
 export const currentWeek = (d: Desk) => d.weeks[d.weeks.length - 1];
 export const weekNumber = (d: Desk, w: Week) => d.week_numbers[w.id];

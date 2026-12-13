@@ -134,8 +134,12 @@ class FakeSpotify:
         self.allowlisted = True
         self.premium = True
         self.albums = {a["id"]: a for a in (album_object(*row) for row in CATALOG)}
-        self.followed = [artist("Marisol Vane"), artist("Ode Kettle")]
-        self.top_artists = [artist("The Quiet Ferns")]
+        self.me_id = "synthetic-listener"
+        # Saved albums, as album IDs; sync always imports these.
+        self.saved = [self.by_title("Tidal Lamps")["id"]]
+        # The largest page this fake returns, below Spotify's own limits, so
+        # tests can make sync page through short lists.
+        self.max_page = 50
         self.codes: dict[str, dict] = {}
         self.refresh_tokens: set[str] = set()
         self.access_tokens: set[str] = set()
@@ -146,11 +150,8 @@ class FakeSpotify:
                 Route("/authorize", self.authorize),
                 Route("/api/token", self.token, methods=["POST"]),
                 Route("/v1/me", self.me),
-                Route("/v1/me/following", self.following),
-                Route("/v1/me/top/artists", self.top_artist_list),
-                Route("/v1/me/top/tracks", self.top_tracks),
-                Route("/v1/me/player/recently-played", self.recent),
-                Route("/v1/artists/{id}/albums", self.artist_albums),
+                Route("/v1/me/albums", self.saved_albums),
+                Route("/v1/me/playlists", self.playlist_list),
                 Route("/v1/albums/{id}", self.album),
                 Route("/v1/albums/{id}/tracks", self.album_tracks),
                 Route("/v1/search", self.search),
@@ -158,7 +159,7 @@ class FakeSpotify:
                 Route(
                     "/v1/playlists/{id}/items",
                     self.playlist_items,
-                    methods=["PUT", "POST"],
+                    methods=["GET", "PUT", "POST"],
                 ),
             ]
         )
@@ -216,7 +217,7 @@ class FakeSpotify:
                 return self.invalid_grant("Invalid redirect URI")
             if challenge(form.get("code_verifier", "")) != params["code_challenge"]:
                 return self.invalid_grant("code_verifier was incorrect")
-            return self.issue(refresh=True)
+            return self.issue(refresh=True, scope=params.get("scope", ""))
         if grant == "refresh_token":
             if form.get("refresh_token") not in self.refresh_tokens:
                 return self.invalid_grant("Refresh token revoked")
@@ -229,7 +230,7 @@ class FakeSpotify:
             status_code=400,
         )
 
-    def issue(self, *, refresh):
+    def issue(self, *, refresh, scope=""):
         access = secrets.token_urlsafe(16)
         self.access_tokens.add(access)
         body = {"access_token": access, "token_type": "Bearer", "expires_in": 3600}
@@ -237,7 +238,7 @@ class FakeSpotify:
             token = secrets.token_urlsafe(16)
             self.refresh_tokens.add(token)
             body["refresh_token"] = token
-            body["scope"] = "user-follow-read user-top-read"
+            body["scope"] = scope
         return JSONResponse(body)
 
     # api.spotify.com/v1
@@ -263,43 +264,68 @@ class FakeSpotify:
             {"id": "synthetic-listener", "display_name": "Synthetic Listener"}
         )
 
-    async def following(self, request):
-        return self.refuse(request) or JSONResponse(
-            {"artists": {"items": self.followed, "cursors": {"after": None}}}
+    def page(self, request, items, path):
+        """Spotify's paging object, with `next` while more items remain."""
+        offset = int(request.query_params.get("offset", 0))
+        limit = min(int(request.query_params.get("limit", 20)), self.max_page)
+        end = offset + limit
+        following = (
+            f"{API}{path}?offset={end}&limit={limit}" if end < len(items) else None
         )
+        return JSONResponse({"items": items[offset:end], "next": following})
 
-    async def top_artist_list(self, request):
-        return self.refuse(request) or JSONResponse({"items": self.top_artists})
-
-    async def top_tracks(self, request):
-        # Two top tracks from Night Ferry make it Gold; one from Low Orbit does not.
-        ferry, orbit = self.by_title("Night Ferry"), self.by_title("Low Orbit")
-        picks = [(ferry, 0), (ferry, 1), (orbit, 0)]
-        return self.refuse(request) or JSONResponse(
-            {"items": [{**tracks_of(a)[i], "album": public(a)} for a, i in picks]}
-        )
-
-    async def recent(self, request):
-        harbour = self.by_title("Paper Harbour")
-        items = [
-            {"track": {**t, "album": public(harbour)}} for t in tracks_of(harbour)[:3]
-        ]
-        return self.refuse(request) or JSONResponse({"items": items})
-
-    async def artist_albums(self, request):
+    async def saved_albums(self, request):
         refused = self.refuse(request)
         if refused:
             return refused
-        key = request.path_params["id"]
         items = [
-            public(a)
-            for a in self.albums.values()
-            if any(x["id"] == key for x in a["artists"])
+            {"added_at": "2024-03-01T00:00:00Z", "album": self.full(self.albums[key])}
+            for key in self.saved
         ]
-        items.sort(key=lambda a: a["release_date"], reverse=True)
-        return JSONResponse(
-            {"items": items[: int(request.query_params.get("limit", 20))]}
+        return self.page(request, items, "/me/albums")
+
+    async def playlist_list(self, request):
+        refused = self.refuse(request)
+        if refused:
+            return refused
+        items = [
+            {
+                "id": key,
+                "uri": f"spotify:playlist:{key}",
+                "name": p["name"],
+                "owner": {"id": p.get("owner", self.me_id)},
+            }
+            for key, p in self.playlists.items()
+        ]
+        return self.page(request, items, "/me/playlists")
+
+    def add_playlist(self, name, tracks, owner=None):
+        """A playlist in the listener's library; tracks are (album title, index)
+        pairs, or "local" for a local file."""
+        key = sid(f"playlist:{name}:{len(self.playlists)}")
+        uris = [
+            t if t == "local" else tracks_of(self.by_title(t[0]))[t[1]]["uri"]
+            for t in tracks
+        ]
+        self.playlists[key] = {
+            "name": name,
+            "public": False,
+            "items": uris,
+            "owner": owner or self.me_id,
+        }
+        return key
+
+    def full(self, album):
+        tracks = tracks_of(album)
+        following = (
+            f"{API}/albums/{album['id']}/tracks?offset={self.page_size}"
+            if len(tracks) > self.page_size
+            else None
         )
+        return {
+            **public(album),
+            "tracks": {"items": tracks[: self.page_size], "next": following},
+        }
 
     async def album(self, request):
         refused = self.refuse(request)
@@ -308,16 +334,7 @@ class FakeSpotify:
         found = self.albums.get(request.path_params["id"])
         if not found:
             return error(404, "Non existing id")
-        tracks = tracks_of(found)
-        first = tracks[: self.page_size]
-        following = (
-            f"{API}/albums/{found['id']}/tracks?offset={self.page_size}"
-            if len(tracks) > self.page_size
-            else None
-        )
-        return JSONResponse(
-            {**public(found), "tracks": {"items": first, "next": following}}
-        )
+        return JSONResponse(self.full(found))
 
     async def album_tracks(self, request):
         refused = self.refuse(request)
@@ -372,14 +389,33 @@ class FakeSpotify:
         refused = self.refuse(request)
         if refused:
             return refused
+        key = request.path_params["id"]
+        playlist = self.playlists[key]
+        if request.method == "GET":
+            return self.page(
+                request, self.playlist_entries(playlist), f"/playlists/{key}/items"
+            )
         uris = (await request.json())["uris"]
         if len(uris) > 100:
             return error(400, "Too many items")
-        playlist = self.playlists[request.path_params["id"]]
         playlist["items"] = (
             uris if request.method == "PUT" else playlist["items"] + uris
         )
         return JSONResponse({"snapshot_id": secrets.token_hex(8)}, status_code=201)
+
+    def playlist_entries(self, playlist):
+        by_uri = {
+            t["uri"]: {**t, "type": "track", "album": public(a)}
+            for a in self.albums.values()
+            for t in tracks_of(a)
+        }
+        local = {"uri": "spotify:local:::Home+Tape:180", "type": "track", "album": {}}
+        return [
+            {"is_local": True, "item": local}
+            if uri == "local"
+            else {"is_local": False, "item": by_uri[uri]}
+            for uri in playlist["items"]
+        ]
 
     def by_title(self, title):
         return next(a for a in self.albums.values() if a["name"] == title)

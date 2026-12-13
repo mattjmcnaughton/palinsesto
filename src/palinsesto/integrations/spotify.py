@@ -23,14 +23,11 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-SCOPES = (
-    "user-follow-read",
-    "user-top-read",
-    "user-read-recently-played",
-    "playlist-modify-private",
-)
+# Sync reads saved albums and the owner's playlists; send writes a private playlist.
+SCOPES = ("user-library-read", "playlist-read-private", "playlist-modify-private")
 SEARCH_LIMIT = 10
 PLAYLIST_BATCH = 100
+PAGE = 50
 
 # Every way a Spotify call can fail, with what the owner should do about it.
 # The setup guide in Settings shows the same codes.
@@ -126,6 +123,13 @@ def remote_album(data: dict, seconds: int | None = None) -> RemoteAlbum:
         upc=(data.get("external_ids") or {}).get("upc"),
         image_url=images[0]["url"] if images else None,
     )
+
+
+def next_offset(page: dict, offset: int) -> int | None:
+    """Where the following page starts, counting the items this one returned."""
+    if not page.get("next") or not page["items"]:
+        return None
+    return offset + len(page["items"])
 
 
 def spotify_id(ref: str) -> str:
@@ -289,48 +293,48 @@ class SpotifyApi:
         data = await self._get("me", "/me")
         return {"id": data["id"], "name": data.get("display_name") or data["id"]}
 
-    async def followed_artists(self) -> list[tuple[str, str]]:
-        found, after = [], None
-        for _ in range(10):
-            params = {"type": "artist", "limit": 50}
-            if after:
-                params["after"] = after
-            page = (await self._get("followed_artists", "/me/following", params))[
-                "artists"
-            ]
-            found += [(a["uri"], a["name"]) for a in page["items"]]
-            after = (page.get("cursors") or {}).get("after")
-            if not after:
-                break
-        return found
+    async def saved_albums(self, offset: int) -> tuple[list[RemoteAlbum], int | None]:
+        """One page of the owner's saved albums, each with its total length,
+        and the offset of the next page (None on the last)."""
+        params = {"limit": PAGE, "offset": offset}
+        page = await self._get("saved_albums", "/me/albums", params)
+        found = [await self._with_length(i["album"]) for i in page["items"]]
+        return found, next_offset(page, offset)
 
-    async def top_artists(self) -> list[tuple[str, str]]:
-        params = {"time_range": "medium_term", "limit": 50}
-        data = await self._get("top_artists", "/me/top/artists", params)
-        return [(a["uri"], a["name"]) for a in data["items"]]
+    async def playlists(self, offset: int) -> tuple[list[dict], int | None]:
+        """One page of playlists in the owner's library: {id, name, owner_id}."""
+        params = {"limit": PAGE, "offset": offset}
+        page = await self._get("playlists", "/me/playlists", params)
+        found = [
+            {"id": p["id"], "name": p.get("name") or "", "owner_id": p["owner"]["id"]}
+            for p in page["items"]
+            if p
+        ]
+        return found, next_offset(page, offset)
 
-    async def top_track_albums(self) -> list[dict]:
-        """The album of each long-term top track (one entry per track)."""
-        params = {"time_range": "long_term", "limit": 50}
-        data = await self._get("top_tracks", "/me/top/tracks", params)
-        return [t["album"] for t in data["items"]]
+    async def playlist_tracks(
+        self, playlist_id: str, offset: int
+    ) -> tuple[list[tuple[str, str]], int | None]:
+        """One page of a playlist's tracks as (album ref, track ref) pairs.
 
-    async def recent_track_albums(self) -> list[dict]:
-        """The album of each recently played track: Spotify keeps only 50."""
-        data = await self._get(
-            "recently_played", "/me/player/recently-played", {"limit": 50}
-        )
-        return [i["track"]["album"] for i in data["items"]]
+        Local files, episodes and removed tracks have no Spotify album; skip them.
+        """
+        path = f"/playlists/{playlist_id}/items"
+        params = {"limit": PLAYLIST_BATCH, "offset": offset}
+        page = await self._get("playlist_items", path, params)
+        pairs = []
+        for entry in page["items"]:
+            # Development-mode responses name the object `item`; older ones `track`.
+            track = entry.get("item") or entry.get("track")
+            if not track or entry.get("is_local") or track.get("type") != "track":
+                continue
+            album = track.get("album") or {}
+            if album.get("uri") and track.get("uri"):
+                pairs.append((album["uri"], track["uri"]))
+        return pairs, next_offset(page, offset)
 
-    async def artist_albums(self, artist_ref: str) -> list[dict]:
-        """An artist's albums, newest first as Spotify returns them."""
-        path = f"/artists/{spotify_id(artist_ref)}/albums"
-        params = {"include_groups": "album", "limit": 10}
-        return (await self._get("artist_albums", path, params))["items"]
-
-    async def album(self, ref: str) -> RemoteAlbum:
-        """One album with its total length; there is no batch read any more."""
-        data = await self._get("album", f"/albums/{spotify_id(ref)}")
+    async def _with_length(self, data: dict) -> RemoteAlbum:
+        """An album object mapped to the catalog, totalling every track page."""
         tracks = data["tracks"]
         ms = sum(t["duration_ms"] for t in tracks["items"])
         following = tracks.get("next")
@@ -339,6 +343,12 @@ class SpotifyApi:
             ms += sum(t["duration_ms"] for t in page["items"])
             following = page.get("next")
         return remote_album(data, round(ms / 1000))
+
+    async def album(self, ref: str) -> RemoteAlbum:
+        """One album with its total length; there is no batch read any more."""
+        return await self._with_length(
+            await self._get("album", f"/albums/{spotify_id(ref)}")
+        )
 
     async def album_track_refs(self, ref: str) -> list[str]:
         path = f"/albums/{spotify_id(ref)}/tracks"

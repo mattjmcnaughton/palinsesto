@@ -5,7 +5,7 @@ candidate engine, so stories show what the server would. Run with `just
 storybook-fixture`, which pipes the prototype seed in and writes
 src/palinsesto/web/frontend/src/stories/mocks/desk.json. Needs a migrated,
 disposable database whose name contains "test" in PALINSESTO_TEST_DATABASE_URL.
-Every verdict, note and listening signal in the seed is invented.
+Every artist, album, verdict and note in the seed is invented.
 """
 
 import asyncio
@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from palinsesto.domains.rotation import Policy
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
-from palinsesto.models.connections import signals
 from palinsesto.models.weeks import log_entries, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.services.browser_auth import provision
@@ -139,35 +138,10 @@ async def build(seed: dict, url: str) -> dict:
                         note=e.get("note", ""),
                     )
                 )
-        sig = seed["signals"]
-
-        def albums_of(counts, scale):
-            return {
-                str(stable("album", k)): max(1, round(v / scale))
-                for k, v in counts.items()
-            }
-
-        synced = datetime.fromisoformat(sig["syncedAt"]).replace(tzinfo=UTC)
-        await session.execute(
-            insert(signals).values(
-                workspace_id=workspace,
-                synced_at=synced,
-                data={
-                    "followed_artist_ids": [
-                        str(stable("artist", a)) for a in sig["followedArtistIds"]
-                    ],
-                    "top_artist_ids": [
-                        str(stable("artist", a)) for a in sig["topArtistIds"]
-                    ],
-                    # Lifetime plays become top tracks: 20 plays is about one.
-                    "top_tracks": albums_of(sig["lifetimePlays"], 15),
-                    "recent_tracks": albums_of(sig["recentPlays"], 1),
-                },
-            )
-        )
-        data = await repo.load(session, workspace)
+        data = {**await repo.load(session, workspace), "sync": None}
         await conn.rollback()
     await engine.dispose()
+    synced = datetime.fromisoformat(seed["signals"]["syncedAt"]).replace(tzinfo=UTC)
     result = view(data, Policy())
     result["spotify"] = {
         "state": "connected",
@@ -176,6 +150,7 @@ async def build(seed: dict, url: str) -> dict:
         "account_name": "Synthetic Listener",
         "connected_at": "2026-11-02T09:00:00+00:00",
         "synced_at": synced.isoformat(),
+        "needs_reconnect": False,
     }
     return result
 

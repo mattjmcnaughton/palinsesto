@@ -7,15 +7,15 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Term | Meaning |
 | --- | --- |
 | User | A signed-in identity (Auth0 issuer and subject). An operator provisions each User and its Workspace (`palinsesto.bootstrap`); sign-in never creates one. |
-| Workspace | The single-owner boundary for every musical record: catalog, weeks, policy, signals and the service connection. `workspace.owner_id` is its only member for now. |
+| Workspace | The single-owner boundary for every musical record: catalog, weeks, policy, the service connection and its background jobs. `workspace.owner_id` is its only member for now. |
 | Catalog | The Workspace's own artists and albums. It is the source of truth; services are links on it. |
 | Album, Artist | Catalog records. An album has a release date, length, track count, genre, optional label and UPC, artwork and a note. |
 | Service link | A child of an album or artist pointing at a service's own ID, such as `spotify:album:…`, with how it was matched (import, UPC, search, manual). Removing a service never touches history. |
-| Genre | One of Jazz, Electronic, R&B and soul, Rock, Folk, Ambient, Hip-hop, or Unsorted. Spotify supplies no album genres, so imported albums start Unsorted and the owner sorts them in the Library. Unsorted never counts toward the genre rule. |
+| Genre | A lowercase slug such as `jazz`, `rnb` or `reggae`. The list grows as albums are tagged; the original seven have display names and any other slug is shown capitalized. Spotify supplies no album genres, so imported albums start Unsorted and the owner sorts them in the Library. Unsorted never counts toward the genre rule. |
 | Week | Seven days from a Monday, numbered by ISO week. Exactly one week is on the desk (open); closed weeks are in the log book. |
 | Log, program log | The open week's albums in air order, with each album's in-time on the clock. |
 | Log entry | An album on a week's log, with its lane, reason, and later a verdict and note. |
-| Lane (rotation category) | Why an album is a candidate. **Currents**: new releases from followed or top artists within the currents window. **First plays**: artists never logged and not among top tracks. **Gold**: heavy-rotation albums past the cooldown, or unlogged albums holding several of the owner's top tracks. **Recurrents**: more from artists marked keep. **Search** (`manual`): added by hand. |
+| Lane (rotation category) | Why an album is a candidate. **Currents**: new releases within the currents window by an artist with another album in the Library. **First plays**: saved or playlisted albums by artists never logged. **Gold**: heavy-rotation albums past the cooldown. **Recurrents**: more from artists marked keep. **Search** (`manual`): added by hand. |
 | Candidate | An album the engine puts in a lane this week, with a reason built only from the owner's own facts, never "recommended for you". |
 | Reason | The sentence explaining a candidate, such as "Heavy rotation in week 40. Off the log 7 weeks." It is kept on the log entry. |
 | Skip | Hide a candidate for this week only. |
@@ -24,7 +24,8 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Rotation policy | The weekly rules: minimum and maximum hours, minimum Currents, First plays and Gold, the largest genre share, no artist twice, the Gold cooldown and the currents window. |
 | Checks | The policy evaluated against the open week, shown as lamps on the meter bridge. |
 | Program clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. |
-| Listening signals | Followed artists, top artists, long-term top tracks and recent plays read from Spotify, stored already mapped to catalog IDs. |
+| Library sync | A background job that imports the owner's saved albums, and every album with 2 or more distinct tracks across the playlists the owner made, into the catalog. It skips other people's playlists and the ones Palinsesto sent. It has no cap per sync and reads no listening signals. |
+| Job run | Leased background work, such as a library sync, advanced one bounded step at a time by the in-process runner. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. |
 | Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
 | Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
 | Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |

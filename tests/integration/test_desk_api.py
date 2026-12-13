@@ -8,20 +8,25 @@ disposable database whose name contains "test".
 import asyncio
 import os
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from palinsesto.app import create_app
 from palinsesto.config import Settings
 from palinsesto.db import get_session
+from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.oidc import OIDCProvider
+from palinsesto.repositories import jobs
+from palinsesto.routers.spotify import connection_for
 from palinsesto.services.browser_auth import provision
+from palinsesto.services.jobs import JobRunner
+from palinsesto.services.spotify import SYNC_KIND, sync_step
 from tests.fakes import spotify_server as spotify
 from tests.oidc_fixture import SyntheticOIDC
 
@@ -49,7 +54,7 @@ class Harness:
             spotify_accounts_url=spotify.ACCOUNTS,
             spotify_api_url=spotify.API,
         )
-        app = create_app()
+        app = self.app = create_app()
         app.state.auth_settings = self.config
         app.state.sessions = self.sessions
         self.spotify_transport = httpx.ASGITransport(app=self.spotify.app)
@@ -116,6 +121,14 @@ class Harness:
         assert back.status_code == 303 and back.headers["location"] == "/#/settings"
         return back
 
+    async def run_jobs(self):
+        """Advance queued job runs until none is left, as the lifespan runner would."""
+        handlers = {SYNC_KIND: sync_step(connection_for(self.app))}
+        runner = JobRunner(self.config, self.sessions, handlers)
+        while await runner.tick():
+            await runner.registry.join()
+        return await self.call("GET", "/desk")
+
     async def close(self):
         await self.browser.aclose()
         await self.engine.dispose()
@@ -179,17 +192,54 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         assert desk["spotify"]["state"] == "connected"
         assert desk["spotify"]["account_name"] == "Synthetic Listener"
 
-        synced = await h.call("POST", "/spotify/sync")
-        desk = synced["desk"]
+        assert desk["spotify"]["needs_reconnect"] is False
+
+        # Saved albums are always imported. A playlist album needs 2 distinct
+        # tracks across the listener's own playlists; other people's playlists
+        # and Palinsesto's own are skipped. Short pages make sync resume often.
+        fake = h.spotify
+        fake.max_page = 2
+        fake.saved = [fake.by_title(t)["id"] for t in ("Tidal Lamps", "Low Orbit")]
+        fake.add_playlist(
+            "Late Sunday",
+            [("Night Ferry", 0), ("Night Ferry", 1), ("Brass Weather", 1)]
+            + [("Paper Harbour", 0), "local"],
+        )
+        fake.add_playlist("Commute", [("Brass Weather", 0), ("Paper Harbour", 0)])
+        fake.add_playlist(
+            "Shared", [("Saltmarsh", 0), ("Saltmarsh", 1)], owner="someone-else"
+        )
+        fake.add_playlist(
+            "Palinsesto, week 40 (from 28 Sep)", [("Saltmarsh", 0), ("Saltmarsh", 1)]
+        )
+        queued = await h.call("POST", "/spotify/sync", status=202)
+        assert queued["job"]["created"] is True
+        assert queued["desk"]["sync"]["state"] == "queued"
+        again = await h.call("POST", "/spotify/sync", status=202)
+        assert again["job"] == {"id": queued["job"]["id"], "created": False}
+
+        desk = await h.run_jobs()
+        sync = desk["sync"]
+        assert sync["state"] == "succeeded", sync
+        assert sync["counts"] == {
+            "saved_albums": 2,
+            "playlists": 2,
+            "playlists_read": 2,
+            "playlist_albums": 2,
+            "imported": 4,
+        }
+        assert desk["spotify"]["synced_at"]
         titles = {a["title"]: a for a in desk["albums"].values()}
-        # Night Ferry (two top tracks) and Paper Harbour (three recent plays) are
-        # imported; Low Orbit (one top track, old release) is not.
-        assert {"Night Ferry", "Paper Harbour"} <= set(titles)
-        assert "Low Orbit" not in titles
+        assert set(titles) == {
+            "Tidal Lamps",
+            "Low Orbit",
+            "Night Ferry",
+            "Brass Weather",
+        }
         assert all(a["genre"] == "unsorted" for a in titles.values())
         lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}
-        assert lanes[titles["Night Ferry"]["id"]] == "gold"
-        assert lanes[titles["Paper Harbour"]["id"]] == "first"
+        assert lanes[titles["Night Ferry"]["id"]] == "first"
+        assert titles["Night Ferry"]["seconds"] == 330 + 340 + 350 + 360
 
         found = await h.call("POST", "/spotify/search", json={"q": "brass"})
         assert [f["title"] for f in found] == ["Brass Weather"]
@@ -204,11 +254,8 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             "Night Ferry",
             "Brass Weather",
         ]
-        assert week["entries"][0]["lane"] == "gold"
-        assert (
-            week["entries"][0]["reason"]
-            == "2 of your top tracks are on it. Never logged."
-        )
+        assert week["entries"][0]["lane"] == "first"
+        assert week["entries"][0]["reason"] == "Never logged. Unsorted, 2012."
 
         desk = await h.call("POST", "/spotify/send")
         sent = desk["weeks"][-1]["sent"]
@@ -244,7 +291,8 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             await h.call("PUT", f"/daily/{day}", json={"album_ids": ids})
             desk = await h.call("POST", f"/spotify/daily/{day}")
             assert desk["daily"][day]["sent"]["album_ids"] == ids
-        assert len(h.spotify.playlists) == 3
+        # The 4 library playlists from the sync above, the week and 2 days.
+        assert len(h.spotify.playlists) == 4 + 3
         assert desk["weeks"][-1]["sent"] == sent
         assert desk["daily"][tuesday]["sent"]["tracks"] == 3
         key = desk["daily"][monday]["sent"]["playlist_ref"].split(":")[-1]
@@ -252,6 +300,20 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             h.spotify.playlists[key]["items"]
             == playlist["items"][4:] + playlist["items"][:4]
         )
+        # Sync never reads back a weekly or daily playlist Palinsesto sent,
+        # even renamed.
+        saltmarsh = [
+            spotify.tracks_of(fake.by_title("Saltmarsh"))[i]["uri"] for i in (0, 1)
+        ]
+        playlist["name"] = "Renamed mix"
+        playlist["items"] += saltmarsh
+        daily = h.spotify.playlists[key]
+        daily["name"] = "Renamed day"
+        daily["items"] += saltmarsh
+        await h.call("POST", "/spotify/sync", status=202)
+        resynced = await h.run_jobs()
+        assert resynced["sync"]["counts"]["imported"] == 0
+        assert "Saltmarsh" not in {a["title"] for a in resynced["albums"].values()}
 
         # A verdict belongs on a closed week.
         week_id = desk["current_week_id"]
@@ -315,10 +377,14 @@ def test_each_setup_error_is_stored_with_its_fix():
         h.spotify.allowlisted = True
         await h.connect_spotify()
         h.spotify.premium = False
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        assert desk["sync"]["state"] == "failed"
+        assert desk["sync"]["error_code"] == "spotify_premium_required"
+        state = desk["spotify"]
+        assert (state["state"], state["error"]) == ("error", "premium_required")
         refused = await h.call("POST", "/spotify/sync", status=409)
         assert refused["detail"]["code"] == "spotify_premium_required"
-        state = (await h.call("GET", "/desk"))["spotify"]
-        assert (state["state"], state["error"]) == ("error", "premium_required")
 
         h.spotify.premium = True
         await h.connect_spotify()
@@ -347,5 +413,83 @@ def test_cancelled_consent_is_access_denied():
         assert (await h.browser.get(denied)).status_code == 303
         state = (await h.call("GET", "/desk"))["spotify"]
         assert (state["state"], state["error"]) == ("error", "access_denied")
+
+    run(scenario)
+
+
+def test_a_grant_from_before_library_sync_must_reconnect():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        # Connections made before 0003 have no recorded scopes.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections)
+                .where(connections.c.client_id == spotify.CLIENT_ID)
+                .values(scopes=None)
+            )
+        desk = await h.call("GET", "/desk")
+        assert desk["spotify"]["needs_reconnect"] is True
+        refused = await h.call("POST", "/spotify/sync", status=409)
+        assert refused["detail"]["code"] == "spotify_reconnect_required"
+        await h.connect_spotify()
+        assert (await h.call("GET", "/desk"))["spotify"]["needs_reconnect"] is False
+        await h.call("POST", "/spotify/sync", status=202)
+
+    run(scenario)
+
+
+def test_cancelling_a_sync_keeps_what_it_imported():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        await h.call("POST", "/spotify/sync", status=202)
+        handlers = {SYNC_KIND: sync_step(connection_for(h.app))}
+        runner = JobRunner(h.config, h.sessions, handlers)
+        await runner.tick()
+        await runner.registry.join()
+        desk = await h.call("DELETE", "/spotify/sync")
+        assert desk["sync"]["state"] == "cancelled"
+        assert {a["title"] for a in desk["albums"].values()} == {"Tidal Lamps"}
+        assert await runner.tick() == 0
+
+    run(scenario)
+
+
+def test_an_expired_lease_cannot_settle_and_reads_as_interrupted():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        # Claims span Workspaces, so a kind of its own keeps other runs out.
+        kind = f"test-{uuid4().hex}"
+        async with h.sessions() as db, db.begin():
+            workspace = await db.scalar(
+                select(workspaces.c.id).where(workspaces.c.uuid == UUID(h.workspace))
+            )
+            first, created = await jobs.start(db, workspace, kind, stale_after=600)
+            assert created
+            run = await jobs.claim(db, [kind])
+            assert run and run.uuid == first and run.claims == 1
+            # Nothing else is queued while it runs.
+            assert await jobs.claim(db, [kind]) is None
+        async with h.sessions() as db, db.begin():
+            # With a zero lease the claim has already expired: it changes nothing.
+            settled = await jobs.settle(
+                db, run, stale_after=0, counts={"x": 1}, state="succeeded"
+            )
+            assert settled is False
+            latest = await jobs.latest(db, workspace, kind, stale_after=0)
+            assert (latest["state"], latest["error_code"]) == ("failed", "interrupted")
+            second, created = await jobs.start(db, workspace, kind, stale_after=0)
+            assert created and second != first
+        async with h.sessions() as db, db.begin():
+            # The old claim stays superseded even once its lease would be valid.
+            assert not await jobs.settle(
+                db, run, stale_after=600, counts={}, state="succeeded"
+            )
 
     run(scenario)

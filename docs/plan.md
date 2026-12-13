@@ -31,14 +31,13 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 
 ## Data sources (decided)
 
-Matt decided on Spotify only, with no Last.fm or MusicBrainz.
+Spotify is the Library's source. Matt later allowed MusicBrainz for genre tags (the genre list grows) and ruled out Last.fm; see the Producer redesign notes.
 
 - **Bring your own app.** Each Workspace owner registers their own Spotify developer app. In Settings they enter its client ID and secret, then click "Connect Spotify", which runs the authorization code flow with PKCE.
 - **Secrets.** The client secret and refresh token are encrypted together with Fernet (`CONNECTION_SECRET_KEY`) on the Workspace's Spotify service connection, as Accanto PR #39 does for YNAB. They are never returned to the browser or logged.
 - **What Spotify provides:**
-  - Listening signals: followed artists, top artists, long-term top tracks and the last 50 recently played tracks.
+  - Library sync, a background job with no cap per sync: every saved album, and every album with 2 or more distinct tracks across the playlists the owner made (scopes `user-library-read` and `playlist-read-private`). Other people's playlists and Palinsesto's own are skipped. Listening signals are no longer read.
   - Album search, capped at 10 results in development mode.
-  - Artist discographies with release dates, for Currents.
   - The weekly playlist export (`POST /me/playlists`, then `/playlists/{id}/items`).
 - **Development-mode limits.** The app's owner needs Premium; at most 5 users can be on the app's allowlist; batch album and artist reads are gone, and album objects have no label. Spotify supplies no album genres, so imported albums start Unsorted until the owner sorts them in the Library.
 - **Setup guide.** Settings has a step-by-step guide: Premium, create the app with "Web API", the exact redirect URI with a copy button (HTTPS, or `http://127.0.0.1` with a port; never localhost), User Management, then the credentials and Connect. It also explains each error people hit, with its fix: INVALID_CLIENT, a redirect mismatch, a 403 for an account missing from the allowlist, lapsed Premium, a revoked or expired token, and cancelled consent.

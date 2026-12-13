@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { ApiError, fetchJson } from "./api";
-import type { Desk } from "./desk";
+import { type Desk, syncing } from "./desk";
 
 export interface Toast {
   id: number;
@@ -47,6 +47,8 @@ export function DeskProvider({
     queryKey: deskKey(workspaceId),
     queryFn: () => fetchJson<Desk>(`${base}/desk`),
     retry: false,
+    // A library sync runs in the background; follow it until it finishes.
+    refetchInterval: (q) => (q.state.data && syncing(q.state.data) ? 3000 : false),
   });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);

@@ -8,37 +8,48 @@ how to fix it.
 
 import json
 import secrets
-from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, insert, select, update
 
-from palinsesto.domains.rotation import GOLD_TOP_TRACKS, Policy
 from palinsesto.integrations.spotify import (
     ERRORS,
+    SCOPES,
     RemoteAlbum,
     SpotifyAccounts,
     SpotifyApi,
     SpotifyError,
     pkce_pair,
     redirect_problem,
+    spotify_id,
 )
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
-from palinsesto.models.connections import authorizations, connections, signals
+from palinsesto.models.catalog import album_artists, albums, service_links
+from palinsesto.models.connections import authorizations, connections
+from palinsesto.models.weeks import daily_mixes, weeks
 from palinsesto.repositories import desk as repo
+from palinsesto.repositories import jobs
+from palinsesto.repositories.jobs import JobRun
 from palinsesto.services.access import RejectionError, digest, owned_workspace
-from palinsesto.services.desk import policy_of
+from palinsesto.services.jobs import Step, StepError
 
 CALLBACK_PATH = "/api/spotify/callback"
 # Errors that need the owner to act; the connection stays in error until they do.
 BLOCKING = {"invalid_client", "not_allowlisted", "premium_required", "token_revoked"}
-MAX_IMPORTS = 25
-RECENT_TRACKS_FOR_FIRST_PLAY = 3
+SYNC_KIND = "spotify_sync"
+# An album from the owner's playlists is imported once this many of its tracks
+# appear across them. Saved albums are always imported.
+PLAYLIST_TRACKS_TO_IMPORT = 2
+# Palinsesto names its own playlists "Palinsesto, week 49 …" and
+# "Palinsesto, Monday 14 Dec 2026"; sync never reads them back.
+OWN_PLAYLIST_PREFIX = "Palinsesto,"
+# Bounds on one sync step, so each finishes well inside its lease.
+TRACK_PAGES_PER_STEP = 10
+ALBUMS_PER_STEP = 20
 
 
 @dataclass
@@ -73,6 +84,11 @@ def unseal(key, token: str) -> dict:
             "The stored Spotify secret cannot be decrypted. Enter it again.",
             409,
         ) from None
+
+
+def needs_reconnect(row) -> bool:
+    """True when the stored grant predates a scope Palinsesto now asks for."""
+    return not set(SCOPES) <= set((row["scopes"] or "").split())
 
 
 def redirect_uri(origin: str) -> str:
@@ -261,6 +277,7 @@ class SpotifyConnection:
                     "error": None,
                     "account_name": me["name"][:200],
                     "connected_at": datetime.now(UTC),
+                    "scopes": tokens.scope[:500],
                     "secret": seal(
                         self.settings.connection_secret_key,
                         {**secret, "refresh_token": tokens.refresh_token},
@@ -284,11 +301,18 @@ class SpotifyConnection:
             )
 
     async def _session_api(self, actor, workspace_uuid):
-        """A fresh access token for a connected Workspace; rotates the refresh token."""
-        key = self.settings.connection_secret_key
         async with self.sessions() as session, session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)
-            row = await require_connection(session, workspace["id"])
+        return workspace, await self.workspace_api(workspace["id"])
+
+    async def workspace_api(self, workspace_id: int) -> SpotifyApi:
+        """A fresh access token for a connected Workspace; rotates the refresh token.
+
+        Takes no actor: job steps call it for the Workspace that queued them.
+        """
+        key = self.settings.connection_secret_key
+        async with self.sessions() as session, session.begin():
+            row = await require_connection(session, workspace_id)
         if row["state"] != "connected":
             code = row["error"] or "not_connected"
             raise RejectionError(
@@ -302,7 +326,7 @@ class SpotifyConnection:
                 row["client_id"], secret["client_secret"]
             ).refresh(secret["refresh_token"])
         except SpotifyError as error:
-            await record_failure(self.sessions, workspace["id"], error)
+            await record_failure(self.sessions, workspace_id, error)
             raise rejection(error) from None
         if tokens.refresh_token and tokens.refresh_token != secret["refresh_token"]:
             async with self.sessions() as session, session.begin():
@@ -315,7 +339,7 @@ class SpotifyConnection:
                         )
                     )
                 )
-        return workspace, self.api(tokens.access_token)
+        return self.api(tokens.access_token)
 
     async def _call(self, workspace, call):
         try:
@@ -353,88 +377,45 @@ class SpotifyConnection:
             await owned_workspace(session, actor, workspace_uuid, lock=True)
             return await import_remote(session, workspace["id"], album, "search")
 
-    async def sync(self, actor, workspace_uuid) -> dict:
-        """Read listening signals and import the albums they point at."""
-        workspace, api = await self._session_api(actor, workspace_uuid)
-        policy = policy_of(workspace["policy"])
-        followed = await self._call(workspace, api.followed_artists())
-        top = await self._call(workspace, api.top_artists())
-        top_albums = await self._call(workspace, api.top_track_albums())
-        recent_albums = await self._call(workspace, api.recent_track_albums())
-        top_count = Counter(a["uri"] for a in top_albums)
-        recent_count = Counter(a["uri"] for a in recent_albums)
-
-        # Albums worth a catalog record: new releases from followed and top
-        # artists (Currents), albums holding several top tracks (Gold), and
-        # albums played a lot lately (First plays).
-        wanted = new_release_window(policy)
-        refs: dict[str, None] = {}
-        for artist_ref, _ in [*followed, *top][:30]:
-            for item in await self._call(workspace, api.artist_albums(artist_ref)):
-                released = item["release_date"]
-                if len(released) == 10 and wanted[0] <= date.fromisoformat(released):
-                    refs[item["uri"]] = None
-        refs.update(
-            dict.fromkeys(u for u, n in top_count.items() if n >= GOLD_TOP_TRACKS)
-        )
-        refs.update(
-            dict.fromkeys(
-                u for u, n in recent_count.items() if n >= RECENT_TRACKS_FOR_FIRST_PLAY
-            )
-        )
-
-        imported = 0
-        async with self.sessions() as session:
-            missing = [
-                ref
-                for ref in refs
-                if not await repo.linked(session, workspace["id"], "spotify", ref)
-            ][:MAX_IMPORTS]
-        fetched = [await self._call(workspace, api.album(ref)) for ref in missing]
+    async def start_sync(self, actor, workspace_uuid) -> tuple[UUID, bool]:
+        """Queue a library sync, or return the one already running."""
         async with self.sessions() as session, session.begin():
-            await owned_workspace(session, actor, workspace_uuid, lock=True)
-            for album in fetched:
-                await import_remote(session, workspace["id"], album, "import")
-                imported += 1
-
-            async def artist_ids(pairs):
-                return [
-                    str(await artist_uuid(session, workspace["id"], ref, name))
-                    for ref, name in pairs
-                ]
-
-            async def album_counts(counts):
-                result = {}
-                for ref, n in counts.items():
-                    link = await repo.linked(session, workspace["id"], "spotify", ref)
-                    if link:
-                        result[str(await album_uuid(session, link["album_id"]))] = n
-                return result
-
-            data = {
-                "followed_artist_ids": await artist_ids(followed),
-                "top_artist_ids": await artist_ids(top),
-                "top_tracks": await album_counts(top_count),
-                "recent_tracks": await album_counts(recent_count),
-            }
-            now = datetime.now(UTC)
-            await session.execute(
-                delete(signals).where(signals.c.workspace_id == workspace["id"])
-            )
-            await session.execute(
-                insert(signals).values(
-                    workspace_id=workspace["id"], synced_at=now, data=data
+            workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
+            row = await require_connection(session, workspace["id"])
+            if row["state"] != "connected":
+                code = row["error"] or "not_connected"
+                raise RejectionError(
+                    f"spotify_{code}",
+                    ERRORS.get(code, "Click Connect Spotify in Settings first."),
+                    409,
                 )
-            )
-            await session.execute(
-                update(connections)
-                .where(
-                    connections.c.workspace_id == workspace["id"],
-                    connections.c.service == "spotify",
+            if needs_reconnect(row):
+                raise RejectionError(
+                    "spotify_reconnect_required",
+                    "Sync now reads your saved albums and playlists. Click "
+                    "Connect Spotify once to allow that.",
+                    409,
                 )
-                .values(synced_at=now)
+            return await jobs.start(
+                session,
+                workspace["id"],
+                SYNC_KIND,
+                actor.user_id,
+                (actor.credential_kind, actor.credential_uuid),
+                stale_after=self.settings.job_stale_after,
             )
-        return {"imported": imported}
+
+    async def cancel_sync(self, actor, workspace_uuid) -> None:
+        async with self.sessions() as session, session.begin():
+            workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
+            latest = await jobs.latest(
+                session,
+                workspace["id"],
+                SYNC_KIND,
+                stale_after=self.settings.job_stale_after,
+            )
+            if latest:
+                await jobs.cancel(session, workspace["id"], latest["uuid"])
 
     async def send(
         self,
@@ -457,16 +438,6 @@ class SpotifyConnection:
         )
         await self._call(workspace, api.replace_playlist(playlist, tracks))
         return playlist, len(tracks)
-
-
-def new_release_window(policy: Policy) -> tuple[date, date]:
-    today = datetime.now(UTC).date()
-    return (today - timedelta(days=policy.current_window_days + 7), today)
-
-
-async def artist_uuid(session, workspace_id, ref, name) -> UUID:
-    artist = await repo.artist_for(session, workspace_id, ref, name)
-    return await session.scalar(select(artists.c.uuid).where(artists.c.id == artist))
 
 
 async def album_uuid(session, album_id) -> UUID:
@@ -520,3 +491,155 @@ async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -
         )
     )
     return row["uuid"]
+
+
+def sync_step(connection: SpotifyConnection):
+    """The step handler for SYNC_KIND: read saved albums, then the owner's own
+    playlists, then import every playlist album with enough tracks on them.
+
+    The cursor carries the phase and where to resume, so a restart continues
+    instead of starting over. Every import is idempotent.
+    """
+
+    async def step(run: JobRun) -> Step:
+        cursor = run.cursor or {"phase": "saved", "offset": 0}
+        try:
+            api = await connection.workspace_api(run.workspace_id)
+            phase = PHASES[cursor["phase"]]
+            return await phase(connection, api, run.workspace_id, dict(cursor))
+        except RejectionError as error:
+            raise StepError(error.code) from None
+        except SpotifyError as error:
+            await record_failure(connection.sessions, run.workspace_id, error)
+            raise StepError(f"spotify_{error.code}") from None
+
+    return step
+
+
+async def import_all(connection, workspace_id, found: list[RemoteAlbum]) -> int:
+    """Import albums under the Workspace lock; returns how many were new."""
+    new = 0
+    async with connection.sessions() as session, session.begin():
+        await session.execute(
+            select(workspaces.c.id)
+            .where(workspaces.c.id == workspace_id)
+            .with_for_update()
+        )
+        for album in found:
+            if not await repo.linked(session, workspace_id, "spotify", album.ref):
+                await import_remote(session, workspace_id, album, "import")
+                new += 1
+    return new
+
+
+async def saved_phase(connection, api, workspace_id, cursor) -> Step:
+    found, following = await api.saved_albums(cursor["offset"])
+    imported = await import_all(connection, workspace_id, found)
+    counts = {"saved_albums": len(found), "imported": imported}
+    if following is not None:
+        return Step(counts, False, {**cursor, "offset": following})
+    return Step(counts, False, {"phase": "playlists", "offset": 0, "queue": []})
+
+
+async def playlists_phase(connection, api, workspace_id, cursor) -> Step:
+    """List the owner's own playlists, leaving out the ones Palinsesto sent."""
+    me = await api.me()
+    found, following = await api.playlists(cursor["offset"])
+    async with connection.sessions() as session:
+        sent = await sent_playlist_ids(session, workspace_id)
+    queue = cursor["queue"] + [
+        p["id"]
+        for p in found
+        if p["owner_id"] == me["id"]
+        and p["id"] not in sent
+        and not p["name"].startswith(OWN_PLAYLIST_PREFIX)
+    ]
+    counts = {"playlists": len(queue) - len(cursor["queue"])}
+    if following is not None:
+        return Step(counts, False, {**cursor, "offset": following, "queue": queue})
+    return Step(
+        counts, False, {"phase": "tracks", "queue": queue, "offset": 0, "albums": {}}
+    )
+
+
+async def tracks_phase(connection, api, workspace_id, cursor) -> Step:
+    """Count each album's distinct tracks across the queued playlists.
+
+    `albums` maps an album ID to its first track ID, or to True once a second
+    distinct track is seen, so the cursor stays small.
+    """
+    queue, offset, seen = list(cursor["queue"]), cursor["offset"], cursor["albums"]
+    pages = 0
+    while queue and pages < TRACK_PAGES_PER_STEP:
+        pairs, following = await api.playlist_tracks(queue[0], offset)
+        pages += 1
+        for album_ref, track_ref in pairs:
+            album, track = spotify_id(album_ref), spotify_id(track_ref)
+            first = seen.get(album)
+            if first is None:
+                seen[album] = track
+            elif first is not True and first != track:
+                seen[album] = True
+        if following is not None:
+            offset = following
+        else:
+            queue.pop(0)
+            offset = 0
+    counts = {"playlists_read": len(cursor["queue"]) - len(queue)}
+    if queue:
+        return Step(
+            counts, False, {**cursor, "queue": queue, "offset": offset, "albums": seen}
+        )
+    wanted = [f"spotify:album:{a}" for a, n in seen.items() if n is True]
+    async with connection.sessions() as session:
+        pending = [
+            ref
+            for ref in wanted
+            if not await repo.linked(session, workspace_id, "spotify", ref)
+        ]
+    return Step(counts, False, {"phase": "albums", "pending": pending})
+
+
+async def albums_phase(connection, api, workspace_id, cursor) -> Step:
+    """Import the playlist albums that passed, one Spotify album call each."""
+    batch, rest = (
+        cursor["pending"][:ALBUMS_PER_STEP],
+        cursor["pending"][ALBUMS_PER_STEP:],
+    )
+    found = [await api.album(ref) for ref in batch]
+    imported = await import_all(connection, workspace_id, found)
+    counts = {"playlist_albums": imported, "imported": imported}
+    if rest:
+        return Step(counts, False, {"phase": "albums", "pending": rest})
+    async with connection.sessions() as session, session.begin():
+        await session.execute(
+            update(connections)
+            .where(
+                connections.c.workspace_id == workspace_id,
+                connections.c.service == "spotify",
+            )
+            .values(synced_at=datetime.now(UTC))
+        )
+    return Step(counts, True, {"phase": "done"})
+
+
+PHASES = {
+    "saved": saved_phase,
+    "playlists": playlists_phase,
+    "tracks": tracks_phase,
+    "albums": albums_phase,
+}
+
+
+async def sent_playlist_ids(session, workspace_id) -> set[str]:
+    """IDs of every playlist Palinsesto created for this Workspace: weekly
+    and daily."""
+    refs: set[str] = set()
+    for t in (weeks, daily_mixes):
+        sent = await session.scalars(
+            select(t.c.sent["playlist_ref"].astext).where(
+                t.c.workspace_id == workspace_id, t.c.sent.is_not(None)
+            )
+        )
+        refs |= {spotify_id(ref) for ref in sent if ref}
+    return refs

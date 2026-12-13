@@ -1,7 +1,7 @@
 """The candidate engine and the weekly rules. Pure: no HTTP, database or clock.
 
 The engine sorts the catalog into four rotation categories (lanes) from the
-listening signals and the owner's own log history. Every candidate carries a
+Library itself and the owner's own log history. Every candidate carries a
 reason built only from those facts, never "recommended for you".
 """
 
@@ -9,16 +9,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
-GENRES = (
-    "jazz",
-    "electronic",
-    "rnb",
-    "rock",
-    "folk",
-    "ambient",
-    "hiphop",
-    "unsorted",
-)
+# Genres are lowercase slugs and the list grows as albums are tagged. These
+# have display names; any other slug is shown title-cased.
 GENRE_NAMES = {
     "jazz": "Jazz",
     "electronic": "Electronic",
@@ -48,8 +40,6 @@ MONTHS = [
     "Nov",
     "Dec",
 ]
-# Gold takes an album with at least this many of the owner's top tracks.
-GOLD_TOP_TRACKS = 2
 
 
 @dataclass(frozen=True)
@@ -96,25 +86,12 @@ class Policy:
 
 
 @dataclass(frozen=True)
-class Signals:
-    """Listening signals from the connected service, mapped to catalog IDs."""
-
-    followed_artist_ids: frozenset[str] = frozenset()
-    top_artist_ids: frozenset[str] = frozenset()
-    # How many of the owner's long-term top tracks are on each album.
-    top_tracks: dict[str, int] = field(default_factory=dict)
-    # How many recently played tracks came from each album.
-    recent_tracks: dict[str, int] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
 class Desk:
     artists: dict[str, str]
     albums: dict[str, Album]
     # Oldest first; the last week is the one on the desk.
     weeks: tuple[Week, ...]
     policy: Policy
-    signals: Signals
 
     @property
     def current(self) -> Week:
@@ -135,6 +112,10 @@ class Check:
     label: str
     ok: bool
     value: str
+
+
+def genre_name(genre: str) -> str:
+    return GENRE_NAMES.get(genre) or genre.replace("-", " ").capitalize()
 
 
 def week_number(starts_on: date) -> int:
@@ -185,31 +166,39 @@ def weeks_between(earlier: Week, later: Week) -> int:
     return (later.starts_on - earlier.starts_on).days // 7
 
 
-def classify(desk: Desk, h: History, album: Album) -> Candidate | None:
-    policy, signals, week = desk.policy, desk.signals, desk.current
+def library_albums(desk: Desk) -> dict[str, int]:
+    """How many Library albums credit each artist."""
+    count: Counter[str] = Counter()
+    for album in desk.albums.values():
+        count.update(set(album.artist_ids))
+    return count
+
+
+def classify(
+    desk: Desk, h: History, album: Album, in_library: dict[str, int]
+) -> Candidate | None:
+    policy, week = desk.policy, desk.current
 
     def name(artist_id: str) -> str:
         return desk.artists.get(artist_id, "this artist")
-
-    def found(ids) -> str | None:
-        return next((a for a in album.artist_ids if a in ids), None)
 
     def candidate(lane: str, reason: str, rank: float) -> Candidate:
         return Candidate(album.id, lane, reason, rank)
 
     logged = h.album_last.get(album.id)
     days = (week.starts_on - album.released).days
-    followed = found(signals.followed_artist_ids)
-    top = found(signals.top_artist_ids)
-    out = short_date(album.released)
 
-    if not logged and -6 <= days <= policy.current_window_days and (followed or top):
-        reason = (
-            f"You follow {name(followed)}. Out {out}."
-            if followed
-            else f"{name(top or '')} is in your top artists. Out {out}."
+    # Currents: a new release by an artist with other albums in the Library.
+    known = max(album.artist_ids, key=lambda a: in_library.get(a, 0), default=None)
+    others = in_library.get(known, 0) - 1 if known else 0
+    if not logged and -6 <= days <= policy.current_window_days and others > 0:
+        albums = "album" if others == 1 else "albums"
+        return candidate(
+            "current",
+            f"{others} more {albums} by {name(known or '')} in your Library. "
+            f"Out {short_date(album.released)}.",
+            -days,
         )
-        return candidate("current", reason, -days)
 
     pulled = (logged and logged.verdict == "pulled") or any(
         (m := h.artist_verdict.get(a)) and m.verdict == "pulled"
@@ -234,20 +223,15 @@ def classify(desk: Desk, h: History, album: Album) -> Candidate | None:
             mark.week.starts_on.toordinal(),
         )
 
-    top_tracks = signals.top_tracks.get(album.id, 0)
-    if (
-        not logged
-        and not top_tracks
-        and not any(a in h.artist_week for a in album.artist_ids)
-    ):
-        recent = signals.recent_tracks.get(album.id)
-        reason = (
-            f"You played {recent} tracks from it recently. Never logged."
-            if recent
-            else f"New to you. {GENRE_NAMES[album.genre]}, {album.released.year}."
+    # First plays: saved or playlisted, by an artist never logged.
+    if not logged and not any(a in h.artist_week for a in album.artist_ids):
+        return candidate(
+            "first",
+            f"Never logged. {genre_name(album.genre)}, {album.released.year}.",
+            0,
         )
-        return candidate("first", reason, recent or 0)
 
+    # Gold: only albums the owner marked heavy rotation, past the cooldown.
     if logged and logged.verdict == "heavy":
         off = weeks_between(logged.week, week)
         if off < policy.gold_cooldown_weeks:
@@ -257,19 +241,13 @@ def classify(desk: Desk, h: History, album: Album) -> Candidate | None:
             f"Heavy rotation in week {logged.week.number}. Off the log {off} weeks.",
             off,
         )
-    if not logged and top_tracks >= GOLD_TOP_TRACKS:
-        return candidate(
-            "gold",
-            f"{top_tracks} of your top tracks are on it. Never logged.",
-            top_tracks / 2,
-        )
     return None
 
 
 def candidates(desk: Desk) -> list[Candidate]:
     """Every album that belongs in a lane this week, best first within the list."""
-    h = history(desk)
-    found = [c for a in desk.albums.values() if (c := classify(desk, h, a))]
+    h, in_library = history(desk), library_albums(desk)
+    found = [c for a in desk.albums.values() if (c := classify(desk, h, a, in_library))]
     titles = {a.id: a.title for a in desk.albums.values()}
     return sorted(found, key=lambda c: (-c.rank, titles[c.album_id].casefold()))
 
@@ -278,7 +256,7 @@ def entry_for(desk: Desk, album_id: str) -> Entry:
     """The log entry for adding an album, with its lane and reason."""
     h = history(desk)
     album = desk.albums[album_id]
-    found = classify(desk, h, album)
+    found = classify(desk, h, album, library_albums(desk))
     if found:
         return Entry(album_id, found.lane, found.reason)
     return Entry(album_id, "manual", "Added from your library.")
@@ -345,7 +323,7 @@ def checks(desk: Desk, week: Week) -> list[Check]:
             "genre",
             f"No genre over {round(p.max_genre_share * 100)}%",
             share <= p.max_genre_share,
-            f"{GENRE_NAMES[top[0][0]]} {round(share * 100)}%" if top else "None",
+            f"{genre_name(top[0][0])} {round(share * 100)}%" if top else "None",
         ),
     ]
     if p.no_repeat_artist:

@@ -30,7 +30,7 @@ const FIELDS: {
   {
     key: "min_currents",
     label: "Currents each week",
-    help: "New releases from artists you follow or play a lot.",
+    help: "New releases from artists already in your Library.",
     min: 0,
     max: 10,
   },

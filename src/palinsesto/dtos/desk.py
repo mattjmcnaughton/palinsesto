@@ -1,13 +1,12 @@
 """Request bodies for the desk and Spotify APIs."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-Genre = Literal[
-    "jazz", "electronic", "rnb", "rock", "folk", "ambient", "hiphop", "unsorted"
-]
+# A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
+Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 Verdict = Literal["heavy", "keep", "pulled"]
 
 

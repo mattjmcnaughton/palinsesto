@@ -12,7 +12,6 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 
-from palinsesto.domains.rotation import GENRES
 from palinsesto.models.accounts import created_at, table
 
 SERVICES = ("spotify", "apple", "tidal", "bandcamp")
@@ -37,12 +36,14 @@ albums = table(
     Column("label", String(300)),
     Column("tracks", Integer, nullable=False),
     Column("seconds", Integer, nullable=False),
-    Column("genre", String(20), nullable=False),
+    # A lowercase slug such as "jazz" or "reggae". The list grows as genres
+    # are tagged, so there is no fixed set; "unsorted" means not yet tagged.
+    Column("genre", String(80), nullable=False),
     Column("upc", String(20)),
     Column("image_url", String(500)),
     Column("note", Text, nullable=False, server_default=""),
     created_at(),
-    one_of("genre", GENRES),
+    CheckConstraint("genre ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="album_genre_check"),
     CheckConstraint("seconds > 0 AND tracks > 0"),
 )
 album_artists = table(

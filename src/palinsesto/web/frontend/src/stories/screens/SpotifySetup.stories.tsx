@@ -1,7 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { SpotifySetup } from "../../features/settings/SpotifySetup";
 import { withDesk } from "../mocks/DeskDecorator";
-import { failure, mockApi, setup, spotifyError, withSpotify } from "../mocks/api";
+import {
+  demoDesk,
+  failure,
+  mockApi,
+  setup,
+  spotifyError,
+  withSpotify,
+  withSync,
+} from "../mocks/api";
 
 // The setup guide in Settings, in each state it can be in.
 const meta = {
@@ -94,6 +102,49 @@ export const SaveRejected: Story = {
           "Spotify rejected the client ID or secret.",
         ),
       },
+    }),
+  },
+};
+/** A library sync running in the background; Settings polls until it ends. */
+export const Syncing: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "running",
+        steps: 4,
+        counts: { saved_albums: 150, imported: 38, playlists: 23, playlists_read: 14 },
+      }),
+    }),
+  },
+};
+export const SyncFinished: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "succeeded",
+        steps: 31,
+        counts: { saved_albums: 412, imported: 61, playlists: 23, playlists_read: 23 },
+        finished_at: "2026-11-20T07:42:00+00:00",
+      }),
+    }),
+  },
+};
+export const SyncInterrupted: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "failed",
+        counts: { saved_albums: 100, imported: 12 },
+        error_code: "interrupted",
+      }),
+    }),
+  },
+};
+/** Connected before sync read saved albums and playlists. */
+export const NeedsReconnect: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSpotify({ ...demoDesk.spotify, needs_reconnect: true }),
     }),
   },
 };

@@ -223,6 +223,22 @@ def upgrade() -> None:
         unique=False,
     )
     # ### end Alembic commands ###
+    # The Box's runtime login only reads and writes rows (docs/technical/
+    # box-operations.md). Local and test databases have no such role.
+    op.execute(
+        """
+        DO $$ BEGIN
+          IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'palinsesto_app') THEN
+            GRANT SELECT, INSERT, UPDATE, DELETE ON pick, proposal, memory,
+              producer_conversation, producer_message, api_key, model_key
+              TO palinsesto_app;
+            GRANT USAGE ON SEQUENCE pick_id_seq, proposal_id_seq, memory_id_seq,
+              producer_conversation_id_seq, producer_message_id_seq,
+              api_key_id_seq, model_key_id_seq TO palinsesto_app;
+          END IF;
+        END $$
+        """
+    )
     op.drop_constraint("log_entry_lane_check", "log_entry", type_="check")
     op.create_check_constraint(
         "log_entry_lane_check",

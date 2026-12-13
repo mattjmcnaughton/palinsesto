@@ -27,7 +27,7 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
   - One tool catalog (`services/tools.py`), exposed to the built-in Producer, as REST at `/api/tools` and as MCP at `/mcp`, both with API-key bearer tokens.
   - Writes are only drafted as Proposals; the owner applies them in the browser. Memory is per User, proposed by agents and kept by the owner.
   - Zero-data-retention providers only. Each User has their own OpenRouter key with a spending limit, as in Aleph; there is no shared key.
-  - Web search and fetch would go through OpenRouter's server tools with `engine=exa`, so no separate Exa key. OpenRouter's ZDR setting covers model inference only; Exa calls follow OpenRouter's Exa account and Exa's terms, and Exa offers ZDR only on its own Growth plan. Web tools stay off (`PRODUCER_WEB_TOOLS=false`) until Matt accepts that or picks another route. Fetched pages are untrusted input.
+  - Web search and fetch would go through OpenRouter's server tools with `engine=exa`, so no separate Exa key. OpenRouter's ZDR setting covers model inference only; Exa calls follow OpenRouter's Exa account and Exa's terms, and Exa offers ZDR only on its own Growth plan. Matt accepted Exa's standard retention through OpenRouter on 2026-12-13, so production sets `PRODUCER_WEB_TOOLS=true`; it stays off by default elsewhere. Fetched pages are untrusted input.
   - Agent suggestions land in a Picks lane with no weekly minimum. Discogs and Last.fm stay out.
 
 ## Data sources (decided)

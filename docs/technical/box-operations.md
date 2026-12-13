@@ -51,7 +51,8 @@ amp boxes deploy
 ```
 
 Grant `palinsesto_app` `SELECT, INSERT, UPDATE, DELETE` on the tables a migration
-adds. `/readyz` returns 503 until the database is at `SCHEMA_REVISION`.
+adds, and `USAGE` on their identity sequences. Migration 0004 does this itself when
+the role exists. `/readyz` returns 503 until the database is at `SCHEMA_REVISION`.
 
 ## Debugging with Amp
 

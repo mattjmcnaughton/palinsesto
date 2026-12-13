@@ -3,7 +3,7 @@
 No response here ever contains the client secret or a token.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -117,6 +117,14 @@ async def import_album(
     return await desk.read(session, token, workspace_id)
 
 
+@router.post(prefix + "/daily/{day}")
+async def send_day(
+    workspace_id: UUID, day: date, request: Request, session: Session, token: Token
+):
+    await desk.send_daily(session, token, workspace_id, day, connection(request))
+    return await desk.read(session, token, workspace_id)
+
+
 @router.post(prefix + "/send")
 async def send(workspace_id: UUID, request: Request, session: Session, token: Token):
     """Send the open week to a private playlist; album order is the log order."""
@@ -131,7 +139,10 @@ async def send(workspace_id: UUID, request: Request, session: Session, token: To
             refs.append(link["ref"])
     starts = datetime.fromisoformat(week["starts_on"]).date()
     name = f"Palinsesto, week {week_number(starts)} (from {short_date(starts)})"
-    playlist, tracks = await connection(request).send(token, workspace_id, name, refs)
+    previous = (week["sent"] or {}).get("playlist_ref")
+    playlist, tracks = await connection(request).send(
+        token, workspace_id, name, refs, previous
+    )
     sent = {
         "at": datetime.now(UTC).isoformat(),
         "service": "spotify",

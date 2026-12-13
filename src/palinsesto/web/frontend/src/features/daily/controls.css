@@ -1,0 +1,165 @@
+.daily .tune {
+  border-radius: 24px;
+  padding: 9px 13px;
+  border: 1px solid var(--rule);
+  font-weight: 650;
+  font-size: 14px;
+}
+.controls {
+  width: min(700px, 94vw);
+  max-width: 94vw;
+  max-height: 92dvh;
+  background: var(--paper);
+  border: none;
+  border-radius: 20px;
+  padding: 0;
+  color: var(--ink);
+  box-shadow: 0 14px 80px #050b3244;
+}
+.controls::backdrop {
+  background: #0b102f80;
+  backdrop-filter: blur(4px);
+}
+.controls form {
+  padding: clamp(18px, 4vw, 30px);
+}
+.control-heading,
+.guide-heading,
+.control-actions,
+.fader strong,
+.fader > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.controls .control-heading h2 {
+  font-weight: 800;
+  letter-spacing: -1.3px;
+  font-size: 26px;
+  display: block;
+  margin: 0;
+}
+.control-heading button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+}
+.controls p {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 450;
+  margin: 7px 0 14px;
+}
+.controls p[role="alert"] {
+  color: #a9280e;
+}
+.faders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 36px;
+}
+.fader strong {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.fader strong span {
+  font-size: 13px;
+  color: var(--blue);
+}
+.fader input {
+  display: block;
+  accent-color: var(--blue);
+  width: 100%;
+  cursor: pointer;
+  height: 24px;
+  margin: 3px 0;
+}
+.fader > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.guide-heading {
+  border-top: 1px solid var(--rule);
+  margin-top: 20px;
+  padding-top: 18px;
+  font-weight: 750;
+}
+.guide-heading a {
+  font-weight: 600;
+  color: var(--blue);
+  font-size: 13px;
+}
+.controls textarea {
+  background: white;
+  padding: 14px;
+  width: 100%;
+  display: block;
+  resize: vertical;
+  border: 1px solid #cecfd6;
+  border-radius: 10px;
+  font: 14px / 1.5 var(--mono);
+}
+.control-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  margin-bottom: -12px;
+  justify-content: flex-end;
+  gap: 22px;
+  margin-top: 6px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.controls .control-actions button[type="submit"] {
+  background: var(--blue);
+  color: white;
+  border-radius: 30px;
+  padding: 12px 20px;
+}
+@media (max-width: 660px) {
+  .controls {
+    width: 100%;
+    max-width: 100%;
+    max-height: 95dvh;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+    overscroll-behavior: contain;
+  }
+  .controls form {
+    padding: 16px 20px 12px;
+  }
+  .faders {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .fader input {
+    height: 32px;
+    margin: 0;
+  }
+  .controls textarea {
+    font-size: 16px;
+    scroll-margin-bottom: 84px;
+  }
+  .controls .control-heading button,
+  .control-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .controls .control-actions {
+    border-top: 1px solid var(--rule);
+    margin-top: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .tools .tune,
+  .tools .fill {
+    padding: 9px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .studio .tools {
+    gap: 5px;
+  }
+}

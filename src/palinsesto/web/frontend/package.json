@@ -18,27 +18,29 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "react": "^19.0",
-    "react-dom": "^19.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@tanstack/react-query": "^5.75",
     "@tanstack/react-router": "^1.120",
-    "@tanstack/react-query": "^5.75"
+    "lucide-react": "^1.91.0",
+    "react": "^19.0",
+    "react-dom": "^19.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9",
+    "@storybook/react-vite": "^10.6.7",
+    "@tanstack/router-plugin": "^1.120",
+    "@testing-library/jest-dom": "^6.6",
+    "@testing-library/react": "^16.0",
     "@types/react": "^19.0",
     "@types/react-dom": "^19.0",
     "@vitejs/plugin-react": "^4.3",
-    "@tanstack/router-plugin": "^1.120",
-    "typescript": "^5.7",
-    "vite": "^6.3",
-    "vitest": "^3.0",
-    "@testing-library/react": "^16.0",
-    "@testing-library/jest-dom": "^6.6",
     "jsdom": "^26.0",
     "msw": "^2.7",
     "msw-storybook-addon": "^3.0.3",
     "storybook": "^10.6.7",
-    "@storybook/react-vite": "^10.6.7"
+    "typescript": "^5.7",
+    "vite": "^6.3",
+    "vitest": "^3.0"
   },
   "packageManager": "pnpm@11.21.0"
 }

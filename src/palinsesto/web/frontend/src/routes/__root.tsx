@@ -10,7 +10,7 @@ export const Route = createRootRoute({ component: Root, notFoundComponent: () =>
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [first, second] = path.replace(/^\//, "").split("/");
-  const screen: Screen = SCREENS.find(([s]) => s === first)?.[0] ?? "log";
+  const screen: Screen = SCREENS.find(([s]) => s === first)?.[0] ?? "daily";
   return <App screen={screen} albumId={screen === "library" ? second : undefined} />;
 }
 
@@ -35,7 +35,7 @@ export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
           </Gate>
         )}
       >
-        <Shell screen={screen} albumId={albumId} />
+        <Shell screen={screen} albumId={albumId} timeZone={session.data.workspace.time_zone} />
       </DeskProvider>
     );
   const signedOut = session.error instanceof ApiError && session.error.status === 401;
@@ -66,7 +66,7 @@ function Gate({ children }: { children: React.ReactNode }) {
         <span className="lamp" />
         Palinsesto
       </h1>
-      <p className="dim">A radio programmer's desk for one weekly mix of whole albums.</p>
+      <p className="dim">Program daily and weekly mixes of whole albums.</p>
       <div className="gate-acts">{children}</div>
     </main>
   );

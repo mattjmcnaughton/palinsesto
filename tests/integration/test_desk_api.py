@@ -216,6 +216,43 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         assert len(playlist["items"]) == sent["tracks"] == 4 + 3
         assert playlist["public"] is False
 
+        settings = {
+            "guidance": "# Monday\nStart quietly.",
+            "discovery": 100,
+            "era": 0,
+            "variety": 80,
+            "album_length": 10,
+            "track_length": 65,
+            "hours": 7,
+        }
+        await h.call("PUT", "/mix-settings", json=settings)
+        await h.call(
+            "PUT", "/mix-settings", json={**settings, "discovery": 101}, status=422
+        )
+        assert (await h.call("GET", "/desk"))["mix_settings"] == settings
+        monday, tuesday = "2026-12-14", "2026-12-15"
+        brass = week["entries"][1]["album_id"]
+        await h.call("POST", f"/spotify/daily/{monday}", status=409)
+        await h.call(
+            "PUT", f"/daily/{monday}", json={"album_ids": [ferry, ferry]}, status=422
+        )
+        for day, ids in [
+            (monday, [ferry]),
+            (tuesday, [brass]),
+            (monday, [brass, ferry]),
+        ]:
+            await h.call("PUT", f"/daily/{day}", json={"album_ids": ids})
+            desk = await h.call("POST", f"/spotify/daily/{day}")
+            assert desk["daily"][day]["sent"]["album_ids"] == ids
+        assert len(h.spotify.playlists) == 3
+        assert desk["weeks"][-1]["sent"] == sent
+        assert desk["daily"][tuesday]["sent"]["tracks"] == 3
+        key = desk["daily"][monday]["sent"]["playlist_ref"].split(":")[-1]
+        assert (
+            h.spotify.playlists[key]["items"]
+            == playlist["items"][4:] + playlist["items"][:4]
+        )
+
         # A verdict belongs on a closed week.
         week_id = desk["current_week_id"]
         entry = f"/weeks/{week_id}/entries/{ferry}"

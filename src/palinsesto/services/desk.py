@@ -19,11 +19,12 @@ from sqlalchemy import (
     update,
     values,
 )
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import rotation as r
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import albums, service_links
-from palinsesto.models.weeks import log_entries, weeks
+from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.services.access import (
     AuthenticatedActor,
@@ -196,6 +197,101 @@ async def renumber(session, ordered_ids: list[int]) -> None:
 
 
 # Changes. Each takes (session, workspace) once bound to its arguments.
+
+
+async def send_daily(session, actor, workspace_uuid, day: date, spotify):
+    async with session.begin():
+        workspace = await owned_workspace(session, actor, workspace_uuid)
+        # Serialize resends for this date without blocking the whole Workspace.
+        mix = (
+            (
+                await session.execute(
+                    select(daily_mixes)
+                    .where(
+                        daily_mixes.c.workspace_id == workspace["id"],
+                        daily_mixes.c.day == day,
+                    )
+                    .with_for_update()
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not mix or not mix["album_ids"]:
+            raise RejectionError("empty_mix", "Add an album first.", 409)
+        ids = mix["album_ids"]
+        refs = dict(
+            (
+                await session.execute(
+                    select(albums.c.uuid, service_links.c.ref)
+                    .join(service_links, service_links.c.album_id == albums.c.id)
+                    .where(
+                        albums.c.workspace_id == workspace["id"],
+                        albums.c.uuid.in_(ids),
+                        service_links.c.service == "spotify",
+                    )
+                )
+            ).all()
+        )
+        if len(refs) != len(ids):
+            raise RejectionError(
+                "missing_link", "Remove albums without Spotify links first.", 409
+            )
+        previous = (mix["sent"] or {}).get("playlist_ref")
+        playlist, tracks = await spotify.send(
+            actor,
+            workspace_uuid,
+            f"Palinsesto, {day:%A %d %b %Y}",
+            [refs[i] for i in ids],
+            previous,
+        )
+        await session.execute(
+            update(daily_mixes)
+            .where(daily_mixes.c.id == mix["id"])
+            .values(
+                sent={
+                    "at": datetime.now(UTC).isoformat(),
+                    "service": "spotify",
+                    "playlist_ref": playlist,
+                    "album_ids": [str(i) for i in ids],
+                    "tracks": tracks,
+                    "left_out": 0,
+                }
+            )
+        )
+
+
+def save_mix_settings(settings: dict):
+    async def change(session, workspace):
+        await session.execute(
+            update(workspaces)
+            .where(workspaces.c.id == workspace["id"])
+            .values(mix_settings=settings)
+        )
+
+    return change
+
+
+def save_daily(day: date, album_ids: list[UUID]):
+    async def change(session, workspace):
+        valid = await session.scalars(
+            select(albums.c.uuid).where(
+                albums.c.workspace_id == workspace["id"], albums.c.uuid.in_(album_ids)
+            )
+        )
+        if len(valid.all()) != len(album_ids):
+            raise RejectionError(
+                "invalid_mix", "Choose distinct albums from your Library.", 422
+            )
+        await session.execute(
+            pg_insert(daily_mixes)
+            .values(workspace_id=workspace["id"], day=day, album_ids=album_ids)
+            .on_conflict_do_update(
+                index_elements=["workspace_id", "day"], set_={"album_ids": album_ids}
+            )
+        )
+
+    return change
 
 
 def add_entry(album_uuid: UUID):

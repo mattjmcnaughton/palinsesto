@@ -436,15 +436,19 @@ class SpotifyConnection:
             )
         return {"imported": imported}
 
-    async def send(self, actor, workspace_uuid, name: str, album_refs: list[str]):
-        """Create or replace the week's private playlist with every track in order."""
+    async def send(
+        self,
+        actor,
+        workspace_uuid,
+        name: str,
+        album_refs: list[str],
+        previous: str | None,
+    ):
+        """Create or replace a private playlist with every track in order."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         tracks: list[str] = []
         for ref in album_refs:
             tracks += await self._call(workspace, api.album_track_refs(ref))
-        async with self.sessions() as session:
-            week = await repo.open_week(session, workspace["id"])
-        previous = (week["sent"] or {}).get("playlist_ref")
         playlist = previous or await self._call(
             workspace,
             api.create_playlist(

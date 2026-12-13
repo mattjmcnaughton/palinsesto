@@ -1,0 +1,47 @@
+import { expect, it } from "vitest";
+import { demoDesk } from "../../stories/mocks/api";
+import { autoFill } from "./autoFill";
+
+const base = Object.values(demoDesk.albums)[0];
+const older = { ...base, id: "older", artist_ids: ["a"], released: "1960-01-01", seconds: 3600 };
+const newer = { ...older, id: "newer", artist_ids: ["b"], released: "2025-01-01" };
+const used = { ...newer, id: "used", released: "2026-01-01" };
+const desk = {
+  ...demoDesk,
+  weeks: [],
+  albums: { older, newer, used },
+  daily: { "2026-12-14": { album_ids: ["used"], sent: null } },
+};
+
+it.each([
+  [0, 50, 1, ["newer"]],
+  [100, 50, 1, ["older"]],
+  [50, 0, 1, ["older"]],
+  [50, 100, 1, ["newer"]],
+  [50, 0, 2, ["older", "newer"]],
+] as const)(
+  "ranks discovery %i, era %i for %i hours without repeating Monday",
+  (discovery, era, hours, expected) => {
+    const mix_settings = { ...desk.mix_settings, discovery, era, hours };
+    expect(
+      autoFill({ ...desk, mix_settings }, ["2026-12-14", "2026-12-15"], [], [newer, used, older]),
+    ).toEqual(expected);
+  },
+);
+
+it.each([
+  ["variety", 0, "jazz"],
+  ["variety", 100, "folk"],
+  ["album_length", 0, "folk"],
+  ["album_length", 100, "jazz"],
+  ["track_length", 0, "jazz"],
+  ["track_length", 100, "folk"],
+] as const)("uses %s at %i when extending a lineup", (key, value, expected) => {
+  const opener = { ...used, genre: "jazz" as const, artist_ids: ["c"], seconds: 1800 };
+  const choices = [
+    { ...older, id: "jazz", genre: "jazz" as const, seconds: 3600, tracks: 20 },
+    { ...newer, id: "folk", genre: "folk" as const, seconds: 2400, tracks: 4 },
+  ];
+  const mix_settings = { ...desk.mix_settings, hours: 1, [key]: value };
+  expect(autoFill({ ...desk, mix_settings }, [], [opener], choices)).toEqual([opener.id, expected]);
+});

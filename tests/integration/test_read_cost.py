@@ -15,9 +15,10 @@ from tests.integration.test_desk_api import run
 
 BUDGET = {
     "GET /api/auth/session": 3,
-    "GET /desk": 12,
-    "POST /log/move": 17,
-    "DELETE /log/entries": 18,
+    # Two fixed reads for daily mixes and Workspace tuning, regardless of size.
+    "GET /desk": 14,
+    "POST /log/move": 19,
+    "DELETE /log/entries": 20,
 }
 
 

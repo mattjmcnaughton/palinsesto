@@ -1,6 +1,6 @@
 # Palinsesto domain context
 
-Palinsesto, Italian for a broadcast schedule, is a desk for programming one weekly mix of whole albums. Use these terms in product discussion, UI copy, code and tests.
+Palinsesto, Italian for a broadcast schedule, is a desk for programming daily and weekly mixes of whole albums. Use these terms in product discussion, UI copy, code and tests.
 
 ## Ubiquitous language
 
@@ -26,5 +26,6 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming one week
 | Program clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. |
 | Listening signals | Followed artists, top artists, long-term top tracks and recent plays read from Spotify, stored already mapped to catalog IDs. |
 | Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
-| Send | Create or replace the open week's private Spotify playlist with every track of each album in log order. The week is **on air** while the log still matches what was sent. |
+| Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
+| Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |
 | Outputs | The services an album record is patched to, shown on its record. |

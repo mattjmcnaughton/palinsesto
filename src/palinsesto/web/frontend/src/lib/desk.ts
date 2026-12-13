@@ -100,7 +100,18 @@ export interface SpotifyStatus {
   connected_at?: string | null;
   synced_at?: string | null;
 }
+export interface MixSettings {
+  guidance: string;
+  discovery: number;
+  era: number;
+  variety: number;
+  album_length: number;
+  track_length: number;
+  hours: number;
+}
 export interface Desk {
+  mix_settings: MixSettings;
+  daily: Record<string, { album_ids: string[]; sent: Sent | null }>;
   artists: Record<string, Artist>;
   albums: Record<string, Album>;
   /** Oldest first; the last one is on the desk. */

@@ -77,7 +77,7 @@ export function LogBookView() {
           <h2>Log book</h2>
           <span>Every week you have programmed, newest first</span>
         </div>
-        <a className="wk draft" href="#/">
+        <a className="wk draft" href="#/log">
           <span className="w">Week {weekNumber(desk, wk)}</span>
           <span className="dim">{weekRange(wk.starts_on)}</span>
           <span className="mono">{fmtClock(weekSeconds(desk, wk))}</span>

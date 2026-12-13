@@ -6,9 +6,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select
 
+from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.connections import connections, signals
-from palinsesto.models.weeks import log_entries, weeks
+from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 
 
 def today_in(time_zone: str, now: datetime) -> date:
@@ -21,6 +22,26 @@ def monday_of(day: date) -> date:
 
 async def rows(session, query):
     return (await session.execute(query)).mappings().all()
+
+
+async def mix_settings(session, workspace_id: int) -> dict:
+    stored, policy = (
+        await session.execute(
+            select(workspaces.c.mix_settings, workspaces.c.policy).where(
+                workspaces.c.id == workspace_id
+            )
+        )
+    ).one()
+    return {
+        "guidance": "",
+        "discovery": 50,
+        "era": 50,
+        "variety": 50,
+        "album_length": 50,
+        "track_length": 50,
+        "hours": policy.get("min_hours", 4),
+        **stored,
+    }
 
 
 async def load(session, workspace_id: int) -> dict:
@@ -122,6 +143,17 @@ async def load(session, workspace_id: int) -> dict:
                 "links": links_of("album_id", r["id"]),
             }
             for r in album_rows
+        },
+        "mix_settings": await mix_settings(session, workspace_id),
+        "daily": {
+            m["day"].isoformat(): {
+                "album_ids": [str(a) for a in m["album_ids"]],
+                "sent": m["sent"],
+            }
+            for m in await rows(
+                session,
+                select(daily_mixes).where(daily_mixes.c.workspace_id == workspace_id),
+            )
         },
         "weeks": [
             {

@@ -3,6 +3,7 @@
 Every write returns the whole desk, the same shape GET returns.
 """
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -11,7 +12,9 @@ from palinsesto.domains.rotation import Policy
 from palinsesto.dtos.desk import (
     AlbumInput,
     AlbumRef,
+    DailyMixInput,
     EntryInput,
+    MixSettingsInput,
     MoveInput,
     PolicyInput,
     SkipInput,
@@ -25,6 +28,24 @@ router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["desk"])
 @router.get("/desk")
 async def read_desk(workspace_id: UUID, session: Session, token: Token):
     return await desk.read(session, token, workspace_id)
+
+
+@router.put("/mix-settings")
+async def mix_settings(
+    workspace_id: UUID, body: MixSettingsInput, session: Session, token: Token
+):
+    return await desk.write(
+        session, token, workspace_id, desk.save_mix_settings(body.model_dump())
+    )
+
+
+@router.put("/daily/{day}")
+async def daily(
+    workspace_id: UUID, day: date, body: DailyMixInput, session: Session, token: Token
+):
+    return await desk.write(
+        session, token, workspace_id, desk.save_daily(day, body.album_ids)
+    )
 
 
 @router.post("/log/entries")

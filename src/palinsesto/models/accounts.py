@@ -52,6 +52,7 @@ workspaces = table(
     Column("time_zone", String, nullable=False),
     # The rotation policy (see domains/rotation.Policy); validated on write.
     Column("policy", JSONB, nullable=False),
+    Column("mix_settings", JSONB, nullable=False, server_default="{}"),
     created_at(),
 )
 sessions = table(

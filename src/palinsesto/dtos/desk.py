@@ -15,6 +15,20 @@ class AlbumRef(BaseModel):
     album_id: UUID
 
 
+class DailyMixInput(BaseModel):
+    album_ids: list[UUID] = Field(max_length=100)
+
+
+class MixSettingsInput(BaseModel):
+    guidance: str = Field(max_length=8000)
+    discovery: int = Field(ge=0, le=100)
+    era: int = Field(ge=0, le=100)
+    variety: int = Field(ge=0, le=100)
+    album_length: int = Field(ge=0, le=100)
+    track_length: int = Field(ge=0, le=100)
+    hours: int = Field(ge=1, le=12)
+
+
 class SkipInput(BaseModel):
     # None brings back every album skipped this week.
     album_id: UUID | None = None

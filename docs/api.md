@@ -25,6 +25,8 @@ Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens this week if none is open |
+| PUT | `/mix-settings` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), daily target (1–12 hours). |
+| PUT | `/daily/{day}` | `{album_ids}` | Save up to 100 distinct Library albums in order for a YYYY-MM-DD date. An empty list clears the draft only. |
 | POST | `/log/entries` | `{album_id}` | Add to the open week, with the engine's lane and reason |
 | DELETE | `/log/entries/{album_id}` | | Pull from the open week |
 | POST | `/log/move` | `{album_id, to}` | Reorder |
@@ -48,5 +50,6 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | POST | `/spotify/sync` | Read signals, import the albums they point at; `{imported, desk}` |
 | POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_catalog` |
 | POST | `/spotify/import` | `{ref, add}`: catalog the album, and add it to the open week |
+| POST | `/spotify/daily/{day}` | Send a nonempty daily mix in order. Only updates that date’s private playlist. The desk returns `daily[day]` with `album_ids` and `sent`. |
 | POST | `/spotify/send` | Create or replace the open week's private playlist; records `sent` |
 | DELETE | `/spotify` | Forget the credentials and token; the catalog and links stay |

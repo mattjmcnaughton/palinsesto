@@ -241,7 +241,7 @@ export function AlbumRecord({ album: a }: { album: Album }) {
             logs.map(({ w, e }) => (
               <div key={w.id} className="ra">
                 <span>
-                  <a className="link" href={w.closed ? "#/book" : "#/"}>
+                  <a className="link" href={w.closed ? "#/book" : "#/log"}>
                     Week {weekNumber(desk, w)}
                   </a>{" "}
                   as {laneName(e.lane)}

@@ -21,6 +21,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const DailyMix: Story = { args: { screen: "daily" } };
 export const Log: Story = {};
 export const LogBook: Story = { args: { screen: "book" } };
 export const Library: Story = { args: { screen: "library" } };

@@ -19,6 +19,15 @@ from palinsesto.domains.rotation import LANES, VERDICTS
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.catalog import one_of
 
+daily_mixes = table(
+    "daily_mix",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    Column("day", Date, nullable=False),
+    Column("album_ids", ARRAY(Uuid), nullable=False),
+    Column("sent", JSONB),
+    UniqueConstraint("workspace_id", "day"),
+)
+
 weeks = table(
     "week",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False),

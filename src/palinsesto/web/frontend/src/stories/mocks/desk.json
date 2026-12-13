@@ -589,14 +589,14 @@
       "note": "",
       "links": [
         {
-          "service": "bandcamp",
-          "ref": "nalasinephro.bandcamp.com/album/endlessness",
-          "matched_by": "manual"
-        },
-        {
           "service": "spotify",
           "ref": "spotify:album:l6vcTQh89aLQNAHCDcTMb8",
           "matched_by": "import"
+        },
+        {
+          "service": "bandcamp",
+          "ref": "nalasinephro.bandcamp.com/album/endlessness",
+          "matched_by": "manual"
         }
       ]
     },
@@ -814,14 +814,14 @@
       "note": "",
       "links": [
         {
-          "service": "bandcamp",
-          "ref": "jdilla.bandcamp.com/album/donuts",
-          "matched_by": "manual"
-        },
-        {
           "service": "spotify",
           "ref": "spotify:album:HWlM7WR6j8r4zg1OdstmF0",
           "matched_by": "import"
+        },
+        {
+          "service": "bandcamp",
+          "ref": "jdilla.bandcamp.com/album/donuts",
+          "matched_by": "manual"
         }
       ]
     },
@@ -1119,14 +1119,14 @@
       "note": "",
       "links": [
         {
-          "service": "bandcamp",
-          "ref": "madvillain.bandcamp.com/album/madvillainy",
-          "matched_by": "manual"
-        },
-        {
           "service": "spotify",
           "ref": "spotify:album:4dwlqLK7knIJwZ0V6hajAL",
           "matched_by": "import"
+        },
+        {
+          "service": "bandcamp",
+          "ref": "madvillain.bandcamp.com/album/madvillainy",
+          "matched_by": "manual"
         }
       ]
     },
@@ -1388,14 +1388,14 @@
       "note": "Movement 6 is the one. Play it loud.",
       "links": [
         {
-          "service": "bandcamp",
-          "ref": "luakabop.bandcamp.com/album/promises",
-          "matched_by": "manual"
-        },
-        {
           "service": "spotify",
           "ref": "spotify:album:8bSB4hyDEbkpMfCJyvwZKP",
           "matched_by": "import"
+        },
+        {
+          "service": "bandcamp",
+          "ref": "luakabop.bandcamp.com/album/promises",
+          "matched_by": "manual"
         }
       ]
     },
@@ -1540,6 +1540,16 @@
       ]
     }
   },
+  "mix_settings": {
+    "guidance": "",
+    "discovery": 50,
+    "era": 50,
+    "variety": 50,
+    "album_length": 50,
+    "track_length": 50,
+    "hours": 4
+  },
+  "daily": {},
   "weeks": [
     {
       "id": "687d8f2a-8ad7-54bc-8e5d-f1648045ba4c",

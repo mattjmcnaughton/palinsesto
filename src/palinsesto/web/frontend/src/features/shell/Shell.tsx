@@ -11,20 +11,26 @@ import {
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { LogBookView } from "../book/LogBookView";
+import { DailyMix } from "../daily/DailyMix";
 import { LibraryView } from "../library/LibraryView";
 import { LogView } from "../log/LogView";
 import { SettingsView } from "../settings/SettingsView";
 
-export type Screen = "log" | "book" | "library" | "settings";
+export type Screen = "daily" | "log" | "book" | "library" | "settings";
 export const SCREENS: [Screen, string, string][] = [
-  ["log", "Log", "#/"],
+  ["daily", "Daily mixes", "#/"],
+  ["log", "Weekly log", "#/log"],
   ["book", "Log book", "#/book"],
   ["library", "Library", "#/library"],
   ["settings", "Settings", "#/settings"],
 ];
 
 /** The desk: header, the current screen, and the command line with Send. */
-export function Shell({ screen, albumId }: { screen: Screen; albumId?: string }) {
+export function Shell({
+  screen,
+  albumId,
+  timeZone,
+}: { screen: Screen; albumId?: string; timeZone: string }) {
   const { desk, act, busy, toast, dismiss } = useStore();
   const wk = currentWeek(desk);
   const total = weekSeconds(desk, wk);
@@ -80,15 +86,19 @@ export function Shell({ screen, albumId }: { screen: Screen; albumId?: string })
   }, []);
 
   return (
-    <div className="app">
+    <div className={screen === "daily" ? "studio" : "app"}>
       <header>
         <a className="mark" href="#/">
-          <span className={`lamp${onAir ? " air" : ""}`} title={onAir ? "On air" : "Off air"} />
+          <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+            <path
+              d="M3 14v6M10 8v18M17 3v28M24 7v20M31 13v8"
+              stroke="currentColor"
+              strokeWidth="4.6"
+              strokeLinecap="round"
+            />
+          </svg>
           Palinsesto
         </a>
-        <span className="week">
-          Week {weekNumber(desk, wk)}, from {shortDate(wk.starts_on)}
-        </span>
         <nav>
           {SCREENS.map(([s, label, href]) => (
             <a key={s} href={href} aria-current={screen === s ? "page" : undefined}>
@@ -101,17 +111,14 @@ export function Shell({ screen, albumId }: { screen: Screen; albumId?: string })
             <span
               className={`lamp${connected ? " on" : desk.spotify.state === "error" ? " air" : ""}`}
             />
-            Out 1 Spotify
+            {connected ? "Spotify connected" : "Connect Spotify"}
           </a>
-          <span className="dim">
-            {desk.spotify.synced_at
-              ? `Synced ${new Date(desk.spotify.synced_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-              : "Not synced"}
-          </span>
         </div>
       </header>
 
-      {screen === "book" ? (
+      {screen === "daily" ? (
+        <DailyMix timeZone={timeZone} />
+      ) : screen === "book" ? (
         <LogBookView />
       ) : screen === "library" ? (
         <LibraryView albumId={albumId} />
@@ -121,105 +128,107 @@ export function Shell({ screen, albumId }: { screen: Screen; albumId?: string })
         <LogView key={wk.id} />
       )}
 
-      <footer>
-        <label className="cmd">
-          <span>&gt;</span>
-          <input
-            ref={cmd}
-            value={q}
-            placeholder="Find an album in your library and press Enter to add"
-            autoComplete="off"
-            aria-label="Find an album"
-            onChange={(e) => {
-              setQ(e.target.value);
-              setHit(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setHit((h) => Math.min(matches.length - 1, h + 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setHit((h) => Math.max(0, h - 1));
-              } else if (e.key === "Enter" && matches[hit]) addFromCmd(matches[hit].id);
-              else if (e.key === "Escape") {
-                setQ("");
-                cmd.current?.blur();
-              }
-            }}
-          />
-        </label>
-        <div className="keys">
-          <span>
-            <kbd>J</kbd>
-            <kbd>K</kbd>move
-          </span>
-          <span>
-            <kbd>A</kbd>add
-          </span>
-          <span>
-            <kbd>S</kbd>skip
-          </span>
-          <span>
-            <kbd>X</kbd>pull
-          </span>
-          <span>
-            <kbd>/</kbd>find
-          </span>
-        </div>
-        <span className="send-state">
-          {wk.sent
-            ? onAir
-              ? `On air since ${shortDate(wk.sent.at)}`
-              : "Log changed since it was sent"
-            : connected
-              ? ""
-              : "Connect Spotify in Settings to send"}
-        </span>
-        <button
-          type="button"
-          className="btn primary send"
-          onClick={send}
-          disabled={busy || !connected || !wk.entries.length}
-        >
-          {busy
-            ? "Working"
-            : wk.sent && !onAir
-              ? "Update the Spotify playlist"
-              : onAir
-                ? "Sent to Spotify"
-                : "Send to Spotify"}
-        </button>
-        {q.trim() && (
-          <div className="results">
-            {matches.length ? (
-              matches.map((a, i) => (
-                <button
-                  type="button"
-                  key={a.id}
-                  className="row"
-                  aria-current={i === hit}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    addFromCmd(a.id);
-                  }}
-                >
-                  <span className="t">
-                    {artistNames(desk, a)}
-                    <em>{a.title}</em>
-                  </span>
-                  <span className="d">{fmtDur(a.seconds)}</span>
-                </button>
-              ))
-            ) : (
-              <p>
-                No album in your library matches “{q}”. Search Spotify from First plays to import
-                one.
-              </p>
-            )}
+      {screen !== "daily" && (
+        <footer>
+          <label className="cmd">
+            <span>&gt;</span>
+            <input
+              ref={cmd}
+              value={q}
+              placeholder="Find an album in your library and press Enter to add"
+              autoComplete="off"
+              aria-label="Find an album"
+              onChange={(e) => {
+                setQ(e.target.value);
+                setHit(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setHit((h) => Math.min(matches.length - 1, h + 1));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setHit((h) => Math.max(0, h - 1));
+                } else if (e.key === "Enter" && matches[hit]) addFromCmd(matches[hit].id);
+                else if (e.key === "Escape") {
+                  setQ("");
+                  cmd.current?.blur();
+                }
+              }}
+            />
+          </label>
+          <div className="keys">
+            <span>
+              <kbd>J</kbd>
+              <kbd>K</kbd>move
+            </span>
+            <span>
+              <kbd>A</kbd>add
+            </span>
+            <span>
+              <kbd>S</kbd>skip
+            </span>
+            <span>
+              <kbd>X</kbd>pull
+            </span>
+            <span>
+              <kbd>/</kbd>find
+            </span>
           </div>
-        )}
-      </footer>
+          <span className="send-state">
+            {wk.sent
+              ? onAir
+                ? `On air since ${shortDate(wk.sent.at)}`
+                : "Log changed since it was sent"
+              : connected
+                ? ""
+                : "Connect Spotify in Settings to send"}
+          </span>
+          <button
+            type="button"
+            className="btn primary send"
+            onClick={send}
+            disabled={busy || !connected || !wk.entries.length}
+          >
+            {busy
+              ? "Working"
+              : wk.sent && !onAir
+                ? "Update the Spotify playlist"
+                : onAir
+                  ? "Sent to Spotify"
+                  : "Send to Spotify"}
+          </button>
+          {q.trim() && (
+            <div className="results">
+              {matches.length ? (
+                matches.map((a, i) => (
+                  <button
+                    type="button"
+                    key={a.id}
+                    className="row"
+                    aria-current={i === hit}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addFromCmd(a.id);
+                    }}
+                  >
+                    <span className="t">
+                      {artistNames(desk, a)}
+                      <em>{a.title}</em>
+                    </span>
+                    <span className="d">{fmtDur(a.seconds)}</span>
+                  </button>
+                ))
+              ) : (
+                <p>
+                  No album in your library matches “{q}”. Search Spotify from First plays to import
+                  one.
+                </p>
+              )}
+            </div>
+          )}
+        </footer>
+      )}
 
       {toast && (
         <output className={`toast${toast.error ? " err" : ""}`} key={toast.id}>

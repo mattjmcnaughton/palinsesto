@@ -16,6 +16,7 @@ from palinsesto.oidc import OIDCProvider
 from palinsesto.routers import (
     browser_auth,
     desk,
+    discover,
     health,
     producer,
     schedules,
@@ -24,6 +25,7 @@ from palinsesto.routers import (
     trails,
 )
 from palinsesto.services.access import RejectionError
+from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.schedules import MIX_KIND
@@ -48,6 +50,7 @@ async def lifespan(app: FastAPI):
         ),
         PREP_KIND: producer.prep_for(app).step_handler(),
         MIX_KIND: schedules.schedules_for(app).mix_step(),
+        DISCOVER_KIND: discover.discover_for(app).step_handler(),
     }
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
@@ -123,6 +126,7 @@ def create_app() -> FastAPI:
     app.include_router(schedules.router)
     app.include_router(sources.router)
     app.include_router(trails.router)
+    app.include_router(discover.router)
 
     # MCP at /mcp, dispatched before routing so the SPA never answers it.
     # Factories read app state on each call, so tests can swap the database.

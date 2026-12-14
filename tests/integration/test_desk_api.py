@@ -31,12 +31,14 @@ from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.producer import proposals
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
+from palinsesto.routers.discover import discover_for
 from palinsesto.routers.producer import prep_for
 from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
 from palinsesto.services.browser_auth import DEFAULT_TIME_ZONE, provision
+from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.schedules import MIX_KIND
@@ -164,6 +166,7 @@ class Harness:
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
             MIX_KIND: schedules_for(self.app).mix_step(),
+            DISCOVER_KIND: discover_for(self.app).step_handler(),
         }
         runner = JobRunner(self.config, self.sessions, handlers)
         while True:

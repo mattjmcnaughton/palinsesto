@@ -77,6 +77,18 @@ Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikid
 | POST | `/trails` | 202: queue Trails from Heavy rotation, or return the active run; `{job: {id, created}, desk}`. Drafts Pick proposals with interface `trails`; apply or dismiss them with the Producer's proposal routes |
 | DELETE | `/trails` | Stop following trails; drafted Picks stay |
 
+## Discover
+
+Also under `/api/workspaces/{workspace_id}`, browser session only. A card is `{id, title, artists, year, first_release, genre, minutes, image_url, reason, source, source_url, state}`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/discover` | `{waiting, run, batch_usd}`: the waiting cards, oldest first; the latest Discover run (the job shape, with counts `searched`, `found`, `dropped`, `linked`, `search_failed` and `cost_microusd`); and what a batch costs on the owner's OpenRouter key, the average of the last five or $0.05 before the first |
+| POST | `/discover` | 202: queue a batch until 12 albums wait, or return the active run; answers like `GET`. One web search request (at most three Exa searches) when the owner has a model key, then ListenBrainz and MusicBrainz |
+| DELETE | `/discover` | Stop the batch; albums already found stay |
+| POST | `/discover/{id}` | `{decision: "interested" \| "passed"}`. Interested makes the album a catalog record linked to MusicBrainz and a Pick with the card's reason, and returns the desk; Passed returns the card. 409 `discovery_settled` once decided |
+| POST | `/discover/{id}/undo` | Back to waiting, and returns the desk. Undoing Interested removes its Pick, and the album when Discover made it and it is on no log or daily mix |
+
 ## Schedules
 
 Also under `/api/workspaces/{workspace_id}`, browser sessions only.

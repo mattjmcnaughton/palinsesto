@@ -9,6 +9,8 @@ import { App } from "../../routes/__root";
 import {
   conversation,
   demoDesk,
+  discoverEmpty,
+  discoverFinding,
   mockApi,
   prepSheet,
   producer,
@@ -57,6 +59,16 @@ export const DailyMixAirOrder: Story = {
   parameters: { msw: mockApi({ desk: withDailyMix() }) },
 };
 export const Log: Story = {};
+/** Discover: one new album at a time, Not for me or Interested. */
+export const Discover: Story = { args: { screen: "discover" } };
+export const DiscoverEmpty: Story = {
+  args: { screen: "discover" },
+  parameters: { msw: mockApi({ discover: discoverEmpty }) },
+};
+export const DiscoverFinding: Story = {
+  args: { screen: "discover" },
+  parameters: { msw: mockApi({ discover: discoverFinding }) },
+};
 /** Sequence pressed: the Producer's draft with a segue line and energy per album. */
 export const LogSequenced: Story = {
   parameters: {

@@ -1,0 +1,54 @@
+"""Discover: new albums shown to the owner one at a time (migration 0021).
+
+Each row is one MusicBrainz release group the Discover job found, with what
+the card shows and the facts Interested needs to put it in the catalog without
+another lookup. Waiting until the owner decides; Interested links the catalog
+album it became, Passed keeps its artist out of later batches.
+"""
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+from palinsesto.models.accounts import created_at, table
+from palinsesto.models.catalog import one_of
+
+DISCOVERY_STATES = ("waiting", "interested", "passed")
+# How it was found: a web search on the owner's key, or ListenBrainz neighbours.
+DISCOVERY_VIA = ("web", "similar")
+
+discoveries = table(
+    "discovery",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False, index=True),
+    Column("mbid", String(36), nullable=False),
+    Column("title", String(500), nullable=False),
+    # [[artist MBID, name], ...] in credit order.
+    Column("artists", JSONB, nullable=False),
+    # YYYY, YYYY-MM or YYYY-MM-DD, as MusicBrainz gives it.
+    Column("first_release", String(10), nullable=False),
+    Column("genre", String(80), nullable=False),
+    Column("tracks", Integer, nullable=False),
+    Column("seconds", Integer, nullable=False),
+    Column("image_url", String(500)),
+    Column("reason", Text, nullable=False),
+    Column("source", String(200), nullable=False),
+    Column("source_url", String(500)),
+    Column("via", String(20), nullable=False),
+    Column("state", String(20), nullable=False, server_default="waiting"),
+    Column("album_id", ForeignKey("album.id", ondelete="SET NULL")),
+    # Whether Interested made a new catalog album, which Undo may remove.
+    Column("created_album", Boolean, nullable=False, server_default="false"),
+    created_at(),
+    Column("decided_at", DateTime(timezone=True)),
+    one_of("state", DISCOVERY_STATES),
+    one_of("via", DISCOVERY_VIA),
+    UniqueConstraint("workspace_id", "mbid"),
+)

@@ -4,6 +4,7 @@ from palinsesto.models import (  # noqa: F401
     accounts,
     catalog,
     connections,
+    discovery,
     jobs,
     producer,
     schedules,

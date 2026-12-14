@@ -13,7 +13,9 @@ Behaviors, keyed on the owner's message:
 - anything else: a short fixed reply.
 
 Non-streamed runs with an output tool (the Monday prep, agents/prep.py) pick
-the first three numbered options, each with a fixed reason.
+the first three numbered options, each with a fixed reason. A Discover prompt
+(agents/discover.py) gets DISCOVER_LEADS: one album the fake MusicBrainz knows
+and one it doesn't.
 """
 
 from __future__ import annotations
@@ -127,9 +129,31 @@ async def _stream(
 
 
 OPTION = re.compile(r"^(\d+)\. ", re.MULTILINE)
+DISCOVER_LEADS = [
+    {
+        "artist": "Calder Moss",
+        "title": "Night Ferry",
+        "year": 2026,
+        "reason": "The Test Review calls it warm afrobeat, like Tidal Lamps.",
+        "source": "The Test Review",
+        "url": "https://reviews.example.test/night-ferry",
+    },
+    {
+        "artist": "Ivo Lantern",
+        "title": "Glass Choir",
+        "year": 2026,
+        "reason": "An album no database has heard of.",
+        "source": "The Test Review",
+        "url": "https://reviews.example.test/glass-choir",
+    },
+]
 
 
 def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    if "<discover>" in _latest_prompt(messages):
+        return ModelResponse(
+            parts=[TextPart(content=json.dumps({"albums": DISCOVER_LEADS}))]
+        )
     if not info.output_tools:
         return ModelResponse(parts=[TextPart(content=REPLY)])
     options = [int(n) for n in OPTION.findall(_latest_prompt(messages))][:3]

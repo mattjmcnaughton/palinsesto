@@ -5,9 +5,10 @@ One Starlette app serves all three: `/ws/2/...` stands in for MusicBrainz,
 for Wikidata. Response shapes follow the real services. Every album, artist
 and award here is invented, and the albums match tests/fakes/spotify_server.py.
 
-Searches by artist ID (`arid:`) return every album by those artists, paged,
-for the prep sheet's Currents scan. `released` sets an album's first-release
-date (default 2020-01-01); `extra` adds release groups in the GROUPS shape.
+Every release has one 40-minute track. Searches by artist ID (`arid:`)
+return every album by those artists, paged, for the prep sheet's Currents
+scan. `released` sets an album's first-release date (default 2020-01-01);
+`extra` adds release groups in the GROUPS shape.
 
 Switches: `busy` answers that many MusicBrainz requests with 503 and
 Retry-After 0, as MusicBrainz does when its limit is hit. `user_agents` keeps
@@ -174,14 +175,14 @@ class FakeSources:
         if refused := self._seen(request):
             return refused
         wanted = request.query_params.get("release-group")
-        found = [self._release(r) for r in GROUPS if mbid(r[0]) == wanted]
+        found = [self._release(r) for r in self.groups if mbid(r[0]) == wanted]
         return JSONResponse({"release-count": len(found), "releases": found})
 
     async def release(self, request: Request):
         """One release with its artist and recording relationships."""
         if refused := self._seen(request):
             return refused
-        for row in GROUPS:
+        for row in self.groups:
             if mbid("release:" + row[0]) != request.path_params["id"]:
                 continue
             relations = [
@@ -197,7 +198,16 @@ class FakeSources:
                 {
                     **self._release(row),
                     "artist-credit": self._group(row, genres=False)["artist-credit"],
-                    "media": [{"tracks": [{"recording": {"relations": relations}}]}],
+                    "media": [
+                        {
+                            "tracks": [
+                                {
+                                    "length": 2_400_000,
+                                    "recording": {"relations": relations},
+                                }
+                            ]
+                        }
+                    ],
                 }
             )
         return JSONResponse({"error": "Not Found"}, status_code=404)
@@ -231,7 +241,7 @@ class FakeSources:
         wanted = request.query_params.get("artist")
         found = [
             {**self._group(r, genres=False), "secondary-types": []}
-            for r in GROUPS
+            for r in self.groups
             if wanted in {mbid(n) for n in r[1]}
         ]
         return JSONResponse({"release-groups": found})

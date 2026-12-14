@@ -16,15 +16,17 @@ import { useStore } from "../../lib/store";
 import { AircheckView } from "../aircheck/AircheckView";
 import { LogBookView } from "../book/LogBookView";
 import { DailyMix } from "../daily/DailyMix";
+import { DiscoverView } from "../discover/DiscoverView";
 import { LibraryView } from "../library/LibraryView";
 import { LogView } from "../log/LogView";
 import { ProducerPanel } from "../producer/ProducerPanel";
 import { SettingsView } from "../settings/SettingsView";
 
-export type Screen = "daily" | "log" | "book" | "library" | "settings" | "aircheck";
+export type Screen = "daily" | "log" | "discover" | "book" | "library" | "settings" | "aircheck";
 export const SCREENS: [Screen, string, string][] = [
   ["daily", "Daily mixes", "#/"],
   ["log", "Weekly log", "#/log"],
+  ["discover", "Discover", "#/discover"],
   ["book", "Log book", "#/book"],
   ["library", "Library", "#/library"],
   ["settings", "Settings", "#/settings"],
@@ -122,7 +124,15 @@ export function Shell({
   }, []);
 
   return (
-    <div className={screen === "daily" ? "app page" : screen === "aircheck" ? "app bare" : "app"}>
+    <div
+      className={
+        screen === "daily"
+          ? "app page"
+          : screen === "aircheck" || screen === "discover"
+            ? "app bare"
+            : "app"
+      }
+    >
       <header>
         <a className="mark" href="#/">
           <Logo />
@@ -181,6 +191,8 @@ export function Shell({
         <DailyMix timeZone={timeZone} />
       ) : screen === "aircheck" ? (
         <AircheckView today={today} />
+      ) : screen === "discover" ? (
+        <DiscoverView />
       ) : screen === "book" ? (
         <LogBookView />
       ) : screen === "library" ? (
@@ -191,7 +203,7 @@ export function Shell({
         <LogView key={wk.id} />
       )}
 
-      {screen !== "daily" && screen !== "aircheck" && (
+      {screen !== "daily" && screen !== "aircheck" && screen !== "discover" && (
         <footer>
           <label className="cmd">
             <span>&gt;</span>

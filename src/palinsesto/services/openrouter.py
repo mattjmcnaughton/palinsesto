@@ -13,6 +13,7 @@ through Palinsesto, so the instructions mark them as untrusted.
 """
 
 import hashlib
+import json
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 STUB_MODEL_ID = "stub"
 # One built model per active key, so each turn does not open a new HTTP pool.
-_cache: dict[tuple[str, str, bool], Any] = {}
+_cache: dict[tuple[str, str, str], Any] = {}
 MAX_CACHED = 64
 
 # Server tools appended to every request when web tools are on.
@@ -36,6 +37,20 @@ WEB_TOOLS = [
         "type": "openrouter:web_fetch",
         "parameters": {"engine": "exa", "max_uses": 3, "max_content_tokens": 20000},
     },
+]
+# Discover's search: no page fetch, at most three searches of five short results,
+# so a batch pays at most $0.021 to Exa on top of the model's tokens.
+DISCOVER_TOOLS = [
+    {
+        "type": "openrouter:web_search",
+        "parameters": {
+            "engine": "exa",
+            "max_results": 5,
+            "max_uses": 3,
+            "max_total_results": 15,
+            "max_characters": 1500,
+        },
+    }
 ]
 
 
@@ -58,8 +73,8 @@ def model_id(config) -> str:
     return chosen
 
 
-def build(name: str, secret: str, web_tools: bool) -> "Model":
-    """An OpenRouter model with ZDR routing, and the web server tools if asked."""
+def build(name: str, secret: str, server_tools: list[dict]) -> "Model":
+    """An OpenRouter model with ZDR routing, and these server tools."""
     from pydantic_ai.models.openrouter import (
         OpenRouterModel,
         OpenRouterModelSettings,
@@ -72,8 +87,8 @@ def build(name: str, secret: str, web_tools: bool) -> "Model":
             tools, choice = super()._get_tool_choice(
                 model_settings, model_request_parameters
             )
-            if web_tools:
-                tools = [*tools, *WEB_TOOLS]
+            if server_tools:
+                tools = [*tools, *server_tools]
             return tools, choice
 
     return ProducerModel(
@@ -87,10 +102,17 @@ def build(name: str, secret: str, web_tools: bool) -> "Model":
     )
 
 
-def resolve_model(config, key: SecretStr | None, *, web: bool | None = None) -> "Model":
+def resolve_model(
+    config,
+    key: SecretStr | None,
+    *,
+    web: bool | None = None,
+    server_tools: list[dict] | None = None,
+) -> "Model":
     """The model for one User's turn; `key` is their OpenRouter key.
 
     `web` overrides PRODUCER_WEB_TOOLS, so Sequence never pays for a search.
+    `server_tools` replaces the web tools, and is dropped too when web is off.
     """
     from palinsesto.services.stub_model import build_stub_model
 
@@ -103,11 +125,13 @@ def resolve_model(config, key: SecretStr | None, *, web: bool | None = None) -> 
         )
     secret = key.get_secret_value()
     web = bool(config.producer_web_tools) if web is None else web
-    cached = (chosen, hashlib.sha256(secret.encode()).hexdigest(), web)
+    tools = (WEB_TOOLS if server_tools is None else server_tools) if web else []
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    cached = (chosen, digest, json.dumps(tools, sort_keys=True))
     if cached not in _cache:
         if len(_cache) >= MAX_CACHED:
             _cache.clear()
-        _cache[cached] = build(chosen, secret, web)
+        _cache[cached] = build(chosen, secret, tools)
     return _cache[cached]
 
 

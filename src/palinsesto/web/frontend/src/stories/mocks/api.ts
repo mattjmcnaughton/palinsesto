@@ -11,6 +11,7 @@
  * and are logged to the browser console.
  */
 import { http, HttpResponse, delay } from "msw";
+import type { Discover, DiscoverCard } from "../../features/discover/DiscoverView";
 import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
   Desk,
@@ -78,6 +79,7 @@ interface Options {
   conversation?: Message[];
   prep?: Prep;
   schedules?: Schedules;
+  discover?: Choice<Discover>;
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
@@ -253,6 +255,78 @@ const API_KEYS = [
   },
 ];
 
+const card = (
+  n: number,
+  artist: string,
+  title: string,
+  genre: string,
+  reason: string,
+  source: string,
+  source_url: string | null,
+): DiscoverCard => ({
+  id: `7f0c2a52-0000-4000-8000-0000000000d${n}`,
+  title,
+  artists: [artist],
+  year: 2026,
+  first_release: "2026-10-03",
+  genre,
+  minutes: 38 + n * 3,
+  image_url: null,
+  reason,
+  source,
+  source_url,
+  state: "waiting",
+});
+/** Discover with invented albums waiting: two from a web search, one from ListenBrainz. */
+export const discover: Discover = {
+  waiting: [
+    card(
+      1,
+      "Odile Marchetti",
+      "Lanterns for the Ferry",
+      "jazz",
+      "Synthetic Review calls it spiritual jazz with strings, like Paper Harbour, which you marked Heavy in week 44.",
+      "Synthetic Review",
+      "https://reviews.example/lanterns",
+    ),
+    card(
+      2,
+      "Kofi Ashdown",
+      "Harmattan Tapes",
+      "afrobeat",
+      "ListenBrainz listeners play Kofi Ashdown alongside Calder Moss, whom you kept in rotation in week 47.",
+      "ListenBrainz",
+      "https://listenbrainz.org/artist/00000000-0000-4000-8000-000000000001/",
+    ),
+    card(
+      3,
+      "Mira Holt",
+      "Low Tide Choir",
+      "ambient",
+      "On Synthetic Weekly's best of the autumn; slow and wide, like the long closers you keep.",
+      "Synthetic Weekly",
+      "https://weekly.example/autumn",
+    ),
+  ],
+  run: null,
+  batch_usd: 0.03,
+};
+const finding: Discover = {
+  waiting: [],
+  run: {
+    id: "00000000-0000-4000-8000-0000000000d0",
+    state: "running",
+    steps: 3,
+    counts: { searched: 1 },
+    error_code: null,
+    created_at: "2026-12-14T12:00:00+00:00",
+    finished_at: null,
+  },
+  batch_usd: 0.03,
+};
+export const discoverEmpty: Discover = { waiting: [], run: null, batch_usd: 0.05 };
+export const discoverFinding = finding;
+
 export function mockApi(options: Options = {}) {
   const desk = options.desk ?? demoDesk;
   const base = "/api/workspaces/:workspace";
@@ -287,6 +361,8 @@ export function mockApi(options: Options = {}) {
         ),
       });
     }),
+    http.get(`${base}/discover`, () => answer(options.discover ?? discover)),
+    http.post(`${base}/discover`, () => HttpResponse.json(finding)),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");

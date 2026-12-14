@@ -1,0 +1,134 @@
+/* Discover: one album at a time, centred, the same on a phone. */
+.app > main.discover {
+  display: block;
+  overflow: auto;
+  padding: clamp(16px, 4vh, 40px) var(--gutter);
+}
+/* Narrower on a short screen, so the two buttons stay in view. */
+.disc-card,
+.disc-empty,
+.disc-after {
+  width: min(100%, 420px, 50vh);
+  margin-inline: auto;
+}
+.disc-card {
+  animation: disc-in .18s ease-out;
+}
+@keyframes disc-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc-card {
+    animation: none;
+  }
+}
+.disc-count {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+.disc-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--well);
+  box-shadow: 0 10px 30px var(--shadow);
+}
+.disc-cover img,
+.disc-cover svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.disc-card h2 {
+  margin: 18px 0 4px;
+  display: grid;
+  gap: 2px;
+}
+.disc-artist {
+  font: 800 22px / 1.15 var(--sans);
+  letter-spacing: -0.4px;
+}
+.disc-title {
+  font: 500 18px / 1.25 var(--sans);
+}
+.disc-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+}
+.disc-meta > span:last-child::before {
+  content: "·";
+  margin-right: 7px;
+}
+.disc-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-left: 4px;
+}
+.disc-reason {
+  margin: 14px 0 4px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.disc-source {
+  margin: 0;
+  font-size: 13px;
+}
+.disc-source a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) {
+  .disc-source a:hover {
+    color: var(--accent);
+  }
+}
+.disc-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+.disc-keys .btn {
+  height: 46px;
+  justify-content: center;
+  font-size: 15px;
+}
+.disc-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-top: 18vh;
+  text-align: center;
+}
+.disc-empty p {
+  margin: 0;
+}
+.disc-empty .progress {
+  width: 100%;
+}
+.disc-cost {
+  font-size: 12.5px;
+}
+.disc-after {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  min-height: 24px;
+  font-size: 13px;
+}
+.disc-after .link {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}

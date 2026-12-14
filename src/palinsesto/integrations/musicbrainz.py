@@ -263,6 +263,18 @@ class MusicBrainz:
         )
         return players(data)
 
+    async def tracklist(self, release_mbid: str) -> tuple[int, int]:
+        """One release's track count and length in seconds (0 when unknown)."""
+        data = await self._get(
+            "tracklist", f"/release/{release_mbid}", {"inc": "recordings"}
+        )
+        tracks = [t for m in data.get("media") or [] for t in m.get("tracks") or []]
+        millis = sum(
+            int(t.get("length") or (t.get("recording") or {}).get("length") or 0)
+            for t in tracks
+        )
+        return len(tracks), millis // 1000
+
     async def label_albums(
         self, label_mbid: str, first_year: int, last_year: int, limit: int = 40
     ) -> list[ReleaseGroup]:

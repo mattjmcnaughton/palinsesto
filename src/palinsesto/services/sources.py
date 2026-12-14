@@ -69,11 +69,13 @@ def plain_title(title: str) -> str:
     return EDITION.sub("", title).strip() or title.strip()
 
 
-def same_title(a: str, b: str) -> bool:
-    def key(text: str) -> str:
-        return re.sub(r"[^0-9a-z]+", "", plain_title(text).casefold())
+def title_key(title: str) -> str:
+    """A title reduced to letters and digits, without edition notes."""
+    return re.sub(r"[^0-9a-z]+", "", plain_title(title).casefold())
 
-    return key(a) == key(b) != ""
+
+def same_title(a: str, b: str) -> bool:
+    return title_key(a) == title_key(b) != ""
 
 
 def rejection(error: SourceError) -> RejectionError:

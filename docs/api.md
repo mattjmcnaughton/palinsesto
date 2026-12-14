@@ -20,7 +20,7 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `flow` (the open week's flow checks: genre runs, opener and closer), `ratings` (the 12-week ratings book: `lanes` and `daily` with plays, heavy, keep, pulled and unrated; `policy`, each rule's weeks held and its lane's weekly average; `worn_artists`; `worn_genres`; `gold_due`, with `due_in` weeks, 0 or less meaning due now), `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`).
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `flow` (the open week's flow checks: genre runs, opener and closer), `ratings` (the 12-week ratings book: `lanes` and `daily` with plays, heavy, keep, pulled and unrated; `policy`, each rule's weeks held and its lane's weekly average; `worn_artists`; `worn_genres`; `gold_due`, with `due_in` weeks, 0 or less meaning due now), `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`), `trails` (the latest Trails from Heavy rotation run, in the same shape, with counts `followed` and `drafted`) and `proposals` (pending Pick proposals from any agent or Trails, newest first, in the Producer's proposal shape plus `trail`: `label`, `player`, `similar`, `year` or null).
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
@@ -68,6 +68,8 @@ Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikid
 | --- | --- | --- |
 | POST | `/sources/tags` | 202: queue genre tagging of Unsorted albums from MusicBrainz, or return the active run; `{job: {id, created}, desk}`. It links each album and its artists to their MusicBrainz IDs and sets the genre only on albums still Unsorted. A run that finds MusicBrainz busy for six steps in a row stops with `musicbrainz_busy` |
 | DELETE | `/sources/tags` | Stop tagging; genres already set stay |
+| POST | `/trails` | 202: queue Trails from Heavy rotation, or return the active run; `{job: {id, created}, desk}`. Drafts Pick proposals with interface `trails`; apply or dismiss them with the Producer's proposal routes |
+| DELETE | `/trails` | Stop following trails; drafted Picks stay |
 
 ## Producer
 

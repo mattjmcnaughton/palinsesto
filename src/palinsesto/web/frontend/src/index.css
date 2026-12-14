@@ -81,6 +81,8 @@ a {
 .app {
   height: 100vh;
   display: grid;
+  /* One column no wider than the screen, whatever a pane holds. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 52px minmax(0, 1fr) 54px;
 }
 /* A screen without the command line, such as the aircheck. */
@@ -436,6 +438,91 @@ main.v-settings {
   text-decoration: underline;
   cursor: pointer;
   font-size: 13px;
+}
+
+/* The Picks lane's drafted Picks, from Trails or an agent. */
+.proposed-h {
+  margin: 10px 16px 4px 44px;
+  font: 600 12px / 1 var(--cond);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.proposed-h span {
+  font: 400 12px var(--mono);
+  margin-left: 6px;
+}
+.prop {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 16px;
+  border-top: 1px dashed var(--line);
+}
+.prop-art {
+  object-fit: cover;
+  border-radius: 2px;
+}
+.prop-art.blank {
+  background: var(--raised);
+}
+.prop p {
+  margin: 0;
+}
+.prop .t {
+  overflow-wrap: anywhere;
+}
+.prop .t em {
+  font-style: normal;
+  color: var(--dim);
+  margin-left: 5px;
+}
+.prop .t .y {
+  font: 400 12px var(--mono);
+  color: var(--dim);
+  margin-left: 8px;
+}
+.prop .why {
+  font-size: 13.5px;
+  margin: 3px 0 8px;
+}
+.prop .why .prop-src {
+  color: var(--amber);
+}
+.trails-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 16px 8px 44px;
+}
+.trails-bar .hint {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+
+/* On a phone (the panes stack below 900px, see the end of this file): taller
+   candidate rows and buttons a thumb can hit. */
+@media (max-width: 900px) {
+  main.v-log .row {
+    height: 44px;
+  }
+  main.v-log .detail {
+    grid-template-columns: 64px 1fr;
+  }
+  main.v-log .detail .art {
+    width: 64px;
+    height: 64px;
+  }
+  .proposed-h,
+  .trails-bar {
+    margin-left: 16px;
+  }
+  .prop .btn.sm,
+  .trails-bar .btn.sm {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
 }
 
 .slot {
@@ -825,6 +912,20 @@ footer {
 footer .send {
   height: 34px;
   padding: 0 14px;
+}
+/* On a phone the command line and Send share the bar (keys hide at the end). */
+@media (max-width: 900px) {
+  .send-state {
+    display: none;
+  }
+  .cmd {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  footer .send {
+    margin-left: auto;
+    flex: none;
+  }
 }
 .results {
   position: absolute;

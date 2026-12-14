@@ -27,6 +27,7 @@ from palinsesto.domains import flow, ratings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
 from palinsesto.domains.show_sheet import Slot, day_cover, day_story
+from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
@@ -147,6 +148,33 @@ def view(data: dict, policy: r.Policy) -> dict:
         "spotify": public_connection(connection),
         "sync": public_sync(data.pop("sync", None)),
         "tagging": public_sync(data.pop("tagging", None)),
+        "trails": public_sync(data.pop("trails", None)),
+    }
+
+
+def proposal_view(row) -> dict:
+    shown = row["display"]
+    return {
+        "id": str(row["uuid"]),
+        "tool": row["tool"],
+        "state": row["state"],
+        "interface": row["interface"],
+        "error": row["error"],
+        "created_at": row["created_at"].isoformat(),
+        **{
+            k: shown.get(k)
+            for k in (
+                "album_id",
+                "spotify_ref",
+                "title",
+                "artists",
+                "year",
+                "genre",
+                "image_url",
+                "reason",
+                "trail",
+            )
+        },
     }
 
 
@@ -181,16 +209,24 @@ def public_sync(run) -> dict | None:
 
 
 async def load(session, workspace_id: int) -> dict:
-    """The desk's records, the latest sync and tagging runs, and the Picks."""
+    """The desk's records, the latest job runs, the Picks and pending Picks."""
     data = await repo.load(session, workspace_id)
     runs = await jobs.latest_each(
         session,
         workspace_id,
-        (SYNC_KIND, TAG_KIND),
+        (SYNC_KIND, TAG_KIND, TRAILS_KIND),
         stale_after=settings.job_stale_after,
     )
     data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
+    data["trails"] = runs.get(TRAILS_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
+    # Drafted Picks from any agent or Trails, shown in the Picks lane.
+    data["proposals"] = [
+        proposal_view(row)
+        for row in await producer_repo.proposals_of(
+            session, workspace_id, tool="propose_pick"
+        )
+    ]
     return data
 
 

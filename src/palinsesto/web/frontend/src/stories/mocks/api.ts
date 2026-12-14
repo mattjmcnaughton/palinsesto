@@ -207,6 +207,87 @@ export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk 
 
 /** The demo desk after MusicBrainz tagging: the open week's first albums get
  *  genres beyond the original seven, and a few others are still Unsorted. */
+/** Drafted Picks in the Picks lane: three from Trails, one from the Producer. */
+export function withTrailPicks(): Desk {
+  const at = "2026-12-14T09:00:00Z";
+  const base = {
+    state: "pending" as const,
+    error: null,
+    created_at: at,
+    genre: null,
+    image_url: null,
+  };
+  return {
+    ...demoDesk,
+    trails: {
+      id: "trail-run",
+      state: "succeeded",
+      steps: 4,
+      counts: { followed: 3, drafted: 3 },
+      error_code: null,
+      created_at: at,
+      finished_at: at,
+    },
+    proposals: [
+      {
+        ...base,
+        id: "p-label",
+        tool: "propose_pick",
+        interface: "trails",
+        trail: "label",
+        album_id: null,
+        spotify_ref: "spotify:album:0000000000000000000001",
+        title: "Karma",
+        artists: ["Pharoah Sanders"],
+        year: 1969,
+        reason:
+          "Impulse!, 1969: the same label as Jewels of Thought (1970), which you marked Heavy in week 47.",
+      },
+      {
+        ...base,
+        id: "p-player",
+        tool: "propose_pick",
+        interface: "trails",
+        trail: "player",
+        album_id: "1f151e20-87b6-50af-ae02-c39959f7d419",
+        spotify_ref: null,
+        title: "Marquee Moon",
+        artists: ["Television"],
+        year: 1977,
+        reason:
+          "Led by Tom Verlaine, who played guitar on Marquee Moon, which you marked Heavy in week 46.",
+      },
+      {
+        ...base,
+        id: "p-similar",
+        tool: "propose_pick",
+        interface: "trails",
+        trail: "similar",
+        album_id: "261fe5b8-8f6f-55d9-8a83-eb042691d37d",
+        spotify_ref: null,
+        title: "Mother",
+        artists: ["Cleo Sol"],
+        year: 2021,
+        reason:
+          "Cleo Sol is played in the same listening sessions as Little Simz (ListenBrainz). You marked Little Simz's Lotus Heavy in week 45.",
+      },
+      {
+        ...base,
+        id: "p-producer",
+        tool: "propose_pick",
+        interface: "producer",
+        trail: null,
+        album_id: "2eb78d4a-8624-51a0-94ff-23cabb5ba6fc",
+        spotify_ref: null,
+        title: "Gaucho",
+        artists: ["Steely Dan"],
+        year: 1980,
+        reason: "#38 on Pitchfork's best albums of the 1980s.",
+      },
+    ],
+  };
+}
+
 export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {
   const week = demoDesk.weeks[demoDesk.weeks.length - 1];
   const retagged: Record<string, string> = {};

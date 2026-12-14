@@ -44,6 +44,15 @@ GROUPS = [
     # "Low Orbit" is not on this MusicBrainz at all.
 ]
 SIMILAR = {"Marisol Vane": [("Calder Moss", 4200), ("Juniper Static", 3100)]}
+# Each album's label, and who plays on it beyond its credited artists:
+# (name, relationship type, attributes, recordings).
+LABELS = {"Tidal Lamps": "Harbour Sound", "Night Ferry": "Harbour Sound"}
+PLAYERS = {
+    "Tidal Lamps": [
+        ("Ode Kettle", "instrument", ["bass guitar"], 4),
+        ("Wren Tally", "producer", [], 4),
+    ]
+}
 AWARD = ("Q900001", "Golden Reed Award for Best Dub Album")
 HONOREES = [("Tidal Lamps", "Marisol Vane", "won", 2026)]
 
@@ -61,6 +70,10 @@ class FakeSources:
             routes=[
                 Route("/ws/2/release-group/", self.find_groups),
                 Route("/ws/2/release-group/{id}", self.group),
+                Route("/ws/2/release-group", self.artist_groups),
+                Route("/ws/2/release", self.releases),
+                Route("/ws/2/release/", self.find_releases),
+                Route("/ws/2/release/{id}", self.release),
                 Route("/ws/2/artist/", self.find_artists),
                 Route("/similar-artists/json", self.similar),
                 Route("/sparql", self.sparql),
@@ -122,6 +135,85 @@ class FakeSources:
             if mbid(row[0]) == request.path_params["id"]:
                 return JSONResponse(self._group(row, genres=True))
         return JSONResponse({"error": "Not Found"}, status_code=404)
+
+    @staticmethod
+    def _release(row) -> dict:
+        label = LABELS.get(row[0])
+        return {
+            "id": mbid("release:" + row[0]),
+            "title": row[0],
+            "date": "2020-01-01",
+            "label-info": [{"label": {"id": mbid(label), "name": label}}]
+            if label
+            else [],
+        }
+
+    async def releases(self, request: Request):
+        """Browse a release group's releases (inc=labels)."""
+        if refused := self._seen(request):
+            return refused
+        wanted = request.query_params.get("release-group")
+        found = [self._release(r) for r in GROUPS if mbid(r[0]) == wanted]
+        return JSONResponse({"release-count": len(found), "releases": found})
+
+    async def release(self, request: Request):
+        """One release with its artist and recording relationships."""
+        if refused := self._seen(request):
+            return refused
+        for row in GROUPS:
+            if mbid("release:" + row[0]) != request.path_params["id"]:
+                continue
+            relations = [
+                {
+                    "type": kind,
+                    "attributes": attrs,
+                    "artist": {"id": mbid(n), "name": n},
+                }
+                for n, kind, attrs, count in PLAYERS.get(row[0], [])
+                for _ in range(count)
+            ]
+            return JSONResponse(
+                {
+                    **self._release(row),
+                    "artist-credit": self._group(row, genres=False)["artist-credit"],
+                    "media": [{"tracks": [{"recording": {"relations": relations}}]}],
+                }
+            )
+        return JSONResponse({"error": "Not Found"}, status_code=404)
+
+    async def find_releases(self, request: Request):
+        """Search releases by label ID (laid:...), as the label trail does."""
+        if refused := self._seen(request):
+            return refused
+        found = re.search(r"laid:([0-9a-f-]+)", request.query_params.get("query", ""))
+        rows = [r for r in GROUPS if found and mbid(LABELS.get(r[0], "")) == found[1]]
+        releases = [
+            {
+                **self._release(r),
+                "score": 100,
+                "artist-credit": self._group(r, genres=False)["artist-credit"],
+                "release-group": {
+                    "id": mbid(r[0]),
+                    "title": r[0],
+                    "primary-type": "Album",
+                    "secondary-types": [],
+                },
+            }
+            for r in rows
+        ]
+        return JSONResponse({"count": len(releases), "releases": releases})
+
+    async def artist_groups(self, request: Request):
+        """Browse an artist's release groups."""
+        if refused := self._seen(request):
+            return refused
+        wanted = request.query_params.get("artist")
+        found = [
+            {**self._group(r, genres=False), "secondary-types": []}
+            for r in GROUPS
+            if wanted in {mbid(n) for n in r[1]}
+        ]
+        return JSONResponse({"release-groups": found})
 
     async def find_artists(self, request: Request):
         if refused := self._seen(request):

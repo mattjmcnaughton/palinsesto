@@ -5,7 +5,7 @@ export interface Proposal {
   id: string;
   tool: "propose_pick" | "propose_genre";
   state: "pending" | "applied" | "dismissed";
-  interface: "producer" | "mcp" | "api";
+  interface: "producer" | "mcp" | "api" | "trails";
   error: string | null;
   created_at: string;
   album_id: string | null;
@@ -16,6 +16,8 @@ export interface Proposal {
   genre: string | null;
   image_url: string | null;
   reason: string;
+  /** Which trail drafted it, for proposals from Trails from Heavy rotation. */
+  trail?: "label" | "player" | "similar" | "year" | null;
 }
 export interface Memory {
   id: string;

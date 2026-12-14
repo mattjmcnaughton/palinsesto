@@ -21,6 +21,7 @@ import {
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { AirOrder } from "../flow/AirOrder";
+import { Proposed } from "./Proposed";
 import { WeekBrief } from "./WeekBrief";
 
 const Icon = {
@@ -245,7 +246,7 @@ export function Inputs({ sel, setSel, setGhost }: Selection) {
           </div>
           {l.list.length ? (
             l.list.map(row)
-          ) : (
+          ) : l.id === "pick" && desk.proposals.length ? null : (
             <p className="lane-empty">
               {l.id === "current"
                 ? "Nothing current this week."
@@ -253,6 +254,7 @@ export function Inputs({ sel, setSel, setGhost }: Selection) {
             </p>
           )}
           {l.id === "first" && <SpotifySearch />}
+          {l.id === "pick" && <Proposed />}
           {l.skipped > 0 && (
             <button type="button" className="restore" onClick={() => act("POST", "/log/skip", {})}>
               {l.skipped} skipped this week. Bring them back

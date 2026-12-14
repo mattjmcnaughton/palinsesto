@@ -21,6 +21,7 @@ from palinsesto.services.access import (
     owned_workspace,
     revalidate_actor,
 )
+from palinsesto.services.desk import proposal_view
 from palinsesto.services.openrouter import provider_label
 from palinsesto.services.tools import GenreInput, PickInput
 
@@ -34,31 +35,6 @@ def browser_only(actor: AuthenticatedActor) -> AuthenticatedActor:
             "browser_only", "Only the owner can do this, in Palinsesto.", 403
         )
     return actor
-
-
-def proposal_view(row) -> dict:
-    shown = row["display"]
-    return {
-        "id": str(row["uuid"]),
-        "tool": row["tool"],
-        "state": row["state"],
-        "interface": row["interface"],
-        "error": row["error"],
-        "created_at": row["created_at"].isoformat(),
-        **{
-            k: shown.get(k)
-            for k in (
-                "album_id",
-                "spotify_ref",
-                "title",
-                "artists",
-                "year",
-                "genre",
-                "image_url",
-                "reason",
-            )
-        },
-    }
 
 
 def memory_view(row) -> dict:

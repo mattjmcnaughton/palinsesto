@@ -1,6 +1,7 @@
 // The desk as the API returns it, and the formatting the screens share.
 // The candidate engine and the weekly rules run on the server
 // (palinsesto/domains/rotation.py); the browser only displays their results.
+import type { Proposal } from "./producer";
 
 export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
 /** A lowercase slug such as "jazz" or "afrobeat". The list grows as albums are
@@ -135,6 +136,8 @@ export type SyncRun = JobRun<
 >;
 /** The latest MusicBrainz genre tagging of Unsorted albums. */
 export type TagRun = JobRun<"checked" | "matched" | "sorted">;
+/** The latest Trails from Heavy rotation: Heavy albums followed, Picks drafted. */
+export type TrailRun = JobRun<"followed" | "drafted">;
 export interface MixSettings {
   guidance: string;
   discovery: number;
@@ -200,6 +203,9 @@ export interface Desk {
   spotify: SpotifyStatus;
   sync: SyncRun | null;
   tagging: TagRun | null;
+  trails: TrailRun | null;
+  /** Drafted Picks waiting for the owner, from Trails or any agent, newest first. */
+  proposals: Proposal[];
 }
 
 export const GENRES: { id: GenreId; name: string }[] = [
@@ -340,6 +346,7 @@ export const SERVICE_ORDER: ServiceId[] = ["spotify", "apple", "tidal", "bandcam
 const active = (run: JobRun | null) => run?.state === "queued" || run?.state === "running";
 export const syncing = (d: Desk) => active(d.sync);
 export const tagging = (d: Desk) => active(d.tagging);
+export const following = (d: Desk) => active(d.trails);
 
 export const currentWeek = (d: Desk) => d.weeks[d.weeks.length - 1];
 export const weekNumber = (d: Desk, w: Week) => d.week_numbers[w.id];

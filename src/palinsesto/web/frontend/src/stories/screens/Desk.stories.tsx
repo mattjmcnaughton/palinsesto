@@ -13,6 +13,7 @@ import {
   withCurrentWeek,
   withDailyMix,
   withTagging,
+  withTrailPicks,
   withWornRatings,
 } from "../mocks/api";
 
@@ -51,6 +52,10 @@ export const LogSequenced: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Sequence" }));
     await expect(await canvas.findByText("Use this order")).toBeInTheDocument();
   },
+};
+/** Drafted Picks waiting in the Picks lane, from Trails and the Producer. */
+export const LogTrailPicks: Story = {
+  parameters: { msw: mockApi({ desk: withTrailPicks() }) },
 };
 export const LogBook: Story = { args: { screen: "book" } };
 /** The ratings book with an artist and a genre wearing out, and rated daily mixes. */

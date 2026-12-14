@@ -22,6 +22,8 @@ from palinsesto.models.catalog import one_of
 
 # Who drafted a proposal or memory: the built-in Producer, or an outside agent.
 INTERFACES = ("producer", "mcp", "api")
+# Proposals can also come from the Trails job (services/trails.py, 0009).
+PROPOSAL_INTERFACES = (*INTERFACES, "trails")
 PROPOSAL_STATES = ("pending", "applied", "dismissed")
 MEMORY_STATES = ("proposed", "kept", "dismissed")
 LIMIT_RESETS = ("daily", "weekly", "monthly")
@@ -48,7 +50,7 @@ proposals = table(
     Column("error", String(60)),
     created_at(),
     Column("resolved_at", DateTime(timezone=True)),
-    one_of("interface", INTERFACES),
+    one_of("interface", PROPOSAL_INTERFACES),
     one_of("state", PROPOSAL_STATES),
 )
 memories = table(

@@ -28,10 +28,13 @@ from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
+from palinsesto.routers.trails import trails_for
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
+from palinsesto.services.trails import KIND as TRAILS_KIND
+from palinsesto.services.trails import trail_step
 from tests.fakes import music_sources
 from tests.fakes import spotify_server as spotify
 from tests.oidc_fixture import SyntheticOIDC
@@ -149,6 +152,7 @@ class Harness:
         handlers = {
             SYNC_KIND: sync_step(connection_for(self.app)),
             TAG_KIND: tag_step(sources_for(self.app)),
+            TRAILS_KIND: trail_step(trails_for(self.app), 0),
         }
         runner = JobRunner(self.config, self.sessions, handlers)
         while await runner.tick():

@@ -2019,6 +2019,7 @@
   ],
   "sync": null,
   "tagging": null,
+  "trails": null,
   "picks": [
     {
       "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
@@ -2026,6 +2027,7 @@
       "picked_on": "2026-12-14"
     }
   ],
+  "proposals": [],
   "flow": [
     {
       "id": "run",

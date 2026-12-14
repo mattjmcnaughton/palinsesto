@@ -16,6 +16,7 @@ revision = "0007"
 down_revision = "0005"
 branch_labels = None
 depends_on = None
+expand = True
 
 
 def upgrade() -> None:

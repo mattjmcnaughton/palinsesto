@@ -14,6 +14,7 @@ revision = "0005"
 down_revision = "0004"
 branch_labels = None
 depends_on = None
+expand = True
 
 WITH = "service IN ('spotify', 'apple', 'tidal', 'bandcamp', 'musicbrainz')"
 WITHOUT = "service IN ('spotify', 'apple', 'tidal', 'bandcamp')"

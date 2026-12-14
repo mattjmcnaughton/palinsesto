@@ -14,6 +14,7 @@ revision = "0009"
 down_revision = "0008"
 branch_labels = None
 depends_on = None
+expand = True
 
 WITH = "interface IN ('producer', 'mcp', 'api', 'trails')"
 WITHOUT = "interface IN ('producer', 'mcp', 'api')"

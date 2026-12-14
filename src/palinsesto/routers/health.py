@@ -3,10 +3,13 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from palinsesto.schema import accepts
+
 router = APIRouter(tags=["health"])
 
 # Bump deliberately when adopting a new schema; rollback compatibility must be
 # assessed before changing this contract. Connectivity alone cannot admit traffic.
+# A database ahead of it by expand-only migrations is still ready (schema.py).
 SCHEMA_REVISION = "0016"
 
 
@@ -18,7 +21,7 @@ async def healthz() -> dict:
 
 @router.get("/readyz")
 async def readyz() -> JSONResponse:
-    """Database connectivity and the application's supported migration revision.
+    """Database connectivity and a schema this build can run on.
 
     Provider compatibility and browser/MCP configuration are separate release gates.
     """
@@ -29,10 +32,14 @@ async def readyz() -> JSONResponse:
     try:
         async with async_session() as session:
             result = await session.execute(
-                text("SELECT version_num FROM alembic_version")
+                text(
+                    "SELECT version_num,"
+                    " obj_description('alembic_version'::regclass, 'pg_class')"
+                    " FROM alembic_version"
+                )
             )
-            revision = result.scalar_one_or_none()
-            if revision != SCHEMA_REVISION:
+            revision, comment = result.one_or_none() or (None, None)
+            if not accepts(SCHEMA_REVISION, revision, comment):
                 return JSONResponse(
                     {"status": "not ready", "database": "schema incompatible"},
                     status_code=503,

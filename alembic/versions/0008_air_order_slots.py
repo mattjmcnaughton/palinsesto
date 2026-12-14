@@ -16,6 +16,7 @@ revision = "0008"
 down_revision = "0006"
 branch_labels = None
 depends_on = None
+expand = True
 
 COLUMNS = ("opener_album_id", "closer_album_id")
 TABLES = ("week", "daily_mix")

@@ -16,6 +16,7 @@ revision = "0003"
 down_revision = "0002"
 branch_labels = None
 depends_on = None
+expand = True
 
 GENRE_SLUG = "genre ~ '^[a-z0-9]+(-[a-z0-9]+)*$'"
 FIXED_GENRES = (

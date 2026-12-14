@@ -7,7 +7,7 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness |
-| GET | `/readyz` | Database reachable and at the pinned Alembic revision (`routers/health.SCHEMA_REVISION`) |
+| GET | `/readyz` | Database reachable and at the pinned Alembic revision (`routers/health.SCHEMA_REVISION`), or ahead of it by expand-only migrations |
 
 ## Sign-in
 

@@ -74,6 +74,10 @@ In production each SQL statement is a round trip from the Box to Neon, about 30 
 
 Import tables in `palinsesto.models` so Alembic sees them. Create a migration with `uv run alembic revision --autogenerate --rev-id 000N -m …`, review it, and bump `SCHEMA_REVISION` in `routers/health.py`.
 
+Decide whether the migration is expand-only and set `expand` at its top. Set `expand = True` only when the build before it keeps working on the new schema: it adds tables, nullable or defaulted columns, or widens a CHECK, and drops or renames nothing. Leave `expand = False` for a contract migration (a drop, a rename, a tighter constraint), and say which in the docstring.
+
+`/readyz` relies on it. After every upgrade, downgrade or stamp, `alembic/env.py` writes the revisions whose builds may run on the schema as the comment on the `alembic_version` table: the current revision, then each parent while the migration above it is expand-only (`palinsesto/schema.py`). A build is ready when its `SCHEMA_REVISION` is the database's revision or on that list, so the running release stays ready while an expand migration is applied ahead of its deploy. A database behind the code, at a revision the list does not cover, or past a contract migration fails readiness. Read the list with `SELECT obj_description('alembic_version'::regclass)`.
+
 ## Privacy
 
 Fixtures, stories and screenshots use invented or public catalog data only. Never commit `.env`, a Spotify client secret, or exports of a real Workspace.

@@ -16,6 +16,7 @@ revision = "0015"
 down_revision = "0013"
 branch_labels = None
 depends_on = None
+expand = True
 
 NEW = ("spotify_playlist", "spotify_sync_import")
 

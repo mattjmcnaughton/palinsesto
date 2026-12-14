@@ -52,7 +52,10 @@ amp boxes deploy
 
 Grant `palinsesto_app` `SELECT, INSERT, UPDATE, DELETE` on the tables a migration
 adds, and `USAGE` on their identity sequences. Migration 0004 does this itself when
-the role exists. `/readyz` returns 503 until the database is at `SCHEMA_REVISION`.
+the role exists. `/readyz` returns 503 until the database is at `SCHEMA_REVISION` or
+ahead of it by expand-only migrations, so the running release stays ready between an
+expand migration and the deploy. After a contract migration (`expand = False`) the
+old release fails readiness until the new one is deployed, so deploy right after it.
 
 ## Debugging with Amp
 
@@ -66,7 +69,10 @@ amp boxes exec mattjmcnaughton/apps \
 
 - `/healthz` failing: the process is not running; read the log.
 - `/readyz` `"database": "unreachable"`: check `DATABASE_URL`, Neon and TLS.
-- `/readyz` `"schema incompatible"`: run the migration.
+- `/readyz` `"schema incompatible"`: the database is behind the build (run the
+  migration) or past a contract migration the build predates (deploy the newer
+  build). `SELECT obj_description('alembic_version'::regclass)` lists the revisions
+  that may run.
 - Settings validation errors can echo configuration values. Redact emails and
   connection URLs before pasting logs anywhere.
 

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRootRoute, useRouterState } from "@tanstack/react-router";
+import { Logo } from "../components/Logo";
 import { ROUTES, type Screen, Shell } from "../features/shell/Shell";
 import { ApiError, readSession } from "../lib/api";
 import { DeskProvider } from "../lib/store";
@@ -63,7 +64,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   return (
     <main className="gate">
       <h1 className="mark">
-        <span className="lamp" />
+        <Logo />
         Palinsesto
       </h1>
       <p className="dim">Program daily and weekly mixes of whole albums.</p>

@@ -169,7 +169,6 @@ header {
   gap: 9px;
 }
 .mark svg {
-  color: var(--accent);
   width: 30px;
   height: 30px;
 }
@@ -1727,6 +1726,11 @@ fieldset.vs {
 .gate h1.mark {
   font-size: 40px;
   margin: 0;
+  gap: 13px;
+}
+.gate h1.mark svg {
+  width: 46px;
+  height: 46px;
 }
 .gate-acts {
   margin-top: 14px;

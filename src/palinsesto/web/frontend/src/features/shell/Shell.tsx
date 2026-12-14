@@ -11,6 +11,7 @@ import {
   weekNumber,
   weekSeconds,
 } from "../../lib/desk";
+import { Logo } from "../../components/Logo";
 import { useStore } from "../../lib/store";
 import { AircheckView } from "../aircheck/AircheckView";
 import { LogBookView } from "../book/LogBookView";
@@ -124,14 +125,7 @@ export function Shell({
     <div className={screen === "daily" ? "app page" : screen === "aircheck" ? "app bare" : "app"}>
       <header>
         <a className="mark" href="#/">
-          <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-            <path
-              d="M3 14v6M10 8v18M17 3v28M24 7v20M31 13v8"
-              stroke="currentColor"
-              strokeWidth="4.6"
-              strokeLinecap="round"
-            />
-          </svg>
+          <Logo />
           Palinsesto
         </a>
         <nav>

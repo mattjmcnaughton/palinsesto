@@ -36,6 +36,10 @@ just build-storybook-fe    # static build in the frontend's storybook-static/
 - MSW serves every `/api` read from `src/stories/mocks/api.ts`. Writes answer with the same desk and are logged to the console.
 - `src/stories/mocks/desk.json` comes from the prototype's synthetic seed loaded through the backend, so its candidates and checks are the engine's. Regenerate it with `PALINSESTO_TEST_DATABASE_URL=… just storybook-fixture` after changing the engine.
 
+## Logo and icons
+
+The mark is a shelf of records with one lifted out, drawn in `src/components/Logo.tsx` with the genre tokens so it follows the theme. The favicon and the app icon cannot read CSS variables, so `public/favicon.svg` (four heavier spines for 16px) and `public/icon.svg` use the dark palette on `#111218`, as the playlist covers do. After changing either SVG, run `scripts/icons.sh` to redraw `favicon.ico`, `apple-touch-icon.png` and the manifest's PNGs.
+
 ## Running signed in, without Auth0 or Spotify
 
 Three loopback processes stand in for production. Spotify only accepts `http://127.0.0.1` with a port, never `localhost`, so use 127.0.0.1 throughout.

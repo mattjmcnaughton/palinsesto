@@ -88,6 +88,7 @@ async def scene_of(sessions, workspace_id: int) -> tuple[Scene, int]:
         t.logged(domain)
         | {p["album_id"] for p in data["picks"]}
         | {d["album_id"] for d in shown if d.get("album_id")}
+        | {k for k, a in data["albums"].items() if a["kicked"]}
     )
     taken_refs = {d["spotify_ref"] for d in shown if d.get("spotify_ref")}
     pulled = t.pulled_artists(domain)

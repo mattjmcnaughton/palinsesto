@@ -303,11 +303,54 @@ main.daily {
   gap: 22px 16px;
   margin-bottom: 24px;
 }
-.sleeves button {
+.sleeve {
+  position: relative;
+  min-width: 0;
+}
+.sleeves .sleeve > button:first-child {
   display: block;
+  width: 100%;
   text-align: left;
   position: relative;
   min-width: 0;
+}
+/* Kick out: top left of the sleeve, shown on hover or focus where there is
+   hover, always on touch screens. */
+.sleeves .kick-out {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 1px 6px var(--shadow);
+}
+.sleeves .kick-out svg {
+  width: 15px;
+  height: 15px;
+}
+.daily .sleeves .kick-out:hover:not(:disabled) {
+  background: var(--error);
+  color: var(--surface);
+}
+@media (hover: hover) {
+  .sleeves .kick-out {
+    opacity: 0;
+  }
+  .sleeve:hover .kick-out,
+  .sleeves .kick-out:focus-visible {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .sleeves .kick-out {
+    width: 40px;
+    height: 40px;
+    top: 4px;
+    left: 4px;
+  }
 }
 .sleeves .cover {
   width: 100%;

@@ -1448,10 +1448,30 @@ footer .send {
   padding: 10px 16px;
   border-bottom: 1px solid var(--rule);
 }
+.filter {
+  display: flex;
+  gap: 8px;
+}
 .filter input {
   width: 100%;
+  min-width: 0;
   height: 36px;
   padding: 0 10px;
+}
+.filter .btn {
+  flex: none;
+}
+.filter .btn[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+/* An album kicked out of the crate: how long, in the Library and its record. */
+.kicked-tag,
+.row .y.kicked-tag {
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 650;
 }
 .rec {
   padding: 24px 28px 40px;
@@ -1486,6 +1506,10 @@ footer .send {
 }
 .rec-acts {
   margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 .bay-h {
   margin: 32px 0 4px;

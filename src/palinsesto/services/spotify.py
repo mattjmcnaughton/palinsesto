@@ -518,6 +518,13 @@ async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -
     found = await repo.linked(session, workspace_id, "spotify", album.ref)
     if found:
         return await album_uuid(session, found["album_id"])
+    # A sync never brings back an album kicked out under another Spotify ID;
+    # one the owner adds by hand comes in as asked.
+    kick = None
+    if matched_by == "import" and album.artists:
+        kick = await repo.kicked_twin(
+            session, workspace_id, album.title, album.artists[0][1], album.upc
+        )
     row = (
         (
             await session.execute(
@@ -531,6 +538,8 @@ async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -
                     genre="unsorted",
                     upc=album.upc,
                     image_url=album.image_url,
+                    kicked_on=kick and kick[0],
+                    kicked_until=kick and kick[1],
                 )
                 .returning(albums.c.id, albums.c.uuid)
             )

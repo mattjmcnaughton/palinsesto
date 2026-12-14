@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Ban,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -25,6 +26,7 @@ import {
   spotifyLink,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { KickDialog } from "../crate/Kick";
 import { CRATE_ORDERS, orderCrate, saveCrateOrder, savedCrateOrder } from "../crate/crateOrder";
 import { AirOrder } from "../flow/AirOrder";
 import { MixControls } from "./MixControls";
@@ -46,6 +48,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
   const [limit, setLimit] = useState(12);
   const [order, setOrder] = useState(savedCrateOrder);
   const [seed, setSeed] = useState(Math.random);
+  const [kicking, setKicking] = useState<Album | null>(null);
   const index = weekday(day);
   const dates = days.map((_, i) => addDays(day, i - index));
   const mix = desk.daily[day];
@@ -55,7 +58,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
   const tracks = queue.reduce((s, a) => s + a.tracks, 0);
   const sent = mix?.sent;
   const synced = sent?.album_ids.join() === ids.join();
-  const library = Object.values(desk.albums).filter(spotifyLink);
+  const library = Object.values(desk.albums).filter((a) => spotifyLink(a) && !a.kicked);
   const genres = [...new Set(library.map((a) => a.genre))].sort();
   const lanes = new Map(desk.candidates.map((c) => [c.album_id, c.lane]));
   const available = library.filter((a) => !ids.includes(a.id));
@@ -369,22 +372,34 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
           </div>
           <div className="sleeves">
             {sorted.slice(0, limit).map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                disabled={busy || ids.length >= 100}
-                aria-label={`Add ${a.title} by ${artistNames(desk, a)}`}
-                title={`${a.title} · ${fmtDur(a.seconds)}`}
-                onClick={() => save([...ids, a.id])}
-              >
-                <Cover album={a} />
-                <span className="plus">
-                  <Plus />
-                </span>
-                {credit(a)}
-              </button>
+              <div key={a.id} className="sleeve">
+                <button
+                  type="button"
+                  disabled={busy || ids.length >= 100}
+                  aria-label={`Add ${a.title} by ${artistNames(desk, a)}`}
+                  title={`${a.title} · ${fmtDur(a.seconds)}`}
+                  onClick={() => save([...ids, a.id])}
+                >
+                  <Cover album={a} />
+                  <span className="plus">
+                    <Plus />
+                  </span>
+                  {credit(a)}
+                </button>
+                <button
+                  type="button"
+                  className="kick-out"
+                  disabled={busy}
+                  aria-label={`Kick out ${a.title}`}
+                  title="Kick out"
+                  onClick={() => setKicking(a)}
+                >
+                  <Ban />
+                </button>
+              </div>
             ))}
           </div>
+          <KickDialog album={kicking} onClose={() => setKicking(null)} />
           {matches.length > limit && (
             <button type="button" className="fill" onClick={() => setLimit(limit + 12)}>
               Show more

@@ -1,0 +1,84 @@
+/* The kick-out dialog, opened from the record crate and the album record. */
+dialog.kick {
+  width: min(420px, 94vw);
+  background: var(--paper);
+  color: var(--ink);
+  border: none;
+  border-radius: 20px;
+  padding: clamp(18px, 4vw, 26px);
+  box-shadow: 0 14px 80px var(--shadow);
+}
+dialog.kick::backdrop {
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  backdrop-filter: blur(4px);
+}
+.kick-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.kick-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.8px;
+  min-width: 0;
+}
+.kick-head h2 span {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 450;
+  letter-spacing: -.2px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kick-head button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.kick-head button svg {
+  width: 16px;
+  height: 16px;
+}
+.kick-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* The daily screen strips its buttons bare; these keep the pill outline. */
+dialog.kick .kick-options .btn {
+  height: 44px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog.kick .kick-options .btn.danger {
+  grid-column: 1 / -1;
+  border-color: var(--error);
+  background: var(--error-soft);
+  color: var(--error);
+}
+@media (hover: hover) {
+  dialog.kick .kick-options .btn:not(:disabled):hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  dialog.kick .kick-options .btn.danger:not(:disabled):hover {
+    background: var(--error);
+    border-color: var(--error);
+    color: var(--surface);
+  }
+}

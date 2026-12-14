@@ -24,8 +24,8 @@ class Pick:
 
 
 def live(desk: Desk, picks: list[Pick]) -> list[Pick]:
-    """Picks whose album is in the catalog and not logged in a closed week
-    since it was picked (a week ending after the pick day)."""
+    """Picks whose album is in the catalog, not kicked out, and not logged in a
+    closed week since it was picked (a week ending after the pick day)."""
 
     def spent(pick: Pick) -> bool:
         return any(
@@ -35,7 +35,13 @@ def live(desk: Desk, picks: list[Pick]) -> list[Pick]:
             for week in desk.weeks
         )
 
-    return [p for p in picks if p.album_id in desk.albums and not spent(p)]
+    return [
+        p
+        for p in picks
+        if p.album_id in desk.albums
+        and not desk.albums[p.album_id].kicked
+        and not spent(p)
+    ]
 
 
 def candidates(desk: Desk, picks: list[Pick]) -> list[Candidate]:

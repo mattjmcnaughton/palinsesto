@@ -88,6 +88,18 @@ async def _desk(context: ToolContext) -> dict:
         return await desk.read(session, context.actor, context.workspace_uuid)
 
 
+def _refuse_kicked(data: dict, choice: "PickInput | FeatureAlbum") -> None:
+    """Agents never propose an album the owner kicked out of the crate."""
+    for key, album in data["albums"].items():
+        if album["kicked"] and (
+            key == str(choice.album_id)
+            or any(link["ref"] == choice.spotify_ref for link in album["links"])
+        ):
+            raise RejectionError(
+                "album_kicked", "The owner kicked that album out of the crate.", 409
+            )
+
+
 def _album(data: dict, album_id: str, **extra) -> dict:
     album = data["albums"][album_id]
     return {
@@ -163,6 +175,8 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
             )
     found = []
     for album_id, album in data["albums"].items():
+        if album["kicked"]:
+            continue
         names = " ".join(
             [album["title"], *(data["artists"][a]["name"] for a in album["artist_ids"])]
         ).casefold()
@@ -527,6 +541,9 @@ async def match_albums(context: ToolContext, args: MatchAlbumsInput) -> dict:
     for ref in args.albums:
         shown = {"artist": untrusted(ref.artist), "title": untrusted(ref.title)}
         album_id = library.get((_title_key(ref.title), ref.artist.casefold()))
+        if album_id and data["albums"][album_id]["kicked"]:
+            results.append({**shown, "in_library": True, "kicked": True})
+            continue
         if album_id:
             results.append({**shown, "in_library": True, "album_id": album_id})
             continue
@@ -715,6 +732,7 @@ async def _store(context: ToolContext, tool: str, args: ToolInput, display: dict
 
 async def propose_pick(context: ToolContext, args: PickInput) -> dict:
     data = await _desk(context)
+    _refuse_kicked(data, args)
     if args.album_id is not None:
         album_id = str(args.album_id)
         if album_id not in data["albums"]:
@@ -751,6 +769,7 @@ async def propose_feature(context: ToolContext, args: FeatureInput) -> dict:
     data = await _desk(context)
     shown = []
     for choice in args.albums:
+        _refuse_kicked(data, choice)
         if choice.album_id is not None:
             album = data["albums"].get(str(choice.album_id))
             if album is None:
@@ -872,7 +891,8 @@ TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "match_albums",
         "Match albums named on a web page or list (artist and title, up to 25) to "
-        "the Library (album_id) or else Spotify (spotify_ref), ready to propose.",
+        "the Library (album_id) or else Spotify (spotify_ref), ready to propose. "
+        "An album marked kicked is one the owner kicked out: leave it out.",
         MatchAlbumsInput,
         match_albums,
     ),

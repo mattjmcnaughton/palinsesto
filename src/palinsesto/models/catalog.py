@@ -45,9 +45,17 @@ albums = table(
     Column("upc", String(20)),
     Column("image_url", String(500)),
     Column("note", Text, nullable=False, server_default=""),
+    # Kicked out of the crate on kicked_on, back on kicked_until; no
+    # kicked_until means for good. The album stays in the catalog, so a sync
+    # finds it by its link and never brings it in again.
+    Column("kicked_on", Date),
+    Column("kicked_until", Date),
     created_at(),
     CheckConstraint("genre ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="album_genre_check"),
     CheckConstraint("seconds > 0 AND tracks > 0"),
+    CheckConstraint(
+        "kicked_until IS NULL OR kicked_until > kicked_on", name="album_kick_check"
+    ),
 )
 album_artists = table(
     "album_artist",

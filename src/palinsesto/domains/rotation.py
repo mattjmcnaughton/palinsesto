@@ -52,6 +52,8 @@ class Album:
     released: date
     seconds: int
     genre: str
+    # Kicked out of the crate: no lane, Pick or trail offers it until it's back.
+    kicked: bool = False
 
 
 @dataclass(frozen=True)
@@ -207,6 +209,8 @@ def classify(
     desk: Desk, h: History, album: Album, in_library: dict[str, int]
 ) -> Candidate | None:
     policy, week = desk.policy, desk.current
+    if album.kicked:
+        return None
 
     def name(artist_id: str) -> str:
         return desk.artists.get(artist_id, "this artist")

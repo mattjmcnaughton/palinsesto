@@ -7,16 +7,17 @@ disposable database whose name contains "test".
 
 import asyncio
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
 from PIL import Image
-from sqlalchemy import func, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from palinsesto.app import create_app
@@ -24,8 +25,10 @@ from palinsesto.config import Settings
 from palinsesto.db import get_session
 from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
+from palinsesto.models.catalog import albums
 from palinsesto.models.connections import connections
 from palinsesto.models.jobs import runs as job_runs
+from palinsesto.models.producer import proposals
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.producer import prep_for
@@ -33,7 +36,7 @@ from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
-from palinsesto.services.browser_auth import provision
+from palinsesto.services.browser_auth import DEFAULT_TIME_ZONE, provision
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.schedules import MIX_KIND
@@ -609,6 +612,89 @@ def test_a_grant_from_before_library_sync_must_reconnect():
         await h.connect_spotify()
         assert (await h.call("GET", "/desk"))["spotify"]["needs_reconnect"] is False
         await h.call("POST", "/spotify/sync", status=202)
+
+    run(scenario)
+
+
+def test_a_kicked_album_stays_out_through_syncs_until_it_comes_back():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        fake = h.spotify
+        fake.saved = [fake.by_title(t)["id"] for t in ("Tidal Lamps", "Night Ferry")]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        lamps, ferry = ids["Tidal Lamps"], ids["Night Ferry"]
+        assert {c["album_id"] for c in desk["candidates"]} == {lamps, ferry}
+
+        # Drafts naming a kicked album by ID or Spotify ref are dismissed.
+        lamps_ref = fake.by_title("Tidal Lamps")["uri"]
+        drafts = {
+            "ferry": {"album_id": ferry, "spotify_ref": None},
+            "lamps": {"albums": [{"album_id": None, "spotify_ref": lamps_ref}]},
+            "other": {"album_id": None, "spotify_ref": "spotify:album:" + "x" * 22},
+        }
+        async with h.sessions() as db, db.begin():
+            workspace = await db.scalar(
+                select(albums.c.workspace_id).where(albums.c.uuid == UUID(ferry))
+            )
+            for key, given in drafts.items():
+                await db.execute(
+                    insert(proposals).values(
+                        workspace_id=workspace,
+                        interface="trails",
+                        tool="propose_feature" if key == "lamps" else "propose_pick",
+                        input=given,
+                        display={"title": key},
+                    )
+                )
+
+        today = datetime.now(UTC).astimezone(ZoneInfo(DEFAULT_TIME_ZONE)).date()
+        desk = await h.call("PUT", f"/albums/{ferry}/kick", json={"weeks": 2})
+        assert desk["albums"][ferry]["kicked"] == {
+            "on": today.isoformat(),
+            "until": (today + timedelta(weeks=2)).isoformat(),
+        }
+        desk = await h.call("PUT", f"/albums/{lamps}/kick", json={})
+        assert desk["albums"][lamps]["kicked"]["until"] is None
+        assert desk["candidates"] == []
+        assert [p["title"] for p in desk["proposals"]] == ["other"]
+
+        # Saved again under a new Spotify ID, and with another UPC, the
+        # kicked-out album comes in kicked out too.
+        reissue = spotify.album_object(
+            "Tidal Lamps", ["Marisol Vane"], "2026-11-13", [312], "000000000999"
+        )
+        reissue.update(
+            id=spotify.sid("reissue"), uri=f"spotify:album:{spotify.sid('reissue')}"
+        )
+        fake.albums[reissue["id"]] = reissue
+        fake.saved.append(reissue["id"])
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        assert desk["sync"]["counts"]["imported"] == 1
+        twin = next(a for a in desk["albums"].values() if a["id"] not in ids.values())
+        assert twin["kicked"] == {"on": today.isoformat(), "until": None}
+        assert desk["candidates"] == []
+
+        # A timed kick ends on its own on its last day.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(albums)
+                .where(albums.c.uuid == UUID(ferry))
+                .values(kicked_on=today - timedelta(days=14), kicked_until=today)
+            )
+        desk = await h.call("GET", "/desk")
+        assert desk["albums"][ferry]["kicked"] is None
+        assert [c["album_id"] for c in desk["candidates"]] == [ferry]
+
+        desk = await h.call("DELETE", f"/albums/{lamps}/kick")
+        assert desk["albums"][lamps]["kicked"] is None
+        assert {c["album_id"] for c in desk["candidates"]} == {lamps, ferry}
+        await h.call("PUT", f"/albums/{lamps}/kick", json={"weeks": 0}, status=422)
 
     run(scenario)
 

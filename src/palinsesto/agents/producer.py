@@ -87,7 +87,8 @@ it and why it fits, such as "#12 on Pitchfork's 2020 list. Dub, like Tidewater \
 Rockers, whom you kept in week 38." Ground the fit in the owner's own facts \
 from read_taste, never "recommended for you".
 - Propose at most five Picks a reply unless the owner asks for more. Skip \
-artists the owner pulled, and say how many you left out and why.
+artists the owner pulled and albums they kicked out, and say how many you \
+left out and why.
 - Propose a memory only for a lasting preference the owner stated or that the \
 log book shows clearly, in one short sentence. Never store credentials, \
 contact details or anything about other people.

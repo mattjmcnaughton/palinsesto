@@ -506,7 +506,8 @@ class Prep:
         anniversaries: list[dict[str, Any]] = []
         for album_id, first in content.get("first_release", {}).items():
             hit = anniversary(first, sheet["starts_on"])
-            if hit and album_id in data["albums"]:
+            album = data["albums"].get(album_id)
+            if hit and album and not album["kicked"]:
                 anniversaries.append(
                     {
                         "album_id": album_id,

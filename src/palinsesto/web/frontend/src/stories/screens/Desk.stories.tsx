@@ -17,6 +17,7 @@ import {
   withCurrentWeek,
   withDailyMix,
   withFeature,
+  withKicked,
   withTagging,
   withTrailPicks,
   withWornRatings,
@@ -97,6 +98,26 @@ export const AlbumRecord: Story = {
   args: {
     screen: "library",
     albumId: Object.values(demoDesk.albums).find((a) => a.title === "Promises")?.id,
+  },
+};
+/** The Library's kicked-out albums, and one's record with Bring back. */
+export const LibraryKicked: Story = {
+  args: { screen: "library", albumId: AlbumRecord.args?.albumId },
+  parameters: { msw: mockApi({ desk: withKicked() }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Kicked out 2" }));
+    await expect(await canvas.findByRole("button", { name: "Bring back" })).toBeInTheDocument();
+  },
+};
+/** Kick out pressed on a crate sleeve: how long it stays out. */
+export const DailyMixKickOut: Story = {
+  args: { screen: "daily" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [first] = await canvas.findAllByRole("button", { name: /^Kick out / });
+    await userEvent.click(first);
+    await expect(await canvas.findByRole("button", { name: "For good" })).toBeInTheDocument();
   },
 };
 export const Settings: Story = { args: { screen: "settings" } };

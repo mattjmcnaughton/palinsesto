@@ -63,7 +63,7 @@ def auto_fill(
 ) -> list[str]:
     """Album IDs for `day`'s mix: its current albums, then fresh ones until the
     mix reaches `settings["hours"]`. Never repeats an album from that week's
-    other mixes, an artist within the mix, or a pulled artist."""
+    other mixes, an artist within the mix, a pulled artist, or a kicked album."""
     rng = rng or _random.Random()
     albums = data["albums"]
     dates = week_dates(day)
@@ -81,6 +81,7 @@ def auto_fill(
         for a in albums.values()
         if any(link["service"] == "spotify" for link in a["links"])
         and a["id"] not in used
+        and not a["kicked"]
         and not any(x in excluded for x in a["artist_ids"])
     ]
     discovery, era = settings["discovery"], settings["era"]

@@ -59,3 +59,20 @@ def test_a_pick_wins_over_the_engine_lane_until_it_is_logged():
     assert p.entry_for(later, chosen, "fresh").lane != "pick"
     # A Pick for an album no longer in the catalog is ignored.
     assert p.candidates(desk([fresh]), [p.Pick("gone", "x", MONDAY)])[0].lane == "first"
+
+
+def test_a_kicked_album_is_in_no_lane_not_even_as_a_pick():
+    kicked = r.Album("heavy", "Heavy", ("b",), date(2001, 1, 1), 2700, "jazz", True)
+    new = r.Album("new", "New", ("a",), MONDAY, 2700, "jazz", True)
+    past = r.Week(
+        "w6",
+        MONDAY - timedelta(weeks=6),
+        (r.Entry("heavy", "gold", "", "heavy"),),
+        True,
+    )
+    # Unkicked, "heavy" is Gold and "new" a Current beside "old".
+    d = desk([kicked, new, album("old")], past=[past])
+    chosen = [p.Pick("heavy", "#2 on a list.", MONDAY - timedelta(days=3))]
+    assert {c.album_id: c.lane for c in p.candidates(d, chosen)} == {"old": "first"}
+    # Added by hand anyway, it goes on as Search.
+    assert p.entry_for(d, chosen, "heavy").lane == "manual"

@@ -17,6 +17,7 @@ from palinsesto.dtos.desk import (
     DailyMixInput,
     EntryInput,
     FeatureRef,
+    KickInput,
     MixSettingsInput,
     MoveInput,
     OrderInput,
@@ -178,6 +179,21 @@ async def edit_album(
             session, token, workspace_id, desk.album_genre(album_id, body.genre)
         )
     return result or await desk.read(session, token, workspace_id)
+
+
+@router.put("/albums/{album_id}/kick")
+async def kick(
+    workspace_id: UUID, album_id: UUID, body: KickInput, session: Session, token: Token
+):
+    change = desk.kick(album_id, body.weeks)
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.delete("/albums/{album_id}/kick")
+async def bring_back(
+    workspace_id: UUID, album_id: UUID, session: Session, token: Token
+):
+    return await desk.write(session, token, workspace_id, desk.bring_back(album_id))
 
 
 @router.delete("/albums/{album_id}/links/{service}")

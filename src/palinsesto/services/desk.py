@@ -16,6 +16,7 @@ from sqlalchemy import (
     delete,
     func,
     insert,
+    or_,
     select,
     update,
     values,
@@ -32,7 +33,7 @@ from palinsesto.domains.show_sheet import Slot, day_cover, day_story
 from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
-from palinsesto.models.producer import picks
+from palinsesto.models.producer import picks, proposals
 from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
@@ -62,6 +63,7 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
                 date.fromisoformat(a["released"]),
                 a["seconds"],
                 a["genre"],
+                bool(a["kicked"]),
             )
             for k, a in data["albums"].items()
         },
@@ -801,6 +803,56 @@ def album_genre(album_uuid: UUID, genre: str):
         album = await album_or_404(session, workspace["id"], album_uuid)
         await session.execute(
             update(albums).where(albums.c.id == album).values(genre=genre)
+        )
+
+    return change
+
+
+def kick(album_uuid: UUID, weeks: int | None):
+    """Kick an album out of the crate for some weeks, or for good with None.
+    Bring it back early with bring_back."""
+
+    async def change(session, workspace):
+        album = await album_or_404(session, workspace["id"], album_uuid)
+        today = repo.today_in(workspace["time_zone"], datetime.now(UTC))
+        until = weeks and date.fromordinal(today.toordinal() + 7 * weeks)
+        await session.execute(
+            update(albums)
+            .where(albums.c.id == album)
+            .values(kicked_on=today, kicked_until=until)
+        )
+        # Drafts that would bring it back are moot: dismiss them.
+        refs = list(
+            await session.scalars(
+                select(service_links.c.ref).where(service_links.c.album_id == album)
+            )
+        )
+        ways = [{"album_id": str(album_uuid)}, *({"spotify_ref": r} for r in refs)]
+        drafted = proposals.c.input
+        await session.execute(
+            update(proposals)
+            .where(
+                proposals.c.workspace_id == workspace["id"],
+                proposals.c.state == "pending",
+                proposals.c.tool.in_(("propose_pick", "propose_feature")),
+                or_(
+                    *(drafted.contains(way) for way in ways),
+                    *(drafted["albums"].contains([way]) for way in ways),
+                ),
+            )
+            .values(state="dismissed", resolved_at=datetime.now(UTC))
+        )
+
+    return change
+
+
+def bring_back(album_uuid: UUID):
+    async def change(session, workspace):
+        album = await album_or_404(session, workspace["id"], album_uuid)
+        await session.execute(
+            update(albums)
+            .where(albums.c.id == album)
+            .values(kicked_on=None, kicked_until=None)
         )
 
     return change

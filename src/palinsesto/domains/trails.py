@@ -46,7 +46,9 @@ def heavy(desk: r.Desk) -> list[Heavy]:
     found = [
         Heavy(album_id, week.number, week.starts_on)
         for album_id, (week, verdict) in latest.items()
-        if verdict == "heavy" and album_id in desk.albums
+        if verdict == "heavy"
+        and album_id in desk.albums
+        and not desk.albums[album_id].kicked
     ]
     found.sort(key=lambda h: h.starts_on, reverse=True)
     return found
@@ -100,6 +102,7 @@ def same_year(desk: r.Desk, start: Heavy, taken: set[str]) -> str | None:
         and a.genre == album.genre
         and a.id not in on_log
         and a.id not in taken
+        and not a.kicked
         and not (set(a.artist_ids) & (pulled | own))
     ]
     fits.sort(key=lambda a: (a.title.casefold(), a.id))

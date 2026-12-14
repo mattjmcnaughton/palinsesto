@@ -437,6 +437,15 @@ export function withFeature(): Desk {
   return { ...desk, weeks };
 }
 
+/** Promises kicked out until late January, and one more album out for good. */
+export function withKicked(): Desk {
+  const other = Object.values(demoDesk.albums).find((a) => a.id !== proposed.id);
+  const albums = { ...demoDesk.albums };
+  albums[proposed.id] = { ...proposed, kicked: { on: "2026-12-14", until: "2027-01-25" } };
+  if (other) albums[other.id] = { ...other, kicked: { on: "2026-12-01", until: null } };
+  return { ...demoDesk, albums };
+}
+
 export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {
   const week = demoDesk.weeks[demoDesk.weeks.length - 1];
   const retagged: Record<string, string> = {};

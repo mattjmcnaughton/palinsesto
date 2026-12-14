@@ -111,6 +111,11 @@ class AlbumInput(BaseModel):
     genre: Genre | None = None
 
 
+class KickInput(BaseModel):
+    # How long the album stays out of the crate; None is for good.
+    weeks: int | None = Field(default=None, ge=1, le=104)
+
+
 class PolicyInput(BaseModel):
     min_hours: int = Field(ge=1, le=12)
     max_hours: int = Field(ge=2, le=16)

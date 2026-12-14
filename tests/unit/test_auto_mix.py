@@ -25,6 +25,7 @@ def album(id_, artist, released="2000-01-01", seconds=3600):
         "tracks": 10,
         "genre": "jazz",
         "links": LINK,
+        "kicked": None,
     }
 
 
@@ -63,3 +64,10 @@ def test_keeps_the_days_albums_and_skips_the_weeks_others():
         "2026-12-16": {"album_ids": ["b1"], "marks": {}},
     }
     assert auto_fill(data(daily=daily), date(2026, 12, 14), SETTINGS) == ["c1", "a1"]
+
+
+def test_never_fills_with_a_kicked_album():
+    kicked = data()
+    kicked["albums"]["a1"]["kicked"] = {"on": "2026-12-01", "until": None}
+    chosen = auto_fill(kicked, date(2026, 12, 14), {**SETTINGS, "hours": 9})
+    assert sorted(chosen) == ["b1", "c1"]

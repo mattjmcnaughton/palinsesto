@@ -34,6 +34,8 @@ export interface Album {
   image_url: string | null;
   note: string;
   links: ServiceLink[];
+  /** Kicked out of the crate since `on`, until `until` (null: for good); null when in. */
+  kicked: { on: string; until: string | null } | null;
 }
 export interface Entry {
   album_id: string;

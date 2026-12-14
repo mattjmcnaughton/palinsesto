@@ -1,6 +1,6 @@
 """Read a Workspace's catalog and weeks; write catalog records."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -25,18 +25,19 @@ async def rows(session, query):
     return (await session.execute(query)).mappings().all()
 
 
-async def settings(session, workspace_id: int) -> tuple[dict, dict]:
-    """The Workspace's mix settings and playlist names, in one read."""
-    mix, policy, stored = (
+async def settings(session, workspace_id: int) -> tuple[dict, dict, str]:
+    """The Workspace's mix settings, playlist names and time zone, in one read."""
+    mix, policy, stored, time_zone = (
         await session.execute(
             select(
                 workspaces.c.mix_settings,
                 workspaces.c.policy,
                 workspaces.c.playlist_names,
+                workspaces.c.time_zone,
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return mix_settings_of(mix, policy), {**names.DEFAULTS, **stored}
+    return mix_settings_of(mix, policy), {**names.DEFAULTS, **stored}, time_zone
 
 
 async def mix_settings(session, workspace_id: int) -> dict:
@@ -45,6 +46,16 @@ async def mix_settings(session, workspace_id: int) -> dict:
 
 async def playlist_names(session, workspace_id: int) -> dict:
     return (await settings(session, workspace_id))[1]
+
+
+def kick_of(row, today: date) -> dict | None:
+    """An album's kick while it holds, else None: a timed kick ends on its own."""
+    if row["kicked_on"] is None:
+        return None
+    until = row["kicked_until"]
+    if until is not None and until <= today:
+        return None
+    return {"on": row["kicked_on"].isoformat(), "until": until and until.isoformat()}
 
 
 def mix_settings_of(stored: dict, policy: dict) -> dict:
@@ -70,7 +81,8 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
-    mix, named = await settings(session, workspace_id)
+    mix, named, time_zone = await settings(session, workspace_id)
+    today = today_in(time_zone, datetime.now(UTC))
     links = await rows(
         session,
         select(service_links).where(service_links.c.workspace_id == workspace_id),
@@ -161,6 +173,7 @@ async def load(session, workspace_id: int) -> dict:
                 "image_url": r["image_url"],
                 "note": r["note"],
                 "links": links_of("album_id", r["id"]),
+                "kicked": kick_of(r, today),
             }
             for r in album_rows
         },
@@ -280,3 +293,34 @@ async def artist_for(session, workspace_id: int, ref: str, name: str) -> int:
             )
         )
     return artist
+
+
+async def kicked_twin(
+    session, workspace_id: int, title: str, lead_artist: str, upc: str | None
+) -> tuple[date, date | None] | None:
+    """The kick of an album already kicked out that this one duplicates, by UPC
+    or by title and lead artist, so an import under a new ID stays out too."""
+    same = (func.lower(albums.c.title) == title.lower()) & (
+        func.lower(artists.c.name) == lead_artist.lower()
+    )
+    if upc:
+        same = same | (albums.c.upc == upc)
+    found = (
+        await session.execute(
+            select(albums.c.kicked_on, albums.c.kicked_until)
+            .join(
+                album_artists,
+                (album_artists.c.album_id == albums.c.id)
+                & (album_artists.c.position == 0),
+            )
+            .join(artists, artists.c.id == album_artists.c.artist_id)
+            .where(
+                albums.c.workspace_id == workspace_id,
+                albums.c.kicked_on.is_not(None),
+                same,
+            )
+            .order_by(albums.c.kicked_on.desc())
+            .limit(1)
+        )
+    ).first()
+    return (found[0], found[1]) if found else None

@@ -17,6 +17,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { KickDialog, kickedFor, useBringBack } from "../crate/Kick";
 
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
 const ROW = 56;
@@ -24,11 +25,14 @@ const ROW = 56;
 export function LibraryView({ albumId }: { albumId?: string }) {
   const { desk } = useStore();
   const [q, setQ] = useState("");
-  const all = Object.values(desk.albums).sort(
+  const [kickedOnly, setKickedOnly] = useState(false);
+  const catalog = Object.values(desk.albums).sort(
     (a, b) =>
       artistNames(desk, a).localeCompare(artistNames(desk, b)) ||
       a.released.localeCompare(b.released),
   );
+  const kicked = catalog.filter((a) => a.kicked);
+  const all = kickedOnly ? kicked : catalog;
   const list = q
     ? all.filter((a) =>
         `${artistNames(desk, a)} ${a.title} ${a.label ?? ""} ${genreName(a.genre)}`
@@ -43,7 +47,7 @@ export function LibraryView({ albumId }: { albumId?: string }) {
       <section className="pane">
         <div className="ph">
           <h2>Library</h2>
-          <span>{all.length} albums in your catalog</span>
+          <span>{catalog.length} albums in your catalog</span>
         </div>
         <div className="filter">
           <input
@@ -52,6 +56,16 @@ export function LibraryView({ albumId }: { albumId?: string }) {
             placeholder="Filter by artist, title, label or genre"
             aria-label="Filter library"
           />
+          {(kicked.length > 0 || kickedOnly) && (
+            <button
+              type="button"
+              className="btn sm"
+              aria-pressed={kickedOnly}
+              onClick={() => setKickedOnly(!kickedOnly)}
+            >
+              Kicked out {kicked.length}
+            </button>
+          )}
         </div>
         {list.map((x) => (
           <a key={x.id} className="row" href={`#/library/${x.id}`} aria-selected={x.id === a?.id}>
@@ -60,7 +74,11 @@ export function LibraryView({ albumId }: { albumId?: string }) {
               {artistNames(desk, x)}
               <em>{x.title}</em>
             </span>
-            <span className="y">{year(x.released)}</span>
+            {x.kicked ? (
+              <span className="y kicked-tag">{kickedFor(x)}</span>
+            ) : (
+              <span className="y">{year(x.released)}</span>
+            )}
             <span className="d">{fmtDur(x.seconds)}</span>
           </a>
         ))}
@@ -68,7 +86,9 @@ export function LibraryView({ albumId }: { albumId?: string }) {
           <p className="lane-empty">
             {q
               ? `Nothing in your catalog matches “${q}”.`
-              : "Your catalog is empty. Connect Spotify in Settings and sync."}
+              : kickedOnly
+                ? "Nothing is kicked out."
+                : "Your catalog is empty. Connect Spotify in Settings and sync."}
           </p>
         )}
       </section>
@@ -79,7 +99,9 @@ export function LibraryView({ albumId }: { albumId?: string }) {
 
 /** An album's catalog record, with the outputs (service links) patched to it. */
 export function AlbumRecord({ album: a }: { album: Album }) {
-  const { desk, act } = useStore();
+  const { desk, act, busy } = useStore();
+  const [kicking, setKicking] = useState(false);
+  const bringBack = useBringBack();
   const wk = currentWeek(desk);
   const onLog = wk.entries.some((e) => e.album_id === a.id);
   const logs = desk.weeks.flatMap((w) =>
@@ -149,7 +171,30 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                 Add to week {weekNumber(desk, wk)}
               </button>
             )}
+            {a.kicked ? (
+              <>
+                <span className="kicked-tag">{kickedFor(a)}</span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void bringBack(a)}
+                >
+                  Bring back
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => setKicking(true)}
+              >
+                Kick out
+              </button>
+            )}
           </div>
+          <KickDialog album={kicking ? a : null} onClose={() => setKicking(false)} />
         </div>
       </div>
 

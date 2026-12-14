@@ -40,6 +40,8 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PATCH | `/weeks/{week_id}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | `verdict` is `heavy`, `keep`, `neutral` or `pulled`. Verdicts only on closed weeks (409 otherwise) |
 | PATCH | `/daily/{day}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | The aircheck for a daily mix: a verdict or note on one of that day's albums. Verdicts only once the day is over in the Workspace time zone (409 `not_aired`); an album not in the mix answers 404. The desk returns them in `daily[day].marks`. |
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a catalog album |
+| PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out of the crate |
+| DELETE | `/albums/{album_id}/kick` | | Bring a kicked album back |
 | DELETE | `/albums/{album_id}/links/{service}` | | Unpatch a service link |
 | PUT | `/policy` | full policy | Replace the rotation policy (422 if minimum ≥ maximum) |
 | PUT | `/playlist-names` | `{weekly, daily}` | Name templates for sent playlists; each needs a date token such as `YYYY` or `DD` (422 otherwise). The desk returns them as `playlist_names` |

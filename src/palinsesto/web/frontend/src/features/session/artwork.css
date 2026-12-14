@@ -1,0 +1,26 @@
+.session-artwork {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color-scheme: dark;
+  background: var(--surface);
+}
+.session-artwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 74% 42%;
+  mask-image: linear-gradient(
+    90deg,
+    currentColor,
+    color-mix(in srgb, currentColor 32%, transparent) 37% 47%,
+    currentColor 64%
+  );
+}
+@media (max-width: 620px) {
+  .session-artwork img {
+    height: clamp(160px, 44vw, 240px);
+    object-position: 83% 40%;
+    mask-image: linear-gradient(currentColor 46%, transparent 96%);
+  }
+}

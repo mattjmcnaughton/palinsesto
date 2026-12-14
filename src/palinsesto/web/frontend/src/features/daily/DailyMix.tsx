@@ -29,6 +29,7 @@ import { useStore } from "../../lib/store";
 import { KickDialog } from "../crate/Kick";
 import { CRATE_ORDERS, orderCrate, saveCrateOrder, savedCrateOrder } from "../crate/crateOrder";
 import { AirOrder } from "../flow/AirOrder";
+import { SessionArtwork } from "../session/SessionArtwork";
 import { MixControls } from "./MixControls";
 import { Refine } from "./Refine";
 import { autoFill } from "./autoFill";
@@ -149,10 +150,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
         ))}
       </div>
       <section className="poster">
-        <div
-          className="landscape"
-          style={{ filter: `hue-rotate(${[0, 61, -59, 117, 170, -122, 22][index]}deg)` }}
-        />
+        <SessionArtwork sessionKey={day} />
         <h1>{days[index]} Mix</h1>
         <div className="totals" aria-live="polite">
           {ids.length} {ids.length === 1 ? "album" : "albums"} <b /> {tracks}{" "}

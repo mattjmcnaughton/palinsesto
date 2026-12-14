@@ -97,13 +97,6 @@ main.daily {
   color: #fffef3;
   background: #1129a4;
 }
-.landscape {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, #04197644 10%, #041976b3 38%, transparent 57%),
-    url(../peak.webp) center 47% / cover;
-}
 .poster h1 {
   margin: 0;
   font-weight: 800;
@@ -497,9 +490,6 @@ main.daily {
   .sleeves {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .landscape {
-    background-position: 37% 50%;
-  }
   .poster h1 {
     font-size: 46px;
   }
@@ -515,15 +505,11 @@ main.daily {
     font-size: 12px;
   }
   .poster {
-    padding: 74px 18px 20px;
+    padding: clamp(112px, 31vw, 170px) 18px 20px;
     border-radius: 12px;
   }
   .poster h1 {
     font-size: clamp(32px, 9vw, 44px);
-  }
-  .landscape {
-    background: linear-gradient(0deg, #051177 0%, #06157c99 55%, transparent 78%), url(../peak.webp)
-      75% 43% / cover;
   }
   .totals {
     font-size: 14px;

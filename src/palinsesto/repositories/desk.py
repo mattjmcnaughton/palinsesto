@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select
 
+from palinsesto.domains import playlist_names as names
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.connections import connections
@@ -24,14 +25,29 @@ async def rows(session, query):
     return (await session.execute(query)).mappings().all()
 
 
-async def mix_settings(session, workspace_id: int) -> dict:
-    stored, policy = (
+async def settings(session, workspace_id: int) -> tuple[dict, dict]:
+    """The Workspace's mix settings and playlist names, in one read."""
+    mix, policy, stored = (
         await session.execute(
-            select(workspaces.c.mix_settings, workspaces.c.policy).where(
-                workspaces.c.id == workspace_id
-            )
+            select(
+                workspaces.c.mix_settings,
+                workspaces.c.policy,
+                workspaces.c.playlist_names,
+            ).where(workspaces.c.id == workspace_id)
         )
     ).one()
+    return mix_settings_of(mix, policy), {**names.DEFAULTS, **stored}
+
+
+async def mix_settings(session, workspace_id: int) -> dict:
+    return (await settings(session, workspace_id))[0]
+
+
+async def playlist_names(session, workspace_id: int) -> dict:
+    return (await settings(session, workspace_id))[1]
+
+
+def mix_settings_of(stored: dict, policy: dict) -> dict:
     return {
         "guidance": "",
         "discovery": 50,
@@ -54,6 +70,7 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
+    mix, named = await settings(session, workspace_id)
     links = await rows(
         session,
         select(service_links).where(service_links.c.workspace_id == workspace_id),
@@ -143,7 +160,8 @@ async def load(session, workspace_id: int) -> dict:
             }
             for r in album_rows
         },
-        "mix_settings": await mix_settings(session, workspace_id),
+        "mix_settings": mix,
+        "playlist_names": named,
         "daily": {
             m["day"].isoformat(): {
                 "album_ids": [str(a) for a in m["album_ids"]],

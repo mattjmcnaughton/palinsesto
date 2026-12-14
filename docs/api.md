@@ -42,6 +42,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a catalog album |
 | DELETE | `/albums/{album_id}/links/{service}` | | Unpatch a service link |
 | PUT | `/policy` | full policy | Replace the rotation policy (422 if minimum ≥ maximum) |
+| PUT | `/playlist-names` | `{weekly, daily}` | Name templates for sent playlists; each needs a date token such as `YYYY` or `DD` (422 otherwise). The desk returns them as `playlist_names` |
 | DELETE | `/picks/{album_id}` | | Remove a Pick |
 
 ## Spotify

@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchJson } from "../../lib/api";
-import { WeekBrief } from "../log/WeekBrief";
-import { Markdown } from "./Markdown";
 import { sendOnEnter } from "../../lib/composerKeys";
 import { artistNames } from "../../lib/desk";
 import {
@@ -16,6 +14,8 @@ import {
   streamTurn,
 } from "../../lib/producer";
 import { useStore } from "../../lib/store";
+import { WeekBrief } from "../log/WeekBrief";
+import { Markdown } from "./Markdown";
 import "./producer.css";
 
 const PERIOD: Record<string, string> = { daily: "day", weekly: "week", monthly: "month" };

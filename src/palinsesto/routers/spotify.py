@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from palinsesto.db import async_session
-from palinsesto.domains.rotation import short_date, week_number
+from palinsesto.domains.playlist_names import playlist_name
 from palinsesto.domains.show_sheet import Slot, week_cover, week_story
 from palinsesto.dtos.desk import CredentialsInput, ImportInput, SearchInput
 from palinsesto.routers.authentication import Session, Token
@@ -170,7 +170,7 @@ async def send(workspace_id: UUID, request: Request, session: Session, token: To
                 )
             )
     starts = datetime.fromisoformat(week["starts_on"]).date()
-    name = f"Palinsesto, week {week_number(starts)} (from {short_date(starts)})"
+    name = playlist_name(current["playlist_names"]["weekly"], starts)
     story = week_story(starts, slots, week.get("brief") or "")
     policy = current["policy"]
     cover = await asyncio.to_thread(

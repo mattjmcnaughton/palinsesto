@@ -18,6 +18,7 @@ import structlog
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, insert, select, update
 
+from palinsesto.domains.playlist_names import name_pattern
 from palinsesto.integrations.spotify import (
     ERRORS,
     SCOPES,
@@ -48,8 +49,10 @@ SYNC_KIND = "spotify_sync"
 # An album from the owner's playlists is imported once this many of its tracks
 # appear across them. Saved albums are always imported.
 PLAYLIST_TRACKS_TO_IMPORT = 2
-# Palinsesto names its own playlists "Palinsesto, week 49 …" and
-# "Palinsesto, Monday 14 Dec 2026"; sync never reads them back.
+# Sync never reads back a playlist Palinsesto sent. Sent ones are skipped by
+# their recorded IDs; any other is skipped when its name fits one of the
+# owner's name templates, or starts like the names Palinsesto gave before
+# templates ("Palinsesto, week 49 …", "Palinsesto, Monday 14 Dec 2026").
 OWN_PLAYLIST_PREFIX = "Palinsesto,"
 # Bounds on one sync step, so each finishes well inside its lease.
 TRACK_PAGES_PER_STEP = 10
@@ -448,7 +451,10 @@ class SpotifyConnection:
             tracks += await self._call(workspace, api.album_track_refs(ref))
         if previous:
             playlist = previous
-            await self._call(workspace, api.describe_playlist(playlist, description))
+            # The name too, so a changed name template reaches this playlist.
+            await self._call(
+                workspace, api.describe_playlist(playlist, name, description)
+            )
         else:
             playlist = await self._call(
                 workspace, api.create_playlist(name, description)
@@ -586,12 +592,18 @@ async def playlists_phase(connection, api, workspace_id, cursor) -> Step:
     found, following = await api.playlists(cursor["offset"])
     async with connection.sessions() as session:
         sent = await sent_playlist_ids(session, workspace_id)
+        templates = (await repo.playlist_names(session, workspace_id)).values()
+    named = [name_pattern(t) for t in templates]
     others = [p for p in found if p["owner_id"] != me["id"]]
     ours = [
         p
         for p in found
         if p["owner_id"] == me["id"]
-        and (p["id"] in sent or p["name"].startswith(OWN_PLAYLIST_PREFIX))
+        and (
+            p["id"] in sent
+            or p["name"].startswith(OWN_PLAYLIST_PREFIX)
+            or any(n.fullmatch(p["name"]) for n in named)
+        )
     ]
     skip = {p["id"] for p in others + ours}
     queue = cursor["queue"] + [p["id"] for p in found if p["id"] not in skip]

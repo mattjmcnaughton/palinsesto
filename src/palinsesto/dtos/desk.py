@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from palinsesto.domains.playlist_names import TEMPLATE_LIMIT, has_token
+
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 Verdict = Literal["heavy", "keep", "pulled"]
@@ -56,6 +58,22 @@ class MixSettingsInput(BaseModel):
     album_length: int = Field(ge=0, le=100)
     track_length: int = Field(ge=0, le=100)
     hours: int = Field(ge=1, le=12)
+
+
+class PlaylistNamesInput(BaseModel):
+    """Name templates for sent playlists (domains/playlist_names)."""
+
+    weekly: str = Field(max_length=TEMPLATE_LIMIT)
+    daily: str = Field(max_length=TEMPLATE_LIMIT)
+
+    @field_validator("weekly", "daily")
+    @classmethod
+    def dated(cls, value: str) -> str:
+        # One line; each name needs a date so every week and day gets its own.
+        value = " ".join(value.split())
+        if not has_token(value):
+            raise ValueError("Use at least one date token, such as YYYY or DD.")
+        return value
 
 
 class BriefInput(BaseModel):

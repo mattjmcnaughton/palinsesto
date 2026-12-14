@@ -20,6 +20,7 @@ from palinsesto.dtos.desk import (
     MixSettingsInput,
     MoveInput,
     OrderInput,
+    PlaylistNamesInput,
     PolicyInput,
     SequenceInput,
     SkipInput,
@@ -41,6 +42,15 @@ async def mix_settings(
 ):
     return await desk.write(
         session, token, workspace_id, desk.save_mix_settings(body.model_dump())
+    )
+
+
+@router.put("/playlist-names")
+async def playlist_names(
+    workspace_id: UUID, body: PlaylistNamesInput, session: Session, token: Token
+):
+    return await desk.write(
+        session, token, workspace_id, desk.save_playlist_names(body.model_dump())
     )
 
 

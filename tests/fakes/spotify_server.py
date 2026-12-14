@@ -401,10 +401,10 @@ class FakeSpotify:
         refused = self.refuse(request)
         if refused:
             return refused
-        description = (await request.json())["description"]
-        if not valid_description(description):
+        body = await request.json()
+        if not valid_description(body.get("description", "")):
             return error(400, "Invalid description")
-        self.playlists[request.path_params["id"]]["description"] = description
+        self.playlists[request.path_params["id"]].update(body)
         return Response(status_code=200)
 
     async def upload_cover(self, request):

@@ -27,6 +27,7 @@ from palinsesto.domains import features as f
 from palinsesto.domains import flow, ratings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
+from palinsesto.domains.playlist_names import playlist_name
 from palinsesto.domains.show_sheet import Slot, day_cover, day_story
 from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
@@ -376,10 +377,11 @@ async def send_daily(session, actor, workspace_uuid, day: date, spotify):
         hours = (await repo.mix_settings(session, workspace["id"]))["hours"]
         cover = await asyncio.to_thread(day_cover, day, slots, hours)
         previous = (mix["sent"] or {}).get("playlist_ref")
+        template = (await repo.playlist_names(session, workspace["id"]))["daily"]
         playlist, tracks = await spotify.send(
             actor,
             workspace_uuid,
-            f"Palinsesto, {day:%A %d %b %Y}",
+            playlist_name(template, day),
             day_story(day, slots),
             cover,
             [linked[i]["ref"] for i in ids],
@@ -407,6 +409,17 @@ def save_mix_settings(settings: dict):
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])
             .values(mix_settings=settings)
+        )
+
+    return change
+
+
+def save_playlist_names(templates: dict):
+    async def change(session, workspace):
+        await session.execute(
+            update(workspaces)
+            .where(workspaces.c.id == workspace["id"])
+            .values(playlist_names=templates)
         )
 
     return change

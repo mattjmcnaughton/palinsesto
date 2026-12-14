@@ -13,8 +13,8 @@ import {
   withAircheck,
   withCurrentWeek,
   withDailyMix,
-  withTagging,
   withFeature,
+  withTagging,
   withTrailPicks,
   withWornRatings,
 } from "../mocks/api";

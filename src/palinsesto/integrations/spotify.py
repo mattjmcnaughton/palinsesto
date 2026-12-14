@@ -388,11 +388,12 @@ class SpotifyApi:
         data = await self._call("POST", "create_playlist", "/me/playlists", json=body)
         return data["uri"]
 
-    async def describe_playlist(self, playlist_ref: str, description: str) -> None:
+    async def describe_playlist(
+        self, playlist_ref: str, name: str, description: str
+    ) -> None:
         path = f"/playlists/{spotify_id(playlist_ref)}"
-        await self._call(
-            "PUT", "describe_playlist", path, json={"description": description}
-        )
+        body = {"name": name, "description": description}
+        await self._call("PUT", "describe_playlist", path, json=body)
 
     async def upload_cover(self, playlist_ref: str, jpeg: bytes) -> None:
         """Spotify takes the cover as a base64 JPEG of at most 256 KB."""

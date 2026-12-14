@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Policy } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { ApiKeys } from "./ApiKeys";
+import { PlaylistNames } from "./PlaylistNames";
 import { Sources } from "./Sources";
 import { SpotifySetup } from "./SpotifySetup";
 
@@ -100,6 +101,14 @@ export function SettingsView() {
 
           <h2>Services</h2>
           <SpotifySetup />
+
+          <h2>Playlist names</h2>
+          <p className="dim">
+            What Send calls each playlist on Spotify. Mix your own words with date tokens, such as
+            YYYY-MM-DD-weekly. Sending again renames the playlist; library sync still leaves
+            Palinsesto's playlists alone.
+          </p>
+          <PlaylistNames />
 
           <h2>Sources</h2>
           <Sources />

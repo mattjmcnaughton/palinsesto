@@ -3,7 +3,6 @@ import { Cover } from "../../components/Cover";
 import {
   type Album,
   GENRES,
-  genresOf,
   SERVICE_NAMES,
   SERVICE_ORDER,
   VERDICTS,
@@ -12,6 +11,7 @@ import {
   fmtClock,
   fmtDur,
   genreName,
+  genresOf,
   laneName,
   weekNumber,
   year,

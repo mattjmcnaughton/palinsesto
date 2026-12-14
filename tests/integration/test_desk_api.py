@@ -371,11 +371,22 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             h.spotify.playlists[key]["items"]
             == playlist["items"][4:] + playlist["items"][:4]
         )
+        assert h.spotify.playlists[key]["name"] == "Palinsesto, Monday 14 Dec 2026"
+        # Name templates: a resend takes the new name.
+        names = {"weekly": "YYYY-MM-DD-weekly", "daily": "YYYY MM DD Palinsesto Mix"}
+        await h.call(
+            "PUT", "/playlist-names", status=422, json={**names, "daily": "Mix"}
+        )
+        desk = await h.call("PUT", "/playlist-names", json=names)
+        assert desk["playlist_names"] == names
+        await h.call("POST", f"/spotify/daily/{monday}")
+        assert h.spotify.playlists[key]["name"] == "2026 12 14 Palinsesto Mix"
         # Sync never reads back a weekly or daily playlist Palinsesto sent,
-        # even renamed.
+        # even renamed, nor one its name templates could have named.
         saltmarsh = [
             spotify.tracks_of(fake.by_title("Saltmarsh"))[i]["uri"] for i in (0, 1)
         ]
+        fake.add_playlist("2026-11-30-weekly", [("Saltmarsh", 0), ("Saltmarsh", 1)])
         playlist["name"] = "Renamed mix"
         playlist["items"] += saltmarsh
         daily = h.spotify.playlists[key]

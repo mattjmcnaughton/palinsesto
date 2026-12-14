@@ -53,6 +53,9 @@ workspaces = table(
     # The rotation policy (see domains/rotation.Policy); validated on write.
     Column("policy", JSONB, nullable=False),
     Column("mix_settings", JSONB, nullable=False, server_default="{}"),
+    # Name templates for sent playlists, {"weekly", "daily"}; see
+    # domains/playlist_names. A missing key means the default.
+    Column("playlist_names", JSONB, nullable=False, server_default="{}"),
     created_at(),
 )
 sessions = table(

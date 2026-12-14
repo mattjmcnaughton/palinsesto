@@ -1549,6 +1549,10 @@
     "track_length": 50,
     "hours": 4
   },
+  "playlist_names": {
+    "weekly": "Palinsesto, week W (from D MMM)",
+    "daily": "Palinsesto, dddd DD MMM YYYY"
+  },
   "daily": {},
   "weeks": [
     {

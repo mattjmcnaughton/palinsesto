@@ -1,6 +1,7 @@
 // The desk as the API returns it, and the formatting the screens share.
 // The candidate engine and the weekly rules run on the server
 // (palinsesto/domains/rotation.py); the browser only displays their results.
+import type { PlaylistNames } from "./playlistNames";
 import type { Proposal } from "./producer";
 
 export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
@@ -203,6 +204,8 @@ export interface RatingsBook {
 }
 export interface Desk {
   mix_settings: MixSettings;
+  /** Name templates for sent playlists (lib/playlistNames.ts). */
+  playlist_names: PlaylistNames;
   daily: Record<string, DailyMix>;
   artists: Record<string, Artist>;
   albums: Record<string, Album>;

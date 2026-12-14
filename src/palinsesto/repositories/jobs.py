@@ -237,9 +237,12 @@ def _public(stale_after: float):
         r.c.counts,
         case((interrupted, "interrupted"), else_=r.c.error_code).label("error_code"),
         r.c.created_at,
+        r.c.updated_at,
         case((interrupted, lease_end(stale_after)), else_=r.c.finished_at).label(
             "finished_at"
         ),
+        # Where a multi-phase run is, such as "playlists"; null for others.
+        r.c.cursor["phase"].astext.label("phase"),
     )
 
 

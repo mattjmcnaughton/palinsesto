@@ -129,12 +129,28 @@ export interface JobRun<K extends string = string> {
   counts: Partial<Record<K, number>>;
   /** A safe code such as "spotify_token_revoked" or "interrupted". */
   error_code: string | null;
+  /** Where a multi-step run is, such as "playlists"; null for single-step jobs. */
+  phase?: string | null;
   created_at: string;
+  /** When the run last moved: a step started or settled. */
+  updated_at?: string;
   finished_at: string | null;
 }
 /** The latest library sync. */
 export type SyncRun = JobRun<
-  "saved_albums" | "playlists" | "playlists_read" | "playlist_albums" | "imported"
+  | "saved_total"
+  | "saved_albums"
+  | "playlists"
+  | "playlists_read"
+  | "pending_albums"
+  | "playlist_albums"
+  | "imported"
+  | "already_in_library"
+  | "one_track"
+  | "not_your_playlists"
+  | "palinsesto_playlists"
+  | "local_or_episode"
+  | "rate_limited"
 >;
 /** The latest MusicBrainz genre tagging of Unsorted albums. */
 export type TagRun = JobRun<"checked" | "matched" | "sorted">;

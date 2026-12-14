@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { ApiError, fetchJson } from "../../lib/api";
 import { type Desk, type SpotifyErrorCode, type SyncRun, syncing } from "../../lib/desk";
 import { deskKey, useStore } from "../../lib/store";
+import { JobActivity, syncStages, syncTallies } from "./JobActivity";
 
 export const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -90,7 +91,7 @@ export function syncSummary(run: SyncRun | null): string | null {
       const spotify = ERROR_HELP[code.replace(/^spotify_/, "") as SpotifyErrorCode];
       if (spotify) return `Stopped: ${spotify.title}.`;
       if (code === "spotify_rate_limited")
-        return "Spotify asked Palinsesto to slow down. Sync again in a few minutes.";
+        return "Spotify kept asking Palinsesto to slow down, even after waiting. Sync again in a few minutes; imported albums stay.";
       if (code === "interrupted")
         return "Interrupted by a restart. Sync again; imported albums stay.";
       return "Stopped by an error. Sync again; imported albums stay.";
@@ -279,13 +280,20 @@ export function SpotifySetup() {
             <dd className="mono">{spotify.client_id}</dd>
             <dt>Last sync</dt>
             <dd>{spotify.synced_at ? new Date(spotify.synced_at).toLocaleString() : "Never"}</dd>
-            {desk.sync && (
-              <>
-                <dt>{active ? "Syncing" : "Last run"}</dt>
-                <dd aria-live="polite">{syncSummary(desk.sync)}</dd>
-              </>
-            )}
           </dl>
+          {desk.sync && (
+            <JobActivity
+              title="Library sync"
+              run={desk.sync}
+              stages={syncStages(desk.sync)}
+              tallies={syncTallies(desk.sync)}
+              problem={
+                desk.sync.state === "failed" || desk.sync.state === "cancelled"
+                  ? syncSummary(desk.sync)
+                  : null
+              }
+            />
+          )}
           <div className="row-btns">
             <button
               type="button"

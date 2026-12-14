@@ -140,6 +140,8 @@ class FakeSpotify:
         # The largest page this fake returns, below Spotify's own limits, so
         # tests can make sync page through short lists.
         self.max_page = 50
+        # Answer this many Web API calls with 429 before serving again.
+        self.rate_limited = 0
         self.codes: dict[str, dict] = {}
         self.refresh_tokens: set[str] = set()
         self.access_tokens: set[str] = set()
@@ -249,6 +251,9 @@ class FakeSpotify:
         token = request.headers.get("authorization", "").removeprefix("Bearer ")
         if token not in self.access_tokens:
             return error(401, "The access token expired")
+        if self.rate_limited:
+            self.rate_limited -= 1
+            return error(429, "API rate limit exceeded")
         if not self.premium:
             return error(
                 403, "Active premium subscription required for the owner of the app."
@@ -274,7 +279,9 @@ class FakeSpotify:
         following = (
             f"{API}{path}?offset={end}&limit={limit}" if end < len(items) else None
         )
-        return JSONResponse({"items": items[offset:end], "next": following})
+        return JSONResponse(
+            {"items": items[offset:end], "next": following, "total": len(items)}
+        )
 
     async def saved_albums(self, request):
         refused = self.refuse(request)

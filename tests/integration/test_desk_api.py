@@ -30,6 +30,7 @@ from palinsesto.routers.producer import prep_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
+from palinsesto.services import spotify as spotify_service
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
@@ -254,12 +255,24 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         desk = await h.run_jobs()
         sync = desk["sync"]
         assert sync["state"] == "succeeded", sync
+        assert sync["phase"] == "done"
         assert sync["counts"] == {
+            "saved_total": 2,
             "saved_albums": 2,
-            "playlists": 2,
-            "playlists_read": 2,
-            "playlist_albums": 2,
             "imported": 4,
+            "already_in_library": 0,
+            # Commute and Late Sunday; Shared is someone else's and week 40 is
+            # Palinsesto's own.
+            "playlists": 2,
+            "not_your_playlists": 1,
+            "palinsesto_playlists": 1,
+            "playlists_read": 2,
+            # The local file on Late Sunday.
+            "local_or_episode": 1,
+            # Paper Harbour: the same track on both playlists counts once.
+            "one_track": 1,
+            "pending_albums": 2,
+            "playlist_albums": 2,
         }
         assert desk["spotify"]["synced_at"]
         titles = {a["title"]: a for a in desk["albums"].values()}
@@ -568,5 +581,33 @@ def test_an_expired_lease_cannot_settle_and_reads_as_interrupted():
             assert not await jobs.settle(
                 db, run, stale_after=600, counts={}, state="succeeded"
             )
+
+    run(scenario)
+
+
+def test_a_rate_limited_sync_waits_and_carries_on(monkeypatch):
+    monkeypatch.setattr(spotify_service, "RATE_LIMIT_PAUSE", 0)
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        await h.call("POST", "/spotify/sync", status=202)
+        # Two 429s: the step waits twice, then the sync finishes.
+        h.spotify.rate_limited = 2
+        desk = await h.run_jobs()
+        assert desk["sync"]["state"] == "succeeded", desk["sync"]
+        assert desk["sync"]["counts"]["rate_limited"] == 2
+        assert desk["sync"]["counts"]["imported"] == 1
+        # Five in a row stop it with a code Settings explains.
+        await h.call("POST", "/spotify/sync", status=202)
+        h.spotify.rate_limited = 5
+        desk = await h.run_jobs()
+        assert desk["sync"]["state"] == "failed"
+        assert desk["sync"]["error_code"] == "spotify_rate_limited"
+        assert desk["sync"]["counts"]["rate_limited"] == 4
+        # A rate limit is not the owner's to fix: the connection stays usable.
+        assert desk["spotify"]["state"] == "connected"
 
     run(scenario)

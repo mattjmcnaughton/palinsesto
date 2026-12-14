@@ -1,5 +1,6 @@
 import { type TagRun, tagging } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { JobActivity, tagTallies } from "./JobActivity";
 
 const SOURCES: [name: string, what: string, how: string][] = [
   [
@@ -72,13 +73,19 @@ export function Sources() {
         <dd>
           {unsorted} {unsorted === 1 ? "album" : "albums"}
         </dd>
-        {desk.tagging && (
-          <>
-            <dt>{active ? "Tagging" : "Last run"}</dt>
-            <dd aria-live="polite">{tagSummary(desk.tagging)}</dd>
-          </>
-        )}
       </dl>
+      {desk.tagging && (
+        <JobActivity
+          title="Genre tagging"
+          run={desk.tagging}
+          tallies={tagTallies(desk.tagging)}
+          problem={
+            desk.tagging.state === "failed" || desk.tagging.state === "cancelled"
+              ? tagSummary(desk.tagging)
+              : null
+          }
+        />
+      )}
       <div className="row-btns">
         <button
           type="button"

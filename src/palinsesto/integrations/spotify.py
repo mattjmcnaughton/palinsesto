@@ -303,13 +303,15 @@ class SpotifyApi:
         data = await self._get("me", "/me")
         return {"id": data["id"], "name": data.get("display_name") or data["id"]}
 
-    async def saved_albums(self, offset: int) -> tuple[list[RemoteAlbum], int | None]:
-        """One page of the owner's saved albums, each with its total length,
-        and the offset of the next page (None on the last)."""
+    async def saved_albums(
+        self, offset: int
+    ) -> tuple[list[RemoteAlbum], int | None, int | None]:
+        """One page of the owner's saved albums, each with its total length, the
+        offset of the next page (None on the last), and how many are saved."""
         params = {"limit": PAGE, "offset": offset}
         page = await self._get("saved_albums", "/me/albums", params)
         found = [await self._with_length(i["album"]) for i in page["items"]]
-        return found, next_offset(page, offset)
+        return found, next_offset(page, offset), page.get("total")
 
     async def playlists(self, offset: int) -> tuple[list[dict], int | None]:
         """One page of playlists in the owner's library: {id, name, owner_id}."""
@@ -324,24 +326,31 @@ class SpotifyApi:
 
     async def playlist_tracks(
         self, playlist_id: str, offset: int
-    ) -> tuple[list[tuple[str, str]], int | None]:
-        """One page of a playlist's tracks as (album ref, track ref) pairs.
+    ) -> tuple[list[tuple[str, str]], int, int | None]:
+        """One page of a playlist's tracks as (album ref, track ref) pairs, with
+        how many items were skipped and the offset of the next page.
 
         Local files, episodes and removed tracks have no Spotify album; skip them.
         """
         path = f"/playlists/{playlist_id}/items"
         params = {"limit": PLAYLIST_BATCH, "offset": offset}
         page = await self._get("playlist_items", path, params)
-        pairs = []
+        pairs, skipped = [], 0
         for entry in page["items"]:
             # Development-mode responses name the object `item`; older ones `track`.
             track = entry.get("item") or entry.get("track")
-            if not track or entry.get("is_local") or track.get("type") != "track":
+            album = (track or {}).get("album") or {}
+            if (
+                not track
+                or entry.get("is_local")
+                or track.get("type") != "track"
+                or not album.get("uri")
+                or not track.get("uri")
+            ):
+                skipped += 1
                 continue
-            album = track.get("album") or {}
-            if album.get("uri") and track.get("uri"):
-                pairs.append((album["uri"], track["uri"]))
-        return pairs, next_offset(page, offset)
+            pairs.append((album["uri"], track["uri"]))
+        return pairs, skipped, next_offset(page, offset)
 
     async def _with_length(self, data: dict) -> RemoteAlbum:
         """An album object mapped to the catalog, totalling every track page."""

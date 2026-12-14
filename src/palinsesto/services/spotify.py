@@ -6,6 +6,7 @@ A failed call stores its safe error code on the connection, so Settings can say
 how to fix it.
 """
 
+import asyncio
 import json
 import secrets
 from dataclasses import dataclass
@@ -53,6 +54,10 @@ OWN_PLAYLIST_PREFIX = "Palinsesto,"
 # Bounds on one sync step, so each finishes well inside its lease.
 TRACK_PAGES_PER_STEP = 10
 ALBUMS_PER_STEP = 20
+# When Spotify rate-limits a step, wait this long and try the step again, up
+# to RATE_LIMIT_WAITS times in a row before the sync stops.
+RATE_LIMIT_PAUSE = 30.0
+RATE_LIMIT_WAITS = 5
 
 
 @dataclass
@@ -523,16 +528,23 @@ def sync_step(connection: SpotifyConnection):
     """
 
     async def step(run: JobRun) -> Step:
-        cursor = run.cursor or {"phase": "saved", "offset": 0}
+        cursor: dict = dict(run.cursor or {"phase": "saved", "offset": 0})
+        waits: int = cursor.pop("waits", 0)
         try:
             api = await connection.workspace_api(run.workspace_id)
             phase = PHASES[cursor["phase"]]
-            return await phase(connection, api, run.workspace_id, dict(cursor))
+            return await phase(connection, api, run.workspace_id, cursor)
         except RejectionError as error:
-            raise StepError(error.code) from None
+            code = error.code
         except SpotifyError as error:
             await record_failure(connection.sessions, run.workspace_id, error)
-            raise StepError(f"spotify_{error.code}") from None
+            code = f"spotify_{error.code}"
+        if code != "spotify_rate_limited" or waits + 1 >= RATE_LIMIT_WAITS:
+            raise StepError(code)
+        # Nothing from the failed step was saved, so it runs again from the
+        # same cursor once Spotify has had a rest.
+        await asyncio.sleep(RATE_LIMIT_PAUSE)
+        return Step({"rate_limited": 1}, False, {**cursor, "waits": waits + 1})
 
     return step
 
@@ -554,9 +566,15 @@ async def import_all(connection, workspace_id, found: list[RemoteAlbum]) -> int:
 
 
 async def saved_phase(connection, api, workspace_id, cursor) -> Step:
-    found, following = await api.saved_albums(cursor["offset"])
+    found, following, total = await api.saved_albums(cursor["offset"])
     imported = await import_all(connection, workspace_id, found)
-    counts = {"saved_albums": len(found), "imported": imported}
+    counts = {
+        "saved_albums": len(found),
+        "imported": imported,
+        "already_in_library": len(found) - imported,
+    }
+    if cursor["offset"] == 0 and total is not None:
+        counts["saved_total"] = total
     if following is not None:
         return Step(counts, False, {**cursor, "offset": following})
     return Step(counts, False, {"phase": "playlists", "offset": 0, "queue": []})
@@ -568,14 +586,20 @@ async def playlists_phase(connection, api, workspace_id, cursor) -> Step:
     found, following = await api.playlists(cursor["offset"])
     async with connection.sessions() as session:
         sent = await sent_playlist_ids(session, workspace_id)
-    queue = cursor["queue"] + [
-        p["id"]
+    others = [p for p in found if p["owner_id"] != me["id"]]
+    ours = [
+        p
         for p in found
         if p["owner_id"] == me["id"]
-        and p["id"] not in sent
-        and not p["name"].startswith(OWN_PLAYLIST_PREFIX)
+        and (p["id"] in sent or p["name"].startswith(OWN_PLAYLIST_PREFIX))
     ]
-    counts = {"playlists": len(queue) - len(cursor["queue"])}
+    skip = {p["id"] for p in others + ours}
+    queue = cursor["queue"] + [p["id"] for p in found if p["id"] not in skip]
+    counts = {
+        "playlists": len(queue) - len(cursor["queue"]),
+        "not_your_playlists": len(others),
+        "palinsesto_playlists": len(ours),
+    }
     if following is not None:
         return Step(counts, False, {**cursor, "offset": following, "queue": queue})
     return Step(
@@ -590,10 +614,11 @@ async def tracks_phase(connection, api, workspace_id, cursor) -> Step:
     distinct track is seen, so the cursor stays small.
     """
     queue, offset, seen = list(cursor["queue"]), cursor["offset"], cursor["albums"]
-    pages = 0
+    pages = skipped = 0
     while queue and pages < TRACK_PAGES_PER_STEP:
-        pairs, following = await api.playlist_tracks(queue[0], offset)
+        pairs, unplayable, following = await api.playlist_tracks(queue[0], offset)
         pages += 1
+        skipped += unplayable
         for album_ref, track_ref in pairs:
             album, track = spotify_id(album_ref), spotify_id(track_ref)
             first = seen.get(album)
@@ -607,6 +632,8 @@ async def tracks_phase(connection, api, workspace_id, cursor) -> Step:
             queue.pop(0)
             offset = 0
     counts = {"playlists_read": len(cursor["queue"]) - len(queue)}
+    if skipped:
+        counts["local_or_episode"] = skipped
     if queue:
         return Step(
             counts, False, {**cursor, "queue": queue, "offset": offset, "albums": seen}
@@ -618,6 +645,11 @@ async def tracks_phase(connection, api, workspace_id, cursor) -> Step:
             for ref in wanted
             if not await repo.linked(session, workspace_id, "spotify", ref)
         ]
+    counts |= {
+        "one_track": len(seen) - len(wanted),
+        "already_in_library": len(wanted) - len(pending),
+        "pending_albums": len(pending),
+    }
     return Step(counts, False, {"phase": "albums", "pending": pending})
 
 
@@ -629,7 +661,11 @@ async def albums_phase(connection, api, workspace_id, cursor) -> Step:
     )
     found = [await api.album(ref) for ref in batch]
     imported = await import_all(connection, workspace_id, found)
-    counts = {"playlist_albums": imported, "imported": imported}
+    counts = {
+        "playlist_albums": len(found),
+        "imported": imported,
+        "already_in_library": len(found) - imported,
+    }
     if rest:
         return Step(counts, False, {"phase": "albums", "pending": rest})
     async with connection.sessions() as session, session.begin():

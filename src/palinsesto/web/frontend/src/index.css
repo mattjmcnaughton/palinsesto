@@ -1830,3 +1830,141 @@ a.btn {
     gap: 10px;
   }
 }
+
+/* Background job activity: library sync and genre tagging in Settings. */
+.job {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-width: 640px;
+}
+.job.live {
+  border-color: var(--amber);
+}
+.job-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.job-h b {
+  font: 600 16px var(--cond);
+}
+.job-state {
+  color: var(--dim);
+}
+.job-when {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+.job-steps {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.job-steps li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.job-steps li.next {
+  opacity: 0.55;
+}
+.job-mark {
+  color: var(--dim);
+  text-align: center;
+}
+.job-steps li.done .job-mark {
+  color: var(--mint);
+}
+.job-steps li.now .job-mark {
+  color: var(--amber);
+}
+.job-detail {
+  font-size: 13px;
+  text-align: right;
+}
+.job-bar {
+  grid-column: 2 / 4;
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.job-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transition: width 0.4s ease;
+}
+.job-bar.busy > span {
+  width: 30% !important;
+  animation: job-busy 1.4s ease-in-out infinite;
+}
+@keyframes job-busy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.job-tally {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 14px;
+}
+.job-tally div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.job-tally dt {
+  color: var(--dim);
+  font-size: 13px;
+}
+.job-tally dd {
+  margin: 0;
+}
+.job-tally .ok dd {
+  color: var(--mint);
+}
+.job-tally .warn dd {
+  color: var(--amber);
+}
+.job-problem {
+  margin: 10px 0 0;
+  color: var(--red);
+}
+@media (max-width: 760px) {
+  .job-steps li {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .job-detail {
+    grid-column: 2;
+    text-align: left;
+  }
+  .job-bar {
+    grid-column: 2;
+  }
+  .job-when {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .job-bar.busy > span {
+    animation: none;
+  }
+}
+.connected .kv dd {
+  overflow-wrap: anywhere;
+}

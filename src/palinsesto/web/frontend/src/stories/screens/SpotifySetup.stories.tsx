@@ -106,13 +106,40 @@ export const SaveRejected: Story = {
   },
 };
 /** A library sync running in the background; Settings polls until it ends. */
+/** A library sync reading tracks on the owner's playlists; Settings polls until it ends. */
 export const Syncing: Story = {
   parameters: {
     msw: mockApi({
       desk: withSync({
         state: "running",
-        steps: 4,
-        counts: { saved_albums: 150, imported: 38, playlists: 23, playlists_read: 14 },
+        phase: "tracks",
+        steps: 14,
+        updated_at: new Date(Date.now() - 4000).toISOString(),
+        counts: {
+          saved_total: 412,
+          saved_albums: 412,
+          imported: 38,
+          already_in_library: 374,
+          playlists: 23,
+          not_your_playlists: 6,
+          palinsesto_playlists: 9,
+          playlists_read: 14,
+          local_or_episode: 3,
+        },
+      }),
+    }),
+  },
+};
+/** Still on the first step, with a total from Spotify for the bar. */
+export const SyncingSavedAlbums: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "running",
+        phase: "saved",
+        steps: 3,
+        updated_at: new Date(Date.now() - 2000).toISOString(),
+        counts: { saved_total: 412, saved_albums: 150, imported: 41, already_in_library: 109 },
       }),
     }),
   },
@@ -122,9 +149,49 @@ export const SyncFinished: Story = {
     msw: mockApi({
       desk: withSync({
         state: "succeeded",
+        phase: "done",
         steps: 31,
-        counts: { saved_albums: 412, imported: 61, playlists: 23, playlists_read: 23 },
+        counts: {
+          saved_total: 412,
+          saved_albums: 412,
+          imported: 99,
+          already_in_library: 374,
+          playlists: 23,
+          not_your_playlists: 6,
+          palinsesto_playlists: 9,
+          playlists_read: 23,
+          local_or_episode: 3,
+          one_track: 187,
+          pending_albums: 61,
+          playlist_albums: 61,
+          rate_limited: 1,
+        },
         finished_at: "2026-11-20T07:42:00+00:00",
+      }),
+    }),
+  },
+};
+/** Spotify kept rate-limiting after five waits, so the sync stopped. */
+export const SyncRateLimited: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "failed",
+        phase: "albums",
+        counts: {
+          saved_total: 412,
+          saved_albums: 412,
+          imported: 52,
+          already_in_library: 374,
+          playlists: 23,
+          playlists_read: 23,
+          one_track: 187,
+          pending_albums: 61,
+          playlist_albums: 14,
+          rate_limited: 4,
+        },
+        error_code: "spotify_rate_limited",
+        finished_at: "2026-11-20T07:52:00+00:00",
       }),
     }),
   },
@@ -134,7 +201,8 @@ export const SyncInterrupted: Story = {
     msw: mockApi({
       desk: withSync({
         state: "failed",
-        counts: { saved_albums: 100, imported: 12 },
+        phase: "saved",
+        counts: { saved_total: 412, saved_albums: 100, imported: 12, already_in_library: 88 },
         error_code: "interrupted",
       }),
     }),

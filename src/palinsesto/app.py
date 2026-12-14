@@ -18,6 +18,7 @@ from palinsesto.routers import (
     desk,
     health,
     producer,
+    schedules,
     sources,
     spotify,
     trails,
@@ -25,6 +26,7 @@ from palinsesto.routers import (
 from palinsesto.services.access import RejectionError
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
+from palinsesto.services.schedules import MIX_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -45,12 +47,15 @@ async def lifespan(app: FastAPI):
             getattr(app.state, "sources_busy_pause", 20.0),
         ),
         PREP_KIND: producer.prep_for(app).step_handler(),
+        MIX_KIND: schedules.schedules_for(app).mix_step(),
     }
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
-    # Queues each Monday's prep sheet overnight; the runner does the work.
-    schedule = asyncio.create_task(producer.prep_for(app).every_hour(runner.wake))
+    # Starts due schedules and Monday's prep sheet; the runner does the work.
+    schedule = asyncio.create_task(
+        schedules.schedules_for(app).every_minute(runner.wake)
+    )
     try:
         async with app.state.mcp.serving():
             yield
@@ -115,6 +120,7 @@ def create_app() -> FastAPI:
     app.include_router(desk.router)
     app.include_router(spotify.router)
     app.include_router(producer.router)
+    app.include_router(schedules.router)
     app.include_router(sources.router)
     app.include_router(trails.router)
 

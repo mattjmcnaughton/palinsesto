@@ -315,93 +315,102 @@ async def renumber(session, ordered_ids: list[int]) -> None:
 async def send_daily(session, actor, workspace_uuid, day: date, spotify):
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid)
-        # Serialize resends for this date without blocking the whole Workspace.
-        mix = (
-            (
-                await session.execute(
-                    select(daily_mixes)
-                    .where(
-                        daily_mixes.c.workspace_id == workspace["id"],
-                        daily_mixes.c.day == day,
-                    )
-                    .with_for_update()
+
+        async def send(*args):
+            return await spotify.send(actor, workspace_uuid, *args)
+
+        await deliver_daily(session, workspace, day, send)
+
+
+async def deliver_daily(session, workspace, day: date, send) -> int:
+    """Send a day's mix with `send(name, story, cover, refs, previous)`, and
+    record it. Caller owns the transaction. Returns the track count."""
+    # Serialize resends for this date without blocking the whole Workspace.
+    mix = (
+        (
+            await session.execute(
+                select(daily_mixes)
+                .where(
+                    daily_mixes.c.workspace_id == workspace["id"],
+                    daily_mixes.c.day == day,
+                )
+                .with_for_update()
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if not mix or not mix["album_ids"]:
+        raise RejectionError("empty_mix", "Add an album first.", 409)
+    ids = mix["album_ids"]
+    linked = {
+        r["uuid"]: r
+        for r in (
+            await session.execute(
+                select(
+                    albums.c.id,
+                    albums.c.uuid,
+                    albums.c.title,
+                    albums.c.genre,
+                    albums.c.seconds,
+                    service_links.c.ref,
+                )
+                .join(service_links, service_links.c.album_id == albums.c.id)
+                .where(
+                    albums.c.workspace_id == workspace["id"],
+                    albums.c.uuid.in_(ids),
+                    service_links.c.service == "spotify",
                 )
             )
-            .mappings()
-            .first()
+        ).mappings()
+    }
+    if len(linked) != len(ids):
+        raise RejectionError(
+            "missing_link", "Remove albums without Spotify links first.", 409
         )
-        if not mix or not mix["album_ids"]:
-            raise RejectionError("empty_mix", "Add an album first.", 409)
-        ids = mix["album_ids"]
-        linked = {
-            r["uuid"]: r
-            for r in (
-                await session.execute(
-                    select(
-                        albums.c.id,
-                        albums.c.uuid,
-                        albums.c.title,
-                        albums.c.genre,
-                        albums.c.seconds,
-                        service_links.c.ref,
-                    )
-                    .join(service_links, service_links.c.album_id == albums.c.id)
-                    .where(
-                        albums.c.workspace_id == workspace["id"],
-                        albums.c.uuid.in_(ids),
-                        service_links.c.service == "spotify",
-                    )
-                )
-            ).mappings()
-        }
-        if len(linked) != len(ids):
-            raise RejectionError(
-                "missing_link", "Remove albums without Spotify links first.", 409
-            )
-        credited: dict[int, list[str]] = {}
-        for album_id, name in await session.execute(
-            select(album_artists.c.album_id, artists.c.name)
-            .join(artists, artists.c.id == album_artists.c.artist_id)
-            .where(album_artists.c.album_id.in_([r["id"] for r in linked.values()]))
-            .order_by(album_artists.c.position)
-        ):
-            credited.setdefault(album_id, []).append(name)
-        slots = [
-            Slot(
-                linked[i]["title"],
-                ", ".join(credited.get(linked[i]["id"], [])),
-                linked[i]["genre"],
-                linked[i]["seconds"],
-            )
-            for i in ids
-        ]
-        hours = (await repo.mix_settings(session, workspace["id"]))["hours"]
-        cover = await asyncio.to_thread(day_cover, day, slots, hours)
-        previous = (mix["sent"] or {}).get("playlist_ref")
-        template = (await repo.playlist_names(session, workspace["id"]))["daily"]
-        playlist, tracks = await spotify.send(
-            actor,
-            workspace_uuid,
-            playlist_name(template, day),
-            day_story(day, slots),
-            cover,
-            [linked[i]["ref"] for i in ids],
-            previous,
+    credited: dict[int, list[str]] = {}
+    for album_id, name in await session.execute(
+        select(album_artists.c.album_id, artists.c.name)
+        .join(artists, artists.c.id == album_artists.c.artist_id)
+        .where(album_artists.c.album_id.in_([row["id"] for row in linked.values()]))
+        .order_by(album_artists.c.position)
+    ):
+        credited.setdefault(album_id, []).append(name)
+    slots = [
+        Slot(
+            linked[i]["title"],
+            ", ".join(credited.get(linked[i]["id"], [])),
+            linked[i]["genre"],
+            linked[i]["seconds"],
         )
-        await session.execute(
-            update(daily_mixes)
-            .where(daily_mixes.c.id == mix["id"])
-            .values(
-                sent={
-                    "at": datetime.now(UTC).isoformat(),
-                    "service": "spotify",
-                    "playlist_ref": playlist,
-                    "album_ids": [str(i) for i in ids],
-                    "tracks": tracks,
-                    "left_out": 0,
-                }
-            )
+        for i in ids
+    ]
+    hours = (await repo.mix_settings(session, workspace["id"]))["hours"]
+    cover = await asyncio.to_thread(day_cover, day, slots, hours)
+    previous = (mix["sent"] or {}).get("playlist_ref")
+    template = (await repo.playlist_names(session, workspace["id"]))["daily"]
+    playlist, tracks = await send(
+        playlist_name(template, day),
+        day_story(day, slots),
+        cover,
+        [linked[i]["ref"] for i in ids],
+        previous,
+    )
+    await session.execute(
+        update(daily_mixes)
+        .where(daily_mixes.c.id == mix["id"])
+        .values(
+            sent={
+                "at": datetime.now(UTC).isoformat(),
+                "service": "spotify",
+                "playlist_ref": playlist,
+                "album_ids": [str(i) for i in ids],
+                "tracks": tracks,
+                "left_out": 0,
+            }
         )
+    )
+    return tracks
 
 
 def save_mix_settings(settings: dict):

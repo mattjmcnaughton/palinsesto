@@ -11,6 +11,7 @@
  * and are logged to the browser console.
  */
 import { http, HttpResponse, delay } from "msw";
+import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
   Desk,
   SequenceDraft,
@@ -21,6 +22,42 @@ import type {
 } from "../../lib/desk";
 import type { Message, Overview, Prep } from "../../lib/producer";
 import fixture from "./desk.json";
+
+/** Monday, Wednesday and Friday mixes at 6; tagging nightly; sync off. */
+export const SCHEDULES: Schedules = {
+  time_zone: "America/New_York",
+  schedules: [
+    {
+      kind: "daily_mix",
+      enabled: true,
+      days: [0, 2, 4],
+      time: "06:00",
+      next_run: "2026-12-16T06:00:00-05:00",
+      last: {
+        on: "2026-12-14",
+        outcome: "sent",
+        error: null,
+        detail: { albums: 6, minutes: 248 },
+      },
+    },
+    {
+      kind: "library_sync",
+      enabled: false,
+      days: [0, 1, 2, 3, 4, 5, 6],
+      time: "04:00",
+      next_run: null,
+      last: null,
+    },
+    {
+      kind: "genre_tagging",
+      enabled: true,
+      days: [0, 1, 2, 3, 4, 5, 6],
+      time: "05:00",
+      next_run: "2026-12-15T05:00:00-05:00",
+      last: { on: "2026-12-14", outcome: "started", error: null, detail: {} },
+    },
+  ],
+};
 
 export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
 export const demoDesk = fixture as unknown as Desk;
@@ -40,6 +77,7 @@ interface Options {
   producer?: Choice<Overview>;
   conversation?: Message[];
   prep?: Prep;
+  schedules?: Schedules;
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
@@ -236,6 +274,19 @@ export function mockApi(options: Options = {}) {
     http.get(`${base}/producer/prep`, () =>
       HttpResponse.json(options.prep ?? { sheet: null, run: null, prep_hour: 3 }),
     ),
+    http.get(`${base}/schedules`, () => HttpResponse.json(options.schedules ?? SCHEDULES)),
+    http.put(`${base}/schedules/:kind`, async ({ request, params }) => {
+      const body = (await request.json()) as Schedule;
+      const current = options.schedules ?? SCHEDULES;
+      return HttpResponse.json({
+        ...current,
+        schedules: current.schedules.map((s) =>
+          s.kind === params.kind
+            ? { ...s, ...body, next_run: body.enabled ? "2026-12-16T06:00:00-05:00" : null }
+            : s,
+        ),
+      });
+    }),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");

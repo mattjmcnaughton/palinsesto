@@ -6,5 +6,6 @@ from palinsesto.models import (  # noqa: F401
     connections,
     jobs,
     producer,
+    schedules,
     weeks,
 )

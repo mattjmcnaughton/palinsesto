@@ -75,6 +75,15 @@ Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikid
 | POST | `/trails` | 202: queue Trails from Heavy rotation, or return the active run; `{job: {id, created}, desk}`. Drafts Pick proposals with interface `trails`; apply or dismiss them with the Producer's proposal routes |
 | DELETE | `/trails` | Stop following trails; drafted Picks stay |
 
+## Schedules
+
+Also under `/api/workspaces/{workspace_id}`, browser sessions only.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/schedules` | `{time_zone, schedules}`: one entry per kind (`daily_mix`, `library_sync`, `genre_tagging`) with `enabled`, `days` (Monday 0 to Sunday 6), `time` (`HH:MM`, local), `next_run` (ISO, or null when off) and `last` (`on`, `outcome` queued, started, sent, kept, skipped or failed, a safe `error` code, and counts in `detail`). A kind never saved is off |
+| PUT | `/schedules/{kind}` | `{enabled, days, time}`; returns the same shape as GET. 422 `invalid_schedule` when enabled with no days. A time already past today starts on the next scheduled day |
+
 ## Producer
 
 Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn without the User's model key answers 403 `model_key_required`.

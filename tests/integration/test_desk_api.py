@@ -29,12 +29,14 @@ from palinsesto.models.jobs import runs as job_runs
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.producer import prep_for
+from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
+from palinsesto.services.schedules import MIX_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -158,6 +160,7 @@ class Harness:
             TAG_KIND: tag_step(sources_for(self.app)),
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
+            MIX_KIND: schedules_for(self.app).mix_step(),
         }
         runner = JobRunner(self.config, self.sessions, handlers)
         while True:

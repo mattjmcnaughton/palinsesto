@@ -175,7 +175,26 @@ async def draft(
     closer = flow.pinned(order, body.closer and str(body.closer))
     if opener and opener == closer:
         closer = None
+    steps, note = await sequence(
+        order, desk.artists, opener, closer, feature, key, config, model_override
+    )
+    drafted = [desk.albums[s.album_id] for s in steps]
+    first, last = drafted[0].id, drafted[-1].id
+    return {
+        "source": "rules" if note else "producer",
+        "note": note,
+        "steps": [asdict(s) for s in steps],
+        "opener": first,
+        "closer": last,
+        "flow": [asdict(c) for c in flow.checks(drafted, first, last)],
+    }
 
+
+async def sequence(
+    order: list[r.Album], artists, opener, closer, feature, key, config, model_override
+) -> tuple[list[flow.Step], str | None]:
+    """Steps in air order, and a note when the rules drafted them instead of
+    the Producer. Shared by the Sequence button and scheduled mixes."""
     steps, note = None, None
     try:
         chosen = model_id(config)
@@ -191,7 +210,7 @@ async def draft(
             model = model_override or resolve_model(config, key, web=False)
             answer = await ask_model(
                 model,
-                prompt(order, desk.artists, opener, closer, feature),
+                prompt(order, artists, opener, closer, feature),
                 len(order),
                 config.producer_reply_timeout,
             )
@@ -201,13 +220,4 @@ async def draft(
             note = "The Producer's draft didn't hold up, so the rules drafted this."
     if steps is None:
         steps = flow.rules_draft(order, opener, closer, feature)
-    drafted = [desk.albums[s.album_id] for s in steps]
-    first, last = drafted[0].id, drafted[-1].id
-    return {
-        "source": "rules" if note else "producer",
-        "note": note,
-        "steps": [asdict(s) for s in steps],
-        "opener": first,
-        "closer": last,
-        "flow": [asdict(c) for c in flow.checks(drafted, first, last)],
-    }
+    return steps, note

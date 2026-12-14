@@ -1,5 +1,6 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Logo } from "../../components/Logo";
 import {
   aircheck,
   artistNames,
@@ -11,7 +12,6 @@ import {
   weekNumber,
   weekSeconds,
 } from "../../lib/desk";
-import { Logo } from "../../components/Logo";
 import { useStore } from "../../lib/store";
 import { AircheckView } from "../aircheck/AircheckView";
 import { LogBookView } from "../book/LogBookView";

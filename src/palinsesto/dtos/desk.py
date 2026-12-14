@@ -135,3 +135,11 @@ class SearchInput(BaseModel):
 class ImportInput(BaseModel):
     ref: str = Field(pattern=r"^spotify:album:[0-9A-Za-z]{22}$")
     add: bool = True
+
+
+class ScheduleInput(BaseModel):
+    """A schedule's days (Monday 0 to Sunday 6) and local time, on or off."""
+
+    enabled: bool
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(max_length=7)
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

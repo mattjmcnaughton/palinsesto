@@ -468,6 +468,18 @@ class SpotifyConnection:
         """Create or replace a private playlist with every track in order, and
         give it the show sheet's story and cover."""
         workspace, api = await self._session_api(actor, workspace_uuid)
+        return await self._send(
+            workspace, api, name, description, cover, album_refs, previous
+        )
+
+    async def send_for(self, workspace_id: int, *args):
+        """`send` for a scheduled mix: the Workspace's own connection, no actor."""
+        api = await self.workspace_api(workspace_id)
+        return await self._send({"id": workspace_id}, api, *args)
+
+    async def _send(
+        self, workspace, api, name, description, cover, album_refs, previous
+    ):
         tracks: list[str] = []
         for ref in album_refs:
             tracks += await self._call(workspace, api.album_track_refs(ref))

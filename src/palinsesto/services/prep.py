@@ -16,9 +16,10 @@ each advanced one bounded step at a time:
    OpenRouter key that chooses 3 to 5 Picks with sourced reasons. They are
    ordinary pending propose_pick Proposals; the owner applies them.
 
-The scheduler queues a run for each Workspace whose owner has a model key once
-it is Monday PREP_HOUR in the Workspace's time zone, one per week. The owner
-can also prepare the week from the Producer drawer. Findings live on the
+The scheduler (services/schedules.py) queues a run for each Workspace whose
+owner has a model key once it is Monday PREP_HOUR in the Workspace's time
+zone, one per week. The owner can also prepare the week from the Producer
+drawer. Findings live on the
 prep_sheet row, never in the job cursor, which holds positions only.
 """
 
@@ -185,16 +186,6 @@ class Prep:
                 )
                 queued += created
         return queued
-
-    async def every_hour(self, wake) -> None:
-        """The lifespan's scheduler loop: check for due Mondays four times an hour."""
-        while True:
-            try:
-                if await self.schedule(datetime.now(UTC)):
-                    wake()
-            except Exception as error:  # keep the loop alive; log only the type
-                log.warning("prep_schedule_failed", error=type(error).__name__)
-            await asyncio.sleep(900)
 
     # --- the job ------------------------------------------------------------------
 

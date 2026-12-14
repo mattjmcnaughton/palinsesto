@@ -3,6 +3,7 @@ import type { Policy } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { ApiKeys } from "./ApiKeys";
 import { PlaylistNames } from "./PlaylistNames";
+import { SchedulesPanel } from "./Schedules";
 import { Sources } from "./Sources";
 import { SpotifySetup } from "./SpotifySetup";
 
@@ -101,6 +102,9 @@ export function SettingsView() {
 
           <h2>Services</h2>
           <SpotifySetup />
+
+          <h2>Schedules</h2>
+          <SchedulesPanel />
 
           <h2>Playlist names</h2>
           <p className="dim">

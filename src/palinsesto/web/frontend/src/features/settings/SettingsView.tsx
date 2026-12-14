@@ -77,9 +77,24 @@ const FIELDS: {
   },
 ];
 
+/** The logo's spines that can be the accent; jazz stays out because amber means waiting on you. */
+const ACCENTS = [
+  ["electronic", "Blue"],
+  ["rock", "Pink"],
+  ["rnb", "Coral"],
+  ["ambient", "Green"],
+] as const;
+
 export function SettingsView() {
   const { desk, act } = useStore();
   const [draft, setDraft] = useState<Policy>(desk.policy);
+  // Kept on this device, like light or dark; index.html applies it before the first paint.
+  const [accent, setAccent] = useState(document.documentElement.dataset.accent ?? "electronic");
+  const pickAccent = (key: string) => {
+    document.documentElement.dataset.accent = key;
+    localStorage.setItem("palinsesto-accent", key);
+    setAccent(key);
+  };
   const dirty = JSON.stringify(draft) !== JSON.stringify(desk.policy);
 
   const exportJson = () => {
@@ -158,6 +173,23 @@ export function SettingsView() {
                 Discard changes
               </button>
             )}
+          </div>
+
+          <h2 id="accent-h">Accent</h2>
+          <div className="accents" role="radiogroup" aria-labelledby="accent-h">
+            {ACCENTS.map(([key, name]) => (
+              <label key={key}>
+                <input
+                  type="radio"
+                  name="accent"
+                  value={key}
+                  checked={accent === key}
+                  onChange={() => pickAccent(key)}
+                  style={{ "--sw": `var(--g-${key})` } as React.CSSProperties}
+                />
+                {name}
+              </label>
+            ))}
           </div>
 
           <h2>Data</h2>

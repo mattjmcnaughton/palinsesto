@@ -7,10 +7,12 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f4" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111218" />
     <script>
-      // The theme picked with the header button, before the first paint.
+      // The theme picked with the header button and the accent picked in Settings, before the first paint.
       try {
         const theme = localStorage.getItem("palinsesto-theme");
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+        const accent = localStorage.getItem("palinsesto-accent");
+        if (accent) document.documentElement.dataset.accent = accent;
       } catch {}
     </script>
     <title>Palinsesto</title>

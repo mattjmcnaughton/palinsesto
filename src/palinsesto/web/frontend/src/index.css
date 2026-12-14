@@ -9,9 +9,11 @@
   --ink: light-dark(#161821, #ecebe4);
   --muted: light-dark(#62636c, #9c9da8);
   --rule: light-dark(#deded8, #2e2f3a);
-  --accent: light-dark(#203bdd, #8b98ff);
-  --accent-soft: light-dark(#e6e9fd, #222850);
-  --on-accent: light-dark(#ffffff, #0c0f2c);
+  /* The accent is one of the logo's spines, picked in Settings (data-accent);
+     electronic by default. Light is a deeper shade so text on paper stays legible. */
+  --accent: light-dark(#1c64a8, #7fc4e8);
+  --accent-soft: light-dark(#e3eef8, #1d2c3c);
+  --on-accent: light-dark(#ffffff, #111218);
   --ok: light-dark(#1d8a4b, #4fcf86);
   --ok-soft: light-dark(#e2f3e8, #14301f);
   --warn: light-dark(#b8740a, #f2c14e);
@@ -36,6 +38,18 @@
   --pill: 999px;
   /* Page edges: content sits within this gutter, at most 1344px wide. */
   --gutter: max(clamp(14px, 4.5vw, 64px), (100vw - 1344px) / 2);
+}
+:root[data-accent="rock"] {
+  --accent: light-dark(#b02e63, #e89ab5);
+  --accent-soft: light-dark(#f8e6ee, #3a2230);
+}
+:root[data-accent="rnb"] {
+  --accent: light-dark(#b8441f, #f08a6b);
+  --accent-soft: light-dark(#fbe9e2, #3a241e);
+}
+:root[data-accent="ambient"] {
+  --accent: light-dark(#1d7a50, #9ad6b4);
+  --accent-soft: light-dark(#e3f2ea, #1a3228);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -1580,6 +1594,32 @@ footer .send {
 }
 .settings > p code {
   overflow-wrap: anywhere;
+}
+/* Accent swatches: radios drawn as the logo's spines. */
+.accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 10px;
+}
+.accents label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.accents input {
+  appearance: none;
+  margin: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sw);
+  cursor: pointer;
+}
+.accents input:checked {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
 }
 .fields {
   display: grid;

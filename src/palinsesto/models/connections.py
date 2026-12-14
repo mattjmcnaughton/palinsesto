@@ -4,10 +4,12 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.catalog import one_of
@@ -31,6 +33,8 @@ connections = table(
     # The scopes Spotify granted at Connect; null for grants made before 0003.
     Column("scopes", String(500)),
     Column("synced_at", DateTime(timezone=True)),
+    # Library sync reads saved albums added after this; null means read them all.
+    Column("saved_through", DateTime(timezone=True)),
     created_at(),
     one_of("service", ("spotify",)),
     one_of("state", CONNECTION_STATES),
@@ -45,3 +49,26 @@ authorizations = table(
     Column("verifier", String, nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False),
 )
+# One of the owner's own Spotify playlists as library sync last read it. A
+# playlist whose snapshot_id has not changed is not read again. `albums` maps a
+# Spotify album ID to at most 2 of its distinct track IDs on this playlist,
+# which is all the 2-track rule needs across playlists.
+playlists = table(
+    "spotify_playlist",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    Column("playlist_id", String(64), nullable=False),
+    Column("snapshot_id", String(200), nullable=False),
+    Column("albums", JSONB, nullable=False),
+    UniqueConstraint("workspace_id", "playlist_id"),
+)
+# Each album a library sync imported, for the list in Settings.
+sync_imports = table(
+    "spotify_sync_import",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    Column("job_run_id", ForeignKey("job_run.id", ondelete="CASCADE"), nullable=False),
+    Column("album_id", ForeignKey("album.id", ondelete="CASCADE"), nullable=False),
+    # "saved" or "playlist": why sync imported it.
+    Column("source", String(20), nullable=False),
+    created_at(),
+)
+Index("spotify_sync_import_run", sync_imports.c.job_run_id, sync_imports.c.id)

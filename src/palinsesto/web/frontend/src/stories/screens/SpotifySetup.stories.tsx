@@ -171,7 +171,30 @@ export const SyncFinished: Story = {
     }),
   },
 };
-/** Spotify kept rate-limiting after five waits, so the sync stopped. */
+/** Spotify answered 429 with Retry-After: the sync waits, holding nothing. */
+export const SyncWaitingForSpotify: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "queued",
+        phase: "tracks",
+        steps: 9,
+        updated_at: new Date(Date.now() - 20000).toISOString(),
+        not_before: new Date(Date.now() + 11 * 60000).toISOString(),
+        counts: {
+          since_last_sync: 1,
+          saved_albums: 3,
+          imported: 3,
+          playlists: 23,
+          playlists_unchanged: 19,
+          playlists_read: 2,
+          rate_limited: 1,
+        },
+      }),
+    }),
+  },
+};
+/** Spotify kept rate-limiting after eight waits, so the sync stopped. */
 export const SyncRateLimited: Story = {
   parameters: {
     msw: mockApi({

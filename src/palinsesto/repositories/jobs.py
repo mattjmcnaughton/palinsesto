@@ -9,7 +9,7 @@ run. Settling requires a current, unexpired claim.
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, select, text, update
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -106,7 +106,11 @@ async def claim(session, kinds) -> JobRun | None:
         return None
     target = (
         select(r.c.id)
-        .where(r.c.kind.in_(kinds), r.c.state == "queued")
+        .where(
+            r.c.kind.in_(kinds),
+            r.c.state == "queued",
+            or_(r.c.not_before.is_(None), r.c.not_before <= func.now()),
+        )
         .order_by(r.c.updated_at, r.c.id)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -149,11 +153,13 @@ async def settle(
     state: str,
     cursor: dict | None = None,
     error_code: str | None = None,
+    delay: float | None = None,
 ) -> bool:
     """Record one step's outcome under the claim it ran with.
 
     state: "queued" (more steps to do; releases the lease), "succeeded" or
     "failed". Counts add to the run's totals; a cursor replaces the stored one.
+    A delay in seconds keeps a queued run from being claimed until it passes.
     Returns False, changing nothing, when the lease expired or the claim is no
     longer current.
     """
@@ -180,6 +186,9 @@ async def settle(
         "error_code": error_code,
         "updated_at": func.now(),
         "finished_at": func.now() if state != "queued" else None,
+        "not_before": (
+            func.now() + func.make_interval(0, 0, 0, 0, 0, 0, delay) if delay else None
+        ),
     }
     if cursor is not None:
         values["cursor"] = cursor
@@ -241,6 +250,7 @@ def _public(stale_after: float):
         case((interrupted, lease_end(stale_after)), else_=r.c.finished_at).label(
             "finished_at"
         ),
+        r.c.not_before,
         # Where a multi-phase run is, such as "playlists"; null for others.
         r.c.cursor["phase"].astext.label("phase"),
     )

@@ -7,6 +7,7 @@ disposable database whose name contains "test".
 
 import asyncio
 import os
+from datetime import UTC, datetime
 from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -15,7 +16,7 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from palinsesto.app import create_app
@@ -24,13 +25,13 @@ from palinsesto.db import get_session
 from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
+from palinsesto.models.jobs import runs as job_runs
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.producer import prep_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
-from palinsesto.services import spotify as spotify_service
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
@@ -153,14 +154,26 @@ class Harness:
     async def run_jobs(self):
         """Advance queued job runs until none is left, as the lifespan runner would."""
         handlers = {
-            SYNC_KIND: sync_step(connection_for(self.app)),
+            SYNC_KIND: sync_step(connection_for(self.app), 0),
             TAG_KIND: tag_step(sources_for(self.app)),
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
         }
         runner = JobRunner(self.config, self.sessions, handlers)
-        while await runner.tick():
-            await runner.registry.join()
+        while True:
+            while await runner.tick():
+                await runner.registry.join()
+            # A run waiting out a Retry-After is not claimable yet.
+            async with self.sessions() as db:
+                waiting = await db.scalar(
+                    select(func.min(job_runs.c.not_before)).where(
+                        job_runs.c.state == "queued",
+                        job_runs.c.not_before.is_not(None),
+                    )
+                )
+            if waiting is None:
+                break
+            await asyncio.sleep(0.2)
         return await self.call("GET", "/desk")
 
     async def close(self):
@@ -264,6 +277,7 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             # Commute and Late Sunday; Shared is someone else's and week 40 is
             # Palinsesto's own.
             "playlists": 2,
+            "playlists_unchanged": 0,
             "not_your_playlists": 1,
             "palinsesto_playlists": 1,
             "playlists_read": 2,
@@ -286,6 +300,56 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}
         assert lanes[titles["Night Ferry"]["id"]] == "first"
         assert titles["Night Ferry"]["seconds"] == 330 + 340 + 350 + 360
+
+        # The sync's list in Settings: newest first, a page at a time.
+        page = await h.call("GET", "/spotify/sync/imports?limit=3")
+        assert len(page) == 3
+        rest = await h.call(
+            "GET", f"/spotify/sync/imports?limit=3&before={page[-1]['cursor']}"
+        )
+        listed = page + rest
+        assert len(rest) == 1
+        by_title = {desk["albums"][i["album_id"]]["title"]: i for i in listed}
+        assert {t: i["source"] for t, i in by_title.items()} == {
+            "Tidal Lamps": "saved",
+            "Low Orbit": "saved",
+            "Night Ferry": "playlist",
+            "Brass Weather": "playlist",
+        }
+        end = f"/spotify/sync/imports?before={rest[-1]['cursor']}"
+        assert await h.call("GET", end) == []
+
+        # Nothing changed: no playlist or album is read again.
+        fake.calls.clear()
+        await h.call("POST", "/spotify/sync", status=202)
+        again = (await h.run_jobs())["sync"]
+        assert again["state"] == "succeeded", again
+        assert again["counts"]["imported"] == 0
+        assert again["counts"]["saved_albums"] == 0
+        assert again["counts"]["playlists_unchanged"] == 2
+        assert not [p for p in fake.calls if "/items" in p or "/albums/" in p]
+        # One page of saved albums, /me, and two pages of playlists.
+        assert sum(fake.calls.values()) == 4, fake.calls
+
+        # A new save and one changed playlist: only those are read.
+        commute = next(k for k, p in fake.playlists.items() if p["name"] == "Commute")
+        fake.playlists[commute]["items"].append(
+            spotify.tracks_of(fake.by_title("Low Orbit"))[0]["uri"]
+        )
+        fake.saved.append(fake.by_title("Paper Harbour")["id"])
+        fake.calls.clear()
+        await h.call("POST", "/spotify/sync", status=202)
+        again = (await h.run_jobs())["sync"]
+        assert again["counts"]["saved_albums"] == 1
+        assert again["counts"]["imported"] == 1
+        assert again["counts"]["playlists_unchanged"] == 1
+        assert [p for p in fake.calls if "/items" in p] == [
+            f"/playlists/{commute}/items"
+        ]
+        listed = await h.call("GET", "/spotify/sync/imports")
+        assert [i["source"] for i in listed] == ["saved"]
+        desk = await h.call("GET", "/desk")
+        titles = {a["title"]: a for a in desk["albums"].values()}
 
         found = await h.call("POST", "/spotify/search", json={"q": "brass"})
         assert [f["title"] for f in found] == ["Brass Weather"]
@@ -553,7 +617,7 @@ def test_cancelling_a_sync_keeps_what_it_imported():
         await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
         await h.connect_spotify()
         await h.call("POST", "/spotify/sync", status=202)
-        handlers = {SYNC_KIND: sync_step(connection_for(h.app))}
+        handlers = {SYNC_KIND: sync_step(connection_for(h.app), 0)}
         runner = JobRunner(h.config, h.sessions, handlers)
         await runner.tick()
         await runner.registry.join()
@@ -600,28 +664,50 @@ def test_an_expired_lease_cannot_settle_and_reads_as_interrupted():
     run(scenario)
 
 
-def test_a_rate_limited_sync_waits_and_carries_on(monkeypatch):
-    monkeypatch.setattr(spotify_service, "RATE_LIMIT_PAUSE", 0)
-
+def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
     async def scenario(h):
         await h.provision()
         await h.sign_in()
         await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
         await h.connect_spotify()
+        # Two 429s with Retry-After 0: the step runs again twice, then finishes.
         await h.call("POST", "/spotify/sync", status=202)
-        # Two 429s: the step waits twice, then the sync finishes.
         h.spotify.rate_limited = 2
         desk = await h.run_jobs()
         assert desk["sync"]["state"] == "succeeded", desk["sync"]
         assert desk["sync"]["counts"]["rate_limited"] == 2
         assert desk["sync"]["counts"]["imported"] == 1
-        # Five in a row stop it with a code Settings explains.
+
+        # A Retry-After of a minute: the run is queued but not claimable until
+        # then, so it holds no lease while it waits.
         await h.call("POST", "/spotify/sync", status=202)
-        h.spotify.rate_limited = 5
+        h.spotify.rate_limited, h.spotify.retry_after = 1, "60"
+        handlers = {SYNC_KIND: sync_step(connection_for(h.app), 0)}
+        runner = JobRunner(h.config, h.sessions, handlers)
+        await runner.tick()
+        await runner.registry.join()
+        sync = (await h.call("GET", "/desk"))["sync"]
+        assert sync["state"] == "queued" and sync["counts"]["rate_limited"] == 1
+        wait = datetime.fromisoformat(sync["not_before"]) - datetime.now(UTC)
+        assert 50 < wait.total_seconds() <= 60
+        assert await runner.tick() == 0
+        await h.call("DELETE", "/spotify/sync")
+
+        # Eight in a row stop it with a code Settings explains.
+        h.spotify.retry_after = "0"
+        await h.call("POST", "/spotify/sync", status=202)
+        h.spotify.rate_limited = 8
         desk = await h.run_jobs()
         assert desk["sync"]["state"] == "failed"
         assert desk["sync"]["error_code"] == "spotify_rate_limited"
-        assert desk["sync"]["counts"]["rate_limited"] == 4
+        assert desk["sync"]["counts"]["rate_limited"] == 7
+
+        # A Retry-After of days is not worth waiting for: it stops at once.
+        await h.call("POST", "/spotify/sync", status=202)
+        h.spotify.rate_limited, h.spotify.retry_after = 1, "999999"
+        desk = await h.run_jobs()
+        assert desk["sync"]["state"] == "failed"
+        assert "rate_limited" not in desk["sync"]["counts"]
         # A rate limit is not the owner's to fix: the connection stays usable.
         assert desk["spotify"]["state"] == "connected"
 

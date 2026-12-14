@@ -91,7 +91,7 @@ export function syncSummary(run: SyncRun | null): string | null {
       const spotify = ERROR_HELP[code.replace(/^spotify_/, "") as SpotifyErrorCode];
       if (spotify) return `Stopped: ${spotify.title}.`;
       if (code === "spotify_rate_limited")
-        return "Spotify kept asking Palinsesto to slow down, even after waiting. Sync again in a few minutes; imported albums stay.";
+        return "Spotify kept asking Palinsesto to slow down, even after waiting as long as it asked. Sync again later; imported albums stay, and the next sync only reads what changed.";
       if (code === "interrupted")
         return "Interrupted by a restart. Sync again; imported albums stay.";
       return "Stopped by an error. Sync again; imported albums stay.";

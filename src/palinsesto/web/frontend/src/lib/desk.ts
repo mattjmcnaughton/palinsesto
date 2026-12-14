@@ -132,6 +132,8 @@ export interface JobRun<K extends string = string> {
   error_code: string | null;
   /** Where a multi-step run is, such as "playlists"; null for single-step jobs. */
   phase?: string | null;
+  /** Not claimable before this, such as while Spotify asks Palinsesto to wait. */
+  not_before?: string | null;
   created_at: string;
   /** When the run last moved: a step started or settled. */
   updated_at?: string;
@@ -142,6 +144,8 @@ export type SyncRun = JobRun<
   | "saved_total"
   | "saved_albums"
   | "playlists"
+  | "playlists_unchanged"
+  | "since_last_sync"
   | "playlists_read"
   | "pending_albums"
   | "playlist_albums"

@@ -34,14 +34,16 @@ export function syncStages(run: SyncRun): Stage[] {
   const finished = run.state === "succeeded" || run.phase === "done";
   const at = finished ? SYNC_ORDER.length : Math.max(0, SYNC_ORDER.indexOf(run.phase as never));
   const state = (i: number): Stage["state"] => (i < at ? "done" : i === at ? "now" : "next");
+  const changed = (c.playlists ?? 0) - (c.playlists_unchanged ?? 0);
   const of = (n: number | undefined, total: number | undefined) =>
     total ? Math.min(1, (n ?? 0) / total) : undefined;
   return [
     {
       name: "Saved albums",
       state: state(0),
-      detail:
-        c.saved_total !== undefined
+      detail: c.since_last_sync
+        ? `${plural(c.saved_albums ?? 0, "new album")} since the last sync`
+        : c.saved_total !== undefined
           ? `${c.saved_albums ?? 0} of ${c.saved_total} read`
           : `${c.saved_albums ?? 0} read`,
       part: of(c.saved_albums, c.saved_total),
@@ -49,13 +51,15 @@ export function syncStages(run: SyncRun): Stage[] {
     {
       name: "Your playlists",
       state: state(1),
-      detail: `${plural(c.playlists ?? 0, "playlist")} of yours found`,
+      detail: c.playlists_unchanged
+        ? `${plural(c.playlists ?? 0, "playlist")} of yours, ${c.playlists_unchanged} unchanged`
+        : `${plural(c.playlists ?? 0, "playlist")} of yours found`,
     },
     {
       name: "Tracks on them",
       state: state(2),
-      detail: `${c.playlists_read ?? 0} of ${c.playlists ?? 0} playlists read`,
-      part: at >= 2 ? of(c.playlists_read, c.playlists) : undefined,
+      detail: `${c.playlists_read ?? 0} of ${changed} changed playlists read`,
+      part: at >= 2 ? of(c.playlists_read, changed) : undefined,
     },
     {
       name: "Playlist albums",
@@ -74,6 +78,7 @@ export function syncTallies(run: SyncRun): Tally[] {
   return [
     { label: "Imported", value: c.imported ?? 0, tone: "ok" as const },
     { label: "Already in your Library", value: c.already_in_library ?? 0 },
+    { label: "Playlists unchanged, not read again", value: c.playlists_unchanged ?? 0 },
     { label: "Only 1 track on your playlists", value: c.one_track ?? 0 },
     { label: "Someone else's playlist", value: c.not_your_playlists ?? 0 },
     { label: "Palinsesto's own playlist", value: c.palinsesto_playlists ?? 0 },
@@ -128,13 +133,19 @@ export function JobActivity({
   const lamp =
     run.state === "failed" ? "air" : live ? "amber" : run.state === "succeeded" ? "on" : "";
   const when = run.finished_at ?? run.updated_at ?? run.created_at;
+  const resting =
+    live && run.not_before && Date.parse(run.not_before) > now ? run.not_before : null;
 
   return (
     <section className={`job ${live ? "live" : ""}`} aria-label={title}>
       <div className="job-h">
         <span className={`lamp ${lamp}`} />
         <b>{title}</b>
-        <span className="job-state">{STATE_WORDS[run.state]}</span>
+        <span className="job-state">
+          {resting
+            ? `Waiting for Spotify until ${new Date(resting).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+            : STATE_WORDS[run.state]}
+        </span>
         <span className="job-when dim">
           {live ? "Updated " : ""}
           {ago(when, now)}

@@ -42,6 +42,8 @@ runs = table(
     # Where the next step resumes, such as a page offset. Never personal text.
     Column("cursor", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("error_code", String(80)),
+    # Not claimable before this, such as while Spotify asks Palinsesto to wait.
+    Column("not_before", DateTime(timezone=True)),
     created_at(),
     Column(
         "updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False

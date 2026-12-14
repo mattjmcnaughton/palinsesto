@@ -10,12 +10,13 @@ Errors carry only safe codes (see ERRORS). Never log tokens, secrets or
 provider error text.
 """
 
+import asyncio
 import base64
 import hashlib
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -56,11 +57,22 @@ ERRORS = {
 
 
 class SpotifyError(Exception):
-    """A failed Spotify call. Carries only a safe code and HTTP status."""
+    """A failed Spotify call. Carries only a safe code, the HTTP status and, for
+    a 429, how many seconds Spotify asked Palinsesto to wait (Retry-After)."""
 
-    def __init__(self, code: str, status: int | None = None):
-        self.code, self.status = code, status
+    def __init__(
+        self, code: str, status: int | None = None, retry_after: float | None = None
+    ):
+        self.code, self.status, self.retry_after = code, status, retry_after
         super().__init__(ERRORS[code])
+
+
+def retry_after(response: httpx.Response) -> float | None:
+    """Spotify's Retry-After header in seconds, when it sent a usable one."""
+    try:
+        return max(0.0, float(response.headers["retry-after"]))
+    except (KeyError, ValueError):
+        return None
 
 
 def redirect_problem(uri: str) -> str | None:
@@ -205,7 +217,7 @@ class SpotifyAccounts:
         if error == "invalid_grant":
             raise SpotifyError("token_revoked", response.status_code)
         if response.status_code == 429:
-            raise SpotifyError("rate_limited", 429)
+            raise SpotifyError("rate_limited", 429, retry_after(response))
         raise SpotifyError("unavailable", response.status_code)
 
     async def verify(self) -> None:
@@ -244,12 +256,18 @@ class SpotifyApi:
         *,
         base_url: str = "https://api.spotify.com/v1",
         transport: httpx.AsyncBaseTransport | None = None,
+        pace: float = 0,
     ):
         self._token = access_token
         self._base = base_url.rstrip("/")
         self._transport = transport
+        # At least this many seconds between requests; library sync sets it.
+        self._pace, self._last = pace, 0.0
 
     async def _call(self, method: str, operation: str, path: str, **kwargs):
+        if self._pace:
+            await asyncio.sleep(max(0.0, self._last + self._pace - time.monotonic()))
+            self._last = time.monotonic()
         started = time.monotonic()
         url = path if path.startswith("http") else self._base + path
         try:
@@ -293,7 +311,9 @@ class SpotifyApi:
                 "premium_required" if "premium" in message else "not_allowlisted", 403
             )
         if response.status_code == 429:
-            raise SpotifyError("rate_limited", 429)
+            wait = retry_after(response)
+            log.warning("spotify_rate_limited", operation=operation, retry_after=wait)
+            raise SpotifyError("rate_limited", 429, wait)
         raise SpotifyError("unavailable", response.status_code)
 
     async def _get(self, operation: str, path: str, params: dict | None = None):
@@ -305,20 +325,34 @@ class SpotifyApi:
 
     async def saved_albums(
         self, offset: int
-    ) -> tuple[list[RemoteAlbum], int | None, int | None]:
-        """One page of the owner's saved albums, each with its total length, the
-        offset of the next page (None on the last), and how many are saved."""
+    ) -> tuple[list[tuple[datetime, dict]], int | None, int | None]:
+        """One page of the owner's saved albums, newest saved first, as (when
+        saved, album object) pairs, with the next page's offset (None on the
+        last) and how many are saved. `album_from` maps an album object."""
         params = {"limit": PAGE, "offset": offset}
         page = await self._get("saved_albums", "/me/albums", params)
-        found = [await self._with_length(i["album"]) for i in page["items"]]
+        found = [
+            (datetime.fromisoformat(i["added_at"].replace("Z", "+00:00")), i["album"])
+            for i in page["items"]
+        ]
         return found, next_offset(page, offset), page.get("total")
 
+    async def album_from(self, data: dict) -> RemoteAlbum:
+        """An album object from a saved-albums page, with its total length."""
+        return await self._with_length(data)
+
     async def playlists(self, offset: int) -> tuple[list[dict], int | None]:
-        """One page of playlists in the owner's library: {id, name, owner_id}."""
+        """One page of playlists in the owner's library:
+        {id, name, owner_id, snapshot_id}."""
         params = {"limit": PAGE, "offset": offset}
         page = await self._get("playlists", "/me/playlists", params)
         found = [
-            {"id": p["id"], "name": p.get("name") or "", "owner_id": p["owner"]["id"]}
+            {
+                "id": p["id"],
+                "name": p.get("name") or "",
+                "owner_id": p["owner"]["id"],
+                "snapshot_id": p.get("snapshot_id") or "",
+            }
             for p in page["items"]
             if p
         ]

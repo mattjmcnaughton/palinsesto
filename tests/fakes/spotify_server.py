@@ -23,6 +23,7 @@ import base64
 import hashlib
 import os
 import secrets
+from collections import Counter
 from urllib.parse import parse_qs, urlencode
 
 from starlette.applications import Starlette
@@ -142,6 +143,12 @@ class FakeSpotify:
         self.max_page = 50
         # Answer this many Web API calls with 429 before serving again.
         self.rate_limited = 0
+        # The Retry-After header sent with each 429, in seconds.
+        self.retry_after = "0"
+        # Web API requests served (or refused) per path, for request budgets.
+        self.calls: Counter[str] = Counter()
+        # When each saved album was saved; set the first time it is listed.
+        self.saved_at: dict[str, str] = {}
         self.codes: dict[str, dict] = {}
         self.refresh_tokens: set[str] = set()
         self.access_tokens: set[str] = set()
@@ -251,9 +258,12 @@ class FakeSpotify:
         token = request.headers.get("authorization", "").removeprefix("Bearer ")
         if token not in self.access_tokens:
             return error(401, "The access token expired")
+        self.calls[request.url.path.removeprefix("/v1")] += 1
         if self.rate_limited:
             self.rate_limited -= 1
-            return error(429, "API rate limit exceeded")
+            refused = error(429, "API rate limit exceeded")
+            refused.headers["Retry-After"] = self.retry_after
+            return refused
         if not self.premium:
             return error(
                 403, "Active premium subscription required for the owner of the app."
@@ -287,9 +297,18 @@ class FakeSpotify:
         refused = self.refuse(request)
         if refused:
             return refused
+        for key in self.saved:
+            if key not in self.saved_at:
+                # Each newly listed save is a minute after the last one.
+                minute = len(self.saved_at)
+                self.saved_at[key] = (
+                    f"2024-03-01T{minute // 60:02d}:{minute % 60:02d}:00Z"
+                )
+        # Spotify lists saved albums newest saved first.
+        newest = sorted(self.saved, key=self.saved_at.__getitem__, reverse=True)
         items = [
-            {"added_at": "2024-03-01T00:00:00Z", "album": self.full(self.albums[key])}
-            for key in self.saved
+            {"added_at": self.saved_at[key], "album": self.full(self.albums[key])}
+            for key in newest
         ]
         return self.page(request, items, "/me/albums")
 
@@ -303,6 +322,10 @@ class FakeSpotify:
                 "uri": f"spotify:playlist:{key}",
                 "name": p["name"],
                 "owner": {"id": p.get("owner", self.me_id)},
+                # Changes whenever the playlist's items change, as Spotify's does.
+                "snapshot_id": hashlib.sha256(
+                    "\n".join(p["items"]).encode()
+                ).hexdigest()[:16],
             }
             for key, p in self.playlists.items()
         ]

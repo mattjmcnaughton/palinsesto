@@ -44,6 +44,8 @@ class Step:
     counts: dict[str, int] = field(default_factory=dict)
     done: bool = True
     cursor: dict | None = None
+    # Seconds before the next step may run, such as a provider's Retry-After.
+    delay: float | None = None
 
 
 class StepError(Exception):
@@ -150,13 +152,14 @@ class JobRunner:
     async def _step(self, run: JobRun) -> None:
         started = time.perf_counter()
         try:
-            state, counts, cursor, code = "failed", {}, None, None
+            state, counts, cursor, code, delay = "failed", {}, None, None, None
             try:
                 async with asyncio.timeout(self.config.job_step_timeout):
                     step = await self.handlers[run.kind](run)
                 state = "succeeded" if step.done else "queued"
                 counts = {str(k): int(v) for k, v in step.counts.items()}
                 cursor = step.cursor
+                delay = step.delay
             except TimeoutError:
                 code = "step_timeout"
             except StepError as error:
@@ -174,6 +177,7 @@ class JobRunner:
                     state=state,
                     cursor=cursor,
                     error_code=code,
+                    delay=delay,
                 )
             log.info(
                 "job_step",

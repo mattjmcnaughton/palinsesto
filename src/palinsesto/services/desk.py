@@ -207,6 +207,7 @@ def public_sync(run) -> dict | None:
         "counts": run["counts"],
         "error_code": run["error_code"],
         "phase": run["phase"],
+        "not_before": run["not_before"] and run["not_before"].isoformat(),
         "created_at": run["created_at"].isoformat(),
         "updated_at": run["updated_at"].isoformat(),
         "finished_at": run["finished_at"] and run["finished_at"].isoformat(),

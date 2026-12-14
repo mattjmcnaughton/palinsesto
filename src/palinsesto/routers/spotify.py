@@ -7,7 +7,7 @@ import asyncio
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import RedirectResponse
 
 from palinsesto.db import async_session
@@ -109,6 +109,19 @@ async def sync(workspace_id: UUID, request: Request, session: Session, token: To
         "job": {"id": str(run), "created": created},
         "desk": await desk.read(session, token, workspace_id),
     }
+
+
+@router.get(prefix + "/sync/imports")
+async def sync_imports(
+    workspace_id: UUID,
+    request: Request,
+    token: Token,
+    before: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    """Albums the latest sync imported, newest first. Pass the last item's
+    `cursor` as `before` for the next page; an empty list means the end."""
+    return await connection(request).sync_imports(token, workspace_id, before, limit)
 
 
 @router.delete(prefix + "/sync")

@@ -23,11 +23,12 @@ from palinsesto.dtos.desk import (
     OrderInput,
     PlaylistNamesInput,
     PolicyInput,
+    RefineInput,
     SequenceInput,
     SkipInput,
 )
 from palinsesto.routers.authentication import Session, Token
-from palinsesto.services import desk, sequence
+from palinsesto.services import desk, refine, sequence
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["desk"])
 
@@ -115,6 +116,24 @@ async def draft_sequence(
         state.auth_settings,
         # Tests put a pydantic-ai FunctionModel here.
         model_override=getattr(state, "sequence_model", None),
+    )
+
+
+@router.post("/refine")
+async def draft_refine(
+    workspace_id: UUID, body: RefineInput, request: Request, token: Token
+):
+    """Revise a daily mix's lineup to the owner's feedback. Writes nothing; PUT
+    the daily mix to apply."""
+    state = request.app.state
+    return await refine.draft(
+        getattr(state, "sessions", async_session),
+        token,
+        workspace_id,
+        body,
+        state.auth_settings,
+        # Tests put a pydantic-ai FunctionModel here.
+        model_override=getattr(state, "refine_model", None),
     )
 
 

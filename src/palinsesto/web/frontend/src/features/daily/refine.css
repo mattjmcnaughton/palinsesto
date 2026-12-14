@@ -1,0 +1,124 @@
+/* Refine: a conversation with the Producer. It fills whatever column holds it;
+   the screen that mounts it sets its margins. */
+.refine {
+  display: grid;
+  gap: 10px;
+}
+.refine .btn svg {
+  width: 16px;
+  height: 16px;
+}
+.refine form,
+.refine .draft-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.refine input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--pill);
+}
+.refine input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.refine ol,
+.refine ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.refine .turns > li {
+  max-width: 92%;
+  padding: 9px 13px;
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+.refine .turns > li p {
+  margin: 0;
+}
+.refine .turns > [data-role="owner"] {
+  justify-self: end;
+  background: var(--accent-soft);
+  border-bottom-right-radius: 4px;
+}
+.refine .turns > [data-role="producer"] {
+  justify-self: start;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-bottom-left-radius: 4px;
+}
+.refine .turns h4 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.refine .turns ul li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.refine .turns ul strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.refine .turns ul em {
+  display: block;
+  font-size: 12.5px;
+}
+.refine .turns ul b {
+  text-align: center;
+  font-weight: 800;
+}
+.refine [data-change="added"] b {
+  color: var(--ok);
+}
+.refine [data-change="removed"] b {
+  color: var(--error);
+}
+.refine [data-change="removed"] strong {
+  text-decoration: line-through;
+}
+.refine [data-change="moved"] b {
+  color: var(--accent);
+}
+.refine .hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.refine .cost {
+  margin-left: auto;
+}
+/* The daily page resets its buttons; Refine's are the shared pills. */
+.daily .refine .btn {
+  padding: 0 15px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.daily .refine .btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.daily .refine > .btn {
+  width: 100%;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
+}

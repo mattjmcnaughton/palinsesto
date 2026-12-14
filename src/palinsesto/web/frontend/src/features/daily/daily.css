@@ -582,3 +582,6 @@ main.daily {
     gap: 1px;
   }
 }
+.workbench .refine {
+  margin: 14px 0 4px;
+}

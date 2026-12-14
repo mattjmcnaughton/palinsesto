@@ -14,6 +14,8 @@ import {
   mockApi,
   prepSheet,
   producer,
+  refineAnswer,
+  refineDraft,
   sequenceDraft,
   withAircheck,
   withCurrentWeek,
@@ -57,6 +59,30 @@ export const DailyMix: Story = { args: { screen: "daily" } };
 export const DailyMixAirOrder: Story = {
   args: { screen: "daily" },
   parameters: { msw: mockApi({ desk: withDailyMix() }) },
+};
+/** Refine on today's mix: a revision, then a question about one pick. */
+export const DailyMixRefined: Story = {
+  args: { screen: "daily" },
+  parameters: {
+    msw: (() => {
+      let turn = 0;
+      return mockApi({
+        desk: withDailyMix(),
+        writes: {
+          "/refine": () => HttpResponse.json(turn++ ? refineAnswer() : refineDraft()),
+        },
+      });
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Refine" }));
+    const field = canvas.getByLabelText("Message the Producer");
+    await userEvent.type(field, "less jazz{Enter}");
+    await expect(await canvas.findByText("Use this lineup")).toBeInTheDocument();
+    await userEvent.type(field, "why the second one?{Enter}");
+    await expect(await canvas.findByText(/Gold record/)).toBeInTheDocument();
+  },
 };
 export const Log: Story = {};
 /** Discover: one new album at a time, Not for me or Interested. */

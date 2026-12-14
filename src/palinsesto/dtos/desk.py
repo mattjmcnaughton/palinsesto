@@ -50,6 +50,30 @@ class SequenceInput(BaseModel):
     log: bool = False
 
 
+class RefineTurn(BaseModel):
+    role: Literal["owner", "producer"]
+    text: str = Field(max_length=1500)
+
+
+class RefineInput(BaseModel):
+    """One turn of Refine: the lineup as it stands now, its pins, the earlier
+    turns and the owner's new message."""
+
+    album_ids: list[UUID] = Field(min_length=1, max_length=MAX_SEQUENCE)
+    opener: UUID | None = None
+    closer: UUID | None = None
+    history: list[RefineTurn] = Field(default_factory=list, max_length=40)
+    message: str = Field(min_length=1, max_length=300)
+
+    @field_validator("message")
+    @classmethod
+    def words(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Say what to change.")
+        return value
+
+
 class MixSettingsInput(BaseModel):
     guidance: str = Field(max_length=8000)
     discovery: int = Field(ge=0, le=100)

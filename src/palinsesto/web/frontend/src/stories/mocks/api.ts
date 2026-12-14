@@ -15,6 +15,7 @@ import type { Discover, DiscoverCard } from "../../features/discover/DiscoverVie
 import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
   Desk,
+  RefineDraft,
   SequenceDraft,
   SpotifyErrorCode,
   SpotifyStatus,
@@ -689,6 +690,41 @@ export function sequenceDraft(): SequenceDraft {
         value: demoDesk.albums[ids[ids.length - 1]].title,
       },
     ],
+  };
+}
+/** Refine's first turn on withDailyMix's lineup: the middle jazz album out,
+ *  an album from the crate in, and the last album moved up. */
+export function refineDraft(): RefineDraft {
+  const ids = Object.values(withDailyMix().daily)[0].album_ids;
+  const extra = Object.values(demoDesk.albums).find(
+    (a) => !ids.includes(a.id) && a.genre !== "jazz" && a.genre !== "unsorted",
+  );
+  const after = [ids[0], ids[1], ids[4], extra?.id ?? "", ids[3]].filter(Boolean);
+  return {
+    reply: "I took one jazz record out and lifted the middle, keeping to your older-leaning Tune.",
+    album_ids: after,
+    opener: ids[0],
+    closer: null,
+    changes: [
+      { album_id: ids[4], change: "moved", why: "Brighter, so it lifts the middle." },
+      ...(extra
+        ? [{ album_id: extra.id, change: "added" as const, why: "Breaks the jazz run." }]
+        : []),
+      { album_id: ids[2], change: "removed", why: "Third jazz record in a row." },
+    ],
+    seconds: after.reduce((t, id) => t + demoDesk.albums[id].seconds, 0),
+    cost_usd: 0.0011,
+  };
+}
+/** Refine's answer to "why?": an explanation that leaves the lineup as it is. */
+export function refineAnswer(): RefineDraft {
+  const first = refineDraft();
+  return {
+    ...first,
+    reply:
+      "It's a Gold record off the log for seven weeks, and its warm, slow open eases out of the opener.",
+    changes: [],
+    cost_usd: 0.0007,
   };
 }
 /** The demo desk's ratings book with an artist and a genre wearing out and

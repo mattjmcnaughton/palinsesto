@@ -96,6 +96,21 @@ export interface SequenceDraft {
   closer: string;
   flow: Check[];
 }
+export interface RefineChange {
+  album_id: string;
+  change: "added" | "removed" | "moved";
+  why: string | null;
+}
+/** What one Refine turn returns: the Producer's reply and the lineup it leaves. */
+export interface RefineDraft {
+  reply: string;
+  album_ids: string[];
+  opener: string | null;
+  closer: string | null;
+  changes: RefineChange[];
+  seconds: number;
+  cost_usd: number | null;
+}
 export interface Policy {
   min_hours: number;
   max_hours: number;

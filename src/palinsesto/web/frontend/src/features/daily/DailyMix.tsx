@@ -30,6 +30,7 @@ import { KickDialog } from "../crate/Kick";
 import { CRATE_ORDERS, orderCrate, saveCrateOrder, savedCrateOrder } from "../crate/crateOrder";
 import { AirOrder } from "../flow/AirOrder";
 import { MixControls } from "./MixControls";
+import { Refine } from "./Refine";
 import { autoFill } from "./autoFill";
 import "./daily.css";
 
@@ -83,6 +84,11 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
   }
   async function save(next: string[]) {
     if (await act("PUT", `/daily/${day}`, { album_ids: next })) setUndo(ids);
+  }
+  async function applyOrder(album_ids: string[], opener: string | null, closer: string | null) {
+    const saved = await act("PUT", `/daily/${day}`, { album_ids, opener, closer });
+    if (saved) setUndo(ids);
+    return saved;
   }
   function move(i: number, to: number) {
     const next = [...ids];
@@ -289,16 +295,18 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
               </button>
             </div>
           ))}
+          <Refine
+            order={ids}
+            opener={mix?.opener ?? null}
+            closer={mix?.closer ?? null}
+            apply={applyOrder}
+          />
           <AirOrder
             order={ids}
             opener={mix?.opener ?? null}
             closer={mix?.closer ?? null}
             checks={mix?.flow ?? []}
-            apply={async (album_ids, opener, closer) => {
-              const saved = await act("PUT", `/daily/${day}`, { album_ids, opener, closer });
-              if (saved) setUndo(ids);
-              return saved;
-            }}
+            apply={applyOrder}
           />
         </section>
         <section>

@@ -78,6 +78,7 @@ export function syncTallies(run: SyncRun): Tally[] {
   return [
     { label: "Imported", value: c.imported ?? 0, tone: "ok" as const },
     { label: "Already in your Library", value: c.already_in_library ?? 0 },
+    { label: "Left for the next sync", value: c.carried_over ?? 0 },
     { label: "Playlists unchanged", value: c.playlists_unchanged ?? 0 },
     { label: "Only 1 track on your playlists", value: c.one_track ?? 0 },
     { label: "Someone else's playlist", value: c.not_your_playlists ?? 0 },

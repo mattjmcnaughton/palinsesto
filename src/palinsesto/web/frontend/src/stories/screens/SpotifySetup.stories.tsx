@@ -194,6 +194,29 @@ export const SyncWaitingForSpotify: Story = {
     }),
   },
 };
+/** A playlist backlog bigger than one sync: the rest waits for the next. */
+export const SyncCarriedOver: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withSync({
+        state: "succeeded",
+        phase: "done",
+        steps: 14,
+        counts: {
+          saved_albums: 4,
+          imported: 100,
+          already_in_library: 4,
+          playlists: 28,
+          playlists_read: 28,
+          one_track: 446,
+          pending_albums: 100,
+          playlist_albums: 100,
+          carried_over: 465,
+        },
+      }),
+    }),
+  },
+};
 /** Spotify kept rate-limiting after eight waits, so the sync stopped. */
 export const SyncRateLimited: Story = {
   parameters: {

@@ -804,3 +804,39 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         assert desk["spotify"]["state"] == "connected"
 
     run(scenario)
+
+
+def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
+    monkeypatch.setattr("palinsesto.services.spotify.ALBUMS_PER_RUN", 1)
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        fake = h.spotify
+        fake.saved = []
+        fake.add_playlist(
+            "Late Sunday",
+            [("Night Ferry", 0), ("Night Ferry", 1)]
+            + [("Brass Weather", 0), ("Brass Weather", 1)],
+        )
+        # Two playlist albums qualify, but one sync looks up only one.
+        await h.call("POST", "/spotify/sync", status=202)
+        first = (await h.run_jobs())["sync"]
+        assert first["state"] == "succeeded", first
+        assert first["counts"]["imported"] == 1
+        assert first["counts"]["carried_over"] == 1
+
+        # The next sync picks up the other without reading the playlist again.
+        fake.calls.clear()
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        second = desk["sync"]
+        assert second["counts"]["imported"] == 1
+        assert "carried_over" not in second["counts"]
+        assert not [p for p in fake.calls if "/items" in p]
+        titles = {a["title"] for a in desk["albums"].values()}
+        assert {"Night Ferry", "Brass Weather"} <= titles
+
+    run(scenario)

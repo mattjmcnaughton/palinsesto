@@ -165,6 +165,7 @@ export type SyncRun = JobRun<
   | "since_last_sync"
   | "playlists_read"
   | "pending_albums"
+  | "carried_over"
   | "playlist_albums"
   | "imported"
   | "already_in_library"

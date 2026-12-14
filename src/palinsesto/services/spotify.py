@@ -63,6 +63,9 @@ OWN_PLAYLIST_PREFIX = "Palinsesto,"
 # Bounds on one sync step, so each finishes well inside its lease.
 TRACK_PAGES_PER_STEP = 10
 ALBUMS_PER_STEP = 20
+# Playlist albums one sync looks up; the rest carry over to the next sync, so
+# a backlog spreads over daily runs instead of one burst Spotify throttles.
+ALBUMS_PER_RUN = 100
 # Seconds between Spotify requests during a sync. Production was throttled
 # at about 1.5 requests a second, so sync stays well under that.
 SYNC_PACE = 0.8
@@ -814,10 +817,13 @@ async def tracks_phase(connection, api, run: JobRun, cursor) -> Step:
             for ref in wanted
             if not await repo.linked(session, run.workspace_id, "spotify", ref)
         ]
+    pending, carried = pending[:ALBUMS_PER_RUN], pending[ALBUMS_PER_RUN:]
     counts |= {
         "one_track": len(seen) - len(wanted),
         "pending_albums": len(pending),
     }
+    if carried:
+        counts["carried_over"] = len(carried)
     return Step(
         counts,
         False,

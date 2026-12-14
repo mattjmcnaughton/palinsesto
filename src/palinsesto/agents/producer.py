@@ -76,9 +76,12 @@ finds albums MusicBrainz voters tagged with a genre, similar_artists \
 (ListenBrainz) finds artists heard alongside one, and awards (Wikidata) \
 lists Grammy and other nominations. Each is slow (about a second a call), so \
 ask only what the request needs. Name the source in every reason.
-- You change nothing yourself. propose_pick, propose_genre and propose_memory \
-only draft a proposal; the owner applies or dismisses each one in the \
+- You change nothing yourself. propose_pick, propose_feature, propose_genre and \
+propose_memory only draft a proposal; the owner applies or dismisses each one in the \
 Producer pane. Say so; never claim you added, set or remembered anything.
+- A Feature is a named block of two or three albums that air together this \
+week: a label hour, a year, a city, a producer. Propose one with \
+propose_feature only when the owner asks for a theme or a block.
 - Every Pick names its source in its reason, in one sentence: where you found \
 it and why it fits, such as "#12 on Pitchfork's 2020 list. Dub, like Tidewater \
 Rockers, whom you kept in week 38." Ground the fit in the owner's own facts \

@@ -32,7 +32,7 @@ async def heavy_week(h):
     return titles, desk["week_numbers"][week]
 
 
-def test_trails_draft_sourced_picks_once_and_the_owner_applies_them():
+def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
     async def scenario(h):
         titles, number = await heavy_week(h)
 
@@ -42,19 +42,27 @@ def test_trails_draft_sourced_picks_once_and_the_owner_applies_them():
         assert desk["trails"]["state"] == "succeeded", desk["trails"]
         assert desk["trails"]["counts"] == {"followed": 1, "drafted": 2}
         drafted = {p["title"]: p for p in desk["proposals"]}
-        assert set(drafted) == {"Night Ferry", "Brass Weather"}
-        ferry, brass = drafted["Night Ferry"], drafted["Brass Weather"]
+        feature_title = "Harbour Sound, 2020"
+        assert set(drafted) == {feature_title, "Brass Weather"}
+        feature, brass = drafted[feature_title], drafted["Brass Weather"]
         assert {p["interface"] for p in drafted.values()} == {"trails"}
 
-        # The label trail found an album outside the Library, on Spotify.
-        assert (ferry["trail"], ferry["album_id"]) == ("label", None)
-        assert ferry["spotify_ref"] == f"spotify:album:{spotify.sid('Night Ferry')}"
-        assert ferry["reason"] == (
-            "Harbour Sound, 2020: the same label and year as Tidal Lamps, "
-            f"which you marked Heavy in week {number}."
+        # The label trail drafts a Feature: the Heavy album with an album
+        # from its label, found on Spotify.
+        assert (feature["tool"], feature["trail"]) == ("propose_feature", "label")
+        assert [
+            (a["title"], a["album_id"], a["spotify_ref"]) for a in feature["albums"]
+        ] == [
+            ("Tidal Lamps", titles["Tidal Lamps"], None),
+            ("Night Ferry", None, f"spotify:album:{spotify.sid('Night Ferry')}"),
+        ]
+        assert feature["reason"] == (
+            "A Harbour Sound block: Tidal Lamps, which you marked Heavy in week "
+            f"{number}, with Night Ferry (2020) from the same label in the same years."
         )
-        # The player trail found a Library album never logged.
-        assert (brass["trail"], brass["album_id"]) == (
+        # The player trail drafts a Pick from the Library, never logged.
+        assert (brass["tool"], brass["trail"], brass["album_id"]) == (
+            "propose_pick",
             "player",
             titles["Brass Weather"],
         )
@@ -70,17 +78,36 @@ def test_trails_draft_sourced_picks_once_and_the_owner_applies_them():
         assert desk["trails"]["counts"] == {"followed": 1, "drafted": 1}
         assert sorted(p["title"] for p in desk["proposals"]) == [
             "Brass Weather",
-            "Night Ferry",
+            feature_title,
             "Saltmarsh",
         ]
 
-        # The owner applies one, which imports it into the Picks lane with
-        # its sourced reason, and dismisses the other.
-        desk = await h.call("POST", f"/producer/proposals/{ferry['id']}/apply")
-        assert "Night Ferry" not in {p["title"] for p in desk["proposals"]}
-        night = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
-        pick = next(c for c in desk["candidates"] if c["album_id"] == night["id"])
-        assert (pick["lane"], pick["reason"]) == ("pick", ferry["reason"])
+        # Applying the Feature imports Night Ferry and puts both albums on the
+        # log together under the Feature's title.
+        await h.call("POST", "/log/entries", json={"album_id": titles["Low Orbit"]})
+        desk = await h.call("POST", f"/producer/proposals/{feature['id']}/apply")
+        log = desk["weeks"][-1]["entries"]
+        named = {a["id"]: a["title"] for a in desk["albums"].values()}
+        assert [(named[e["album_id"]], e["feature"]) for e in log] == [
+            ("Low Orbit", None),
+            ("Tidal Lamps", feature_title),
+            ("Night Ferry", feature_title),
+        ]
+        # Moving Low Orbit down past the Feature moves past both its albums.
+        await h.call(
+            "POST", "/log/move", json={"album_id": titles["Low Orbit"], "to": 1}
+        )
+        desk = await h.call("GET", "/desk")
+        assert [named[e["album_id"]] for e in desk["weeks"][-1]["entries"]] == [
+            "Tidal Lamps",
+            "Night Ferry",
+            "Low Orbit",
+        ]
+        # Pulling one album leaves no Feature behind.
+        desk = await h.call("DELETE", f"/log/entries/{titles['Tidal Lamps']}")
+        assert [e["feature"] for e in desk["weeks"][-1]["entries"]] == [None, None]
+
+        # The owner dismisses a Pick; the other stays proposed.
         await h.call("POST", f"/producer/proposals/{brass['id']}/dismiss")
         left = (await h.call("GET", "/desk"))["proposals"]
         assert [p["title"] for p in left] == ["Saltmarsh"]

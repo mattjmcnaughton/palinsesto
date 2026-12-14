@@ -257,7 +257,11 @@ function useSettle(base: string) {
         "POST",
         `/producer/proposals/${p.id}/apply`,
         undefined,
-        p.tool === "propose_pick" ? `${p.title} is in Picks.` : `Set ${p.title} to ${p.genre}.`,
+        p.tool === "propose_pick"
+          ? `${p.title} is in Picks.`
+          : p.tool === "propose_feature"
+            ? `${p.title} is on the log.`
+            : `Set ${p.title} to ${p.genre}.`,
       );
       await refresh();
       return ok;
@@ -289,7 +293,9 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
         <span className="producer-card-t">
           <b>{p.title}</b>
           <span>
-            {p.artists.join(", ")}
+            {p.albums
+              ? `Feature: ${p.albums.map((a) => a.title).join(", ")}`
+              : p.artists.join(", ")}
             {p.year ? `, ${p.year}` : ""}
             {p.tool === "propose_genre" ? ` · genre ${p.genre}` : ""}
           </span>
@@ -309,7 +315,11 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
                 setBusy(false);
               }}
             >
-              {p.tool === "propose_pick" ? "Add to Picks" : "Set genre"}
+              {p.tool === "propose_pick"
+                ? "Add to Picks"
+                : p.tool === "propose_feature"
+                  ? "Put on the log"
+                  : "Set genre"}
             </button>
             <button
               type="button"
@@ -333,7 +343,10 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
               : "Dismissed"}
           </span>
         )}
-        {p.interface !== "producer" && <span className="producer-from">from an outside agent</span>}
+        {(p.interface === "mcp" || p.interface === "api") && (
+          <span className="producer-from">from an outside agent</span>
+        )}
+        {p.interface === "trails" && <span className="producer-from">from Trails</span>}
       </div>
     </div>
   );

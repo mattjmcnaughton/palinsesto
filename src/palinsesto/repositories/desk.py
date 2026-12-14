@@ -172,6 +172,7 @@ async def load(session, workspace_id: int) -> dict:
                         "reason": e["reason"],
                         "verdict": e["verdict"],
                         "note": e["note"],
+                        "feature": e["feature"],
                     }
                     for e in entries_by_week.get(w["id"], [])
                 ],

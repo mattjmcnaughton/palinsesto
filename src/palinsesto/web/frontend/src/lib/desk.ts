@@ -40,6 +40,8 @@ export interface Entry {
   reason: string;
   verdict: Verdict | null;
   note: string;
+  /** A Feature's title: adjacent entries with the same one air as a block. */
+  feature?: string | null;
 }
 export interface Sent {
   at: string;

@@ -385,11 +385,36 @@ export function ProgramLog({ sel, setSel }: Selection) {
         </div>,
       );
     }
+    const feature = e.feature ?? null;
+    const opens = feature && wk.entries[i - 1]?.feature !== feature;
+    const closes = feature && wk.entries[i + 1]?.feature !== feature;
+    if (opens) {
+      const members = wk.entries.filter((x) => x.feature === feature);
+      const length = members.reduce((t, x) => t + (desk.albums[x.album_id]?.seconds ?? 0), 0);
+      out.push(
+        <div key={`feature-${feature}`} className="feat-h">
+          <span className="feat-tag">Feature</span>
+          <b>{feature}</b>
+          <span className="feat-len">
+            {members.length} albums, {fmtDur(length)}
+          </span>
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              act("POST", "/log/features/clear", { title: feature }, `${feature} broken up.`)
+            }
+          >
+            Break up
+          </button>
+        </div>,
+      );
+    }
     out.push(
       // biome-ignore lint/a11y/useKeyWithClickEvents: rows also have move and pull buttons
       <div
         key={a.id}
-        className={`lr${cum > max ? " over" : ""}${sel === a.id ? " hl" : ""}${drag === a.id ? " dragging" : ""}${over === i && drag ? " drop" : ""}`}
+        className={`lr${feature ? " feat" : ""}${closes ? " feat-end" : ""}${cum > max ? " over" : ""}${sel === a.id ? " hl" : ""}${drag === a.id ? " dragging" : ""}${over === i && drag ? " drop" : ""}`}
         draggable
         onDragStart={(ev) => {
           setDrag(a.id);

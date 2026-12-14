@@ -614,6 +614,35 @@ class PickInput(ToolInput):
         return self
 
 
+class FeatureAlbum(ToolInput):
+    album_id: UUID | None = Field(default=None, description="A Library album.")
+    spotify_ref: str | None = Field(
+        default=None,
+        pattern=SPOTIFY_ALBUM,
+        description="A Spotify album from search_spotify, imported when applied.",
+    )
+
+    @model_validator(mode="after")
+    def one_album(self):
+        if (self.album_id is None) == (self.spotify_ref is None):
+            raise ValueError("Give exactly one of album_id or spotify_ref.")
+        return self
+
+
+class FeatureInput(ToolInput):
+    title: str = Field(
+        min_length=3,
+        max_length=60,
+        description="The theme, short: 'Blue Note, 1965' or 'Lagos 1973'.",
+    )
+    albums: list[FeatureAlbum] = Field(min_length=2, max_length=3)
+    reason: str = Field(
+        min_length=3,
+        max_length=300,
+        description="One sentence naming the source that ties these albums together.",
+    )
+
+
 class GenreInput(ToolInput):
     album_id: UUID
     genre: str = Field(
@@ -716,6 +745,54 @@ async def propose_pick(context: ToolContext, args: PickInput) -> dict:
     return await _store(
         context, "propose_pick", args, {**display, "reason": args.reason}
     )
+
+
+async def propose_feature(context: ToolContext, args: FeatureInput) -> dict:
+    data = await _desk(context)
+    shown = []
+    for choice in args.albums:
+        if choice.album_id is not None:
+            album = data["albums"].get(str(choice.album_id))
+            if album is None:
+                raise RejectionError("album_not_found", "No such album.", 404)
+            shown.append(
+                {
+                    "album_id": str(choice.album_id),
+                    "spotify_ref": None,
+                    "title": album["title"],
+                    "artists": [
+                        data["artists"][a]["name"] for a in album["artist_ids"]
+                    ],
+                    "year": int(album["released"][:4]),
+                    "image_url": album["image_url"],
+                }
+            )
+        else:
+            remote = await context.spotify.lookup(
+                context.actor, context.workspace_uuid, choice.spotify_ref
+            )
+            shown.append(
+                {
+                    "album_id": None,
+                    "spotify_ref": remote.ref,
+                    "title": remote.title,
+                    "artists": [name for _, name in remote.artists],
+                    "year": remote.released.year,
+                    "image_url": remote.image_url,
+                }
+            )
+    keys = [a["album_id"] or a["spotify_ref"] for a in shown]
+    if len(set(keys)) != len(keys):
+        raise RejectionError(
+            "invalid_feature", "Give two or three different albums.", 422
+        )
+    display = {
+        "title": args.title,
+        "artists": [],
+        "reason": args.reason,
+        "albums": shown,
+    }
+    return await _store(context, "propose_feature", args, display)
 
 
 async def propose_genre(context: ToolContext, args: GenreInput) -> dict:
@@ -841,6 +918,16 @@ TOOLS: tuple[CatalogTool, ...] = (
         "applies or dismisses it.",
         PickInput,
         propose_pick,
+        writes=True,
+    ),
+    CatalogTool(
+        "propose_feature",
+        "Draft a Feature for the owner to approve: a named block of two or three "
+        "albums that air together this week, such as a label hour, a year, a city "
+        "or a producer, with one sourced reason. Nothing changes until the owner "
+        "applies it in Palinsesto.",
+        FeatureInput,
+        propose_feature,
         writes=True,
     ),
     CatalogTool(

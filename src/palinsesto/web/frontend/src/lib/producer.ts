@@ -3,7 +3,7 @@ import { ApiError, csrfToken } from "./api";
 
 export interface Proposal {
   id: string;
-  tool: "propose_pick" | "propose_genre";
+  tool: "propose_pick" | "propose_feature" | "propose_genre";
   state: "pending" | "applied" | "dismissed";
   interface: "producer" | "mcp" | "api" | "trails";
   error: string | null;
@@ -18,6 +18,16 @@ export interface Proposal {
   reason: string;
   /** Which trail drafted it, for proposals from Trails from Heavy rotation. */
   trail?: "label" | "player" | "similar" | "year" | null;
+  /** A Feature's albums; its `title` is the Feature's name. */
+  albums?: FeatureAlbum[] | null;
+}
+export interface FeatureAlbum {
+  album_id: string | null;
+  spotify_ref: string | null;
+  title: string;
+  artists: string[];
+  year: number | null;
+  image_url: string | null;
 }
 export interface Memory {
   id: string;
@@ -58,6 +68,7 @@ export const TOOL_LABELS: Record<string, string> = {
   search_spotify: "Matching on Spotify",
   list_proposals: "Checking open proposals",
   propose_pick: "Proposing a Pick",
+  propose_feature: "Proposing a Feature",
   propose_genre: "Proposing a genre",
   propose_memory: "Proposing a memory",
 };

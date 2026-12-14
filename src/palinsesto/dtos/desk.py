@@ -71,6 +71,10 @@ class SkipInput(BaseModel):
     album_id: UUID | None = None
 
 
+class FeatureRef(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+
 class MoveInput(BaseModel):
     album_id: UUID
     to: int = Field(ge=0)

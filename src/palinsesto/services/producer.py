@@ -23,7 +23,7 @@ from palinsesto.services.access import (
 )
 from palinsesto.services.desk import proposal_view
 from palinsesto.services.openrouter import provider_label
-from palinsesto.services.tools import GenreInput, PickInput
+from palinsesto.services.tools import FeatureInput, GenreInput, PickInput
 
 # Conversations are kept this long after their last turn.
 RETENTION_DAYS = 30
@@ -152,6 +152,16 @@ async def apply(
                 actor, workspace_uuid, args.spotify_ref
             )
         apply_change = desk.add_pick(album_uuid, args.reason)
+    elif row["tool"] == "propose_feature":
+        feature = FeatureInput.model_validate(row["input"])
+        chosen = []
+        for choice in feature.albums:
+            # Imported outside the lock, like a Pick from Spotify.
+            chosen.append(
+                choice.album_id
+                or await spotify.import_album(actor, workspace_uuid, choice.spotify_ref)
+            )
+        apply_change = desk.add_feature(feature.title, chosen, feature.reason)
     elif row["tool"] == "propose_genre":
         genre = GenreInput.model_validate(row["input"])
         apply_change = desk.album_genre(genre.album_id, genre.genre)

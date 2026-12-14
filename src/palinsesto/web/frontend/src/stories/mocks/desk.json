@@ -1579,35 +1579,40 @@
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "b38889d8-783e-5c06-8957-d675fc0ad937",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "d51dd886-b5c9-5576-a427-77f7688df07f",
           "lane": "current",
           "reason": "New release from an artist you follow.",
           "verdict": "pulled",
-          "note": "Too much like the last one."
+          "note": "Too much like the last one.",
+          "feature": null
         }
       ]
     },
@@ -1639,35 +1644,40 @@
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "40702c5f-cec9-5d82-a564-89e49d3e1f1c",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "879ff22d-0f76-5916-94f2-cf390de088ad",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1699,35 +1709,40 @@
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "8307c3c6-cfca-57f7-9ab3-88b283f558a8",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "d7728a68-07cb-5e24-b273-06d29f50fe9b",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "c12628bf-c802-5ee3-b59e-a83b54eb75a3",
           "lane": "recurrent",
           "reason": "More from an artist you kept in rotation.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "72538d92-7812-53af-9604-2affa5b4e8af",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1759,35 +1774,40 @@
           "lane": "first",
           "reason": "New to you.",
           "verdict": "pulled",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "65b76cfb-153d-57b5-9f89-530957d9f39b",
           "lane": "first",
           "reason": "New to you.",
           "verdict": "pulled",
-          "note": "Fine, but never reached for it."
+          "note": "Fine, but never reached for it.",
+          "feature": null
         },
         {
           "album_id": "d86ea462-3416-5e4c-b6dd-b7f55504bb33",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "030872e1-c302-5f8d-bdc3-515588e4a320",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "ba7e3742-1e1f-5613-b572-9aeb672a9ea0",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1819,35 +1839,40 @@
           "lane": "first",
           "reason": "New to you.",
           "verdict": "keep",
-          "note": "Need the rest of the Impulse! years."
+          "note": "Need the rest of the Impulse! years.",
+          "feature": null
         },
         {
           "album_id": "e1d87db1-7076-588d-ad14-41dca3b7a625",
           "lane": "first",
           "reason": "New to you.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "f792a907-ade7-5f74-8ee4-635146d58080",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d",
           "lane": "first",
           "reason": "New to you.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "268c9365-2613-5059-aaa4-0cce6752c148",
           "lane": "current",
           "reason": "New release from an artist you follow.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1878,28 +1903,32 @@
           "lane": "first",
           "reason": "New to you.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "0704f7e0-82cc-5c4f-b3a5-43160ac8e835",
           "lane": "first",
           "reason": "New to you.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "88f1e68f-4d5e-59e4-8333-db9b3a62649f",
           "lane": "recurrent",
           "reason": "More from an artist you kept in rotation.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1930,28 +1959,32 @@
           "lane": "first",
           "reason": "New to you.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "92bc54d2-a2d2-56be-a269-bdc64a2e8c97",
           "lane": "recurrent",
           "reason": "More from an artist you kept in rotation.",
           "verdict": "keep",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "114c4a11-a09f-5dbd-9e23-ffbb664e7e1b",
           "lane": "gold",
           "reason": "A favourite you had not played in a while.",
           "verdict": "heavy",
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "9b19a112-1cab-5109-8106-b7b7a5b8893f",
           "lane": "first",
           "reason": "New to you.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     },
@@ -1970,49 +2003,56 @@
           "lane": "gold",
           "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "22160053-b9b1-5eed-bcf8-b114315569c0",
           "lane": "current",
           "reason": "You follow Floating Points. Out 13 Nov.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
           "lane": "gold",
           "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "57a0d087-9617-5466-b31e-76dde955248d",
           "lane": "first",
           "reason": "New to you. Found by searching spiritual jazz.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "a052fb25-a64b-5942-ab04-9295940630d1",
           "lane": "recurrent",
           "reason": "You kept Pharoah Sanders in rotation in week 46.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "d7865237-0588-59d7-a558-546b9bdab685",
           "lane": "gold",
           "reason": "Played 30 times in your history. Never logged.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         },
         {
           "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
           "lane": "current",
           "reason": "In your top artists. Out 6 Nov.",
           "verdict": null,
-          "note": ""
+          "note": "",
+          "feature": null
         }
       ]
     }

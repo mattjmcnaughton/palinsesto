@@ -132,6 +132,22 @@ def label_reason(
     )
 
 
+def feature_title(label: str, year: int) -> str:
+    """A label Feature's name, such as "Blue Note, 1965"."""
+    return f"{label[:50]}, {year}"
+
+
+def feature_reason(
+    label: str, title: str, start: Heavy, found: list[tuple[str, int | None]]
+) -> str:
+    """Why a label Feature: the Heavy album and the albums from its label."""
+    others = " and ".join(f"{t} ({y})" if y else t for t, y in found)
+    return fit(
+        f"A {label} block: {_marked(title, start)}, with {others} from the same "
+        "label in the same years."
+    )
+
+
 def _role(role: str) -> str:
     # "drums (drum set)" reads as "drums".
     return re.sub(r"\s*\(.*\)$", "", role).strip()

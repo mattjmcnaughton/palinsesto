@@ -16,6 +16,7 @@ from palinsesto.dtos.desk import (
     BriefInput,
     DailyMixInput,
     EntryInput,
+    FeatureRef,
     MixSettingsInput,
     MoveInput,
     OrderInput,
@@ -70,6 +71,15 @@ async def remove(workspace_id: UUID, album_id: UUID, session: Session, token: To
 @router.post("/log/move")
 async def move(workspace_id: UUID, body: MoveInput, session: Session, token: Token):
     change = desk.move_entry(body.album_id, body.to)
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.post("/log/features/clear")
+async def clear_feature(
+    workspace_id: UUID, body: FeatureRef, session: Session, token: Token
+):
+    """Break a Feature up; its albums stay on the log."""
+    change = desk.clear_feature(body.title)
     return await desk.write(session, token, workspace_id, change)
 
 

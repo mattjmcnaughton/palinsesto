@@ -40,13 +40,16 @@ async def picks_of(session, workspace_id: int) -> list[dict]:
 
 
 async def proposals_of(
-    session, workspace_id: int, state: str | None = "pending", tool: str | None = None
+    session,
+    workspace_id: int,
+    state: str | None = "pending",
+    tools: tuple[str, ...] | None = None,
 ):
     query = select(proposals).where(proposals.c.workspace_id == workspace_id)
     if state:
         query = query.where(proposals.c.state == state)
-    if tool:
-        query = query.where(proposals.c.tool == tool)
+    if tools:
+        query = query.where(proposals.c.tool.in_(tools))
     return await rows(session, query.order_by(proposals.c.id.desc()).limit(50))
 
 

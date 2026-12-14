@@ -51,6 +51,9 @@ class Draft:
     reason: str
     album_id: str | None = None
     spotify: dict | None = None  # {ref, title, artists, year, image_url}
+    # A Feature instead of a Pick: its title and its albums, each a Draft.
+    feature: str | None = None
+    albums: list["Draft"] = field(default_factory=list)
 
 
 @dataclass
@@ -73,15 +76,20 @@ async def scene_of(sessions, workspace_id: int) -> tuple[Scene, int]:
         data.pop("connection", None)
         pending = await producer_repo.proposals_of(session, workspace_id)
     domain = desk.domain(data, r.Policy())
-    picks = [p for p in pending if p["tool"] == "propose_pick"]
+    shown = [p["display"] for p in pending if p["tool"] == "propose_pick"]
+    # A drafted Feature's albums are taken too.
+    shown += [
+        a
+        for p in pending
+        if p["tool"] == "propose_feature"
+        for a in p["display"].get("albums") or []
+    ]
     taken_albums = (
         t.logged(domain)
         | {p["album_id"] for p in data["picks"]}
-        | {p["display"].get("album_id") for p in picks if p["display"].get("album_id")}
+        | {d["album_id"] for d in shown if d.get("album_id")}
     )
-    taken_refs = {
-        p["display"]["spotify_ref"] for p in picks if p["display"].get("spotify_ref")
-    }
+    taken_refs = {d["spotify_ref"] for d in shown if d.get("spotify_ref")}
     pulled = t.pulled_artists(domain)
     scene = Scene(
         data,
@@ -203,17 +211,30 @@ class Follow:
             and not g.secondary_types
             and not ({n.casefold() for _, n in g.artists} & self.own)
         ]
+        # The Heavy album and one or two from its label air as a Feature.
+        placed: list[tuple[Draft, ReleaseGroup]] = []
         for g in t.nearest(fits, self.year)[: TRIES + 2]:
-            draft = await self._place(
-                g,
-                "label",
-                lambda g=g: t.label_reason(
-                    label[1], g.year, self.album["title"], self.year, self.start
-                ),
-            )
+            draft = await self._place(g, "label", lambda: "")
             if draft:
-                return [draft]
-        return []
+                placed.append((draft, g))
+            if len(placed) == 2:
+                break
+        if not placed:
+            return []
+        heavy = Draft("label", "", album_id=self.start.album_id)
+        return [
+            Draft(
+                "label",
+                t.feature_reason(
+                    label[1],
+                    self.album["title"],
+                    self.start,
+                    [(g.title, g.year) for _, g in placed],
+                ),
+                feature=t.feature_title(label[1], self.year),
+                albums=[heavy, *(d for d, _ in placed)],
+            )
+        ]
 
     async def _player(self, group: ReleaseGroup, release_mbid: str) -> list[Draft]:
         people = await self.mb.players(release_mbid)
@@ -348,6 +369,33 @@ async def store(sessions, workspace_id: int, scene: Scene, drafts: list[Draft]) 
         for draft in drafts:
             if waiting >= MAX_PENDING or total >= MAX_OPEN:
                 break
+            if draft.feature:
+                shown = [shown_of(scene, d) for d in draft.albums]
+                given = {
+                    "title": draft.feature,
+                    "reason": draft.reason,
+                    "albums": [
+                        {"album_id": a["album_id"], "spotify_ref": a["spotify_ref"]}
+                        for a in shown
+                    ],
+                }
+                await session.execute(
+                    insert(proposals).values(
+                        workspace_id=workspace_id,
+                        interface="trails",
+                        tool="propose_feature",
+                        input=given,
+                        display={
+                            "title": draft.feature,
+                            "artists": [],
+                            "reason": draft.reason,
+                            "albums": shown,
+                            "trail": draft.trail,
+                        },
+                    )
+                )
+                waiting, total, stored = waiting + 1, total + 1, stored + 1
+                continue
             if draft.album_id:
                 album = scene.data["albums"][draft.album_id]
                 display = {
@@ -383,6 +431,29 @@ async def store(sessions, workspace_id: int, scene: Scene, drafts: list[Draft]) 
             )
             waiting, total, stored = waiting + 1, total + 1, stored + 1
     return stored
+
+
+def shown_of(scene: Scene, draft: Draft) -> dict:
+    """One Feature album as a proposal card shows it."""
+    if draft.album_id:
+        album = scene.data["albums"][draft.album_id]
+        return {
+            "album_id": draft.album_id,
+            "spotify_ref": None,
+            "title": album["title"],
+            "artists": [scene.data["artists"][a]["name"] for a in album["artist_ids"]],
+            "year": int(album["released"][:4]),
+            "image_url": album["image_url"],
+        }
+    remote = draft.spotify or {}
+    return {
+        "album_id": None,
+        "spotify_ref": remote["ref"],
+        "title": remote["title"],
+        "artists": remote["artists"],
+        "year": remote["year"],
+        "image_url": remote["image_url"],
+    }
 
 
 def trail_step(trails: Trails, busy_pause: float = 20.0):

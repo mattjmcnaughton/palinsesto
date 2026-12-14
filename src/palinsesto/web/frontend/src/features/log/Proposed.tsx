@@ -20,7 +20,7 @@ export const sourceOf = (p: Proposal) => SOURCE[p.trail ?? p.interface] ?? "Prop
 export function trailSummary(run: TrailRun | null): string | null {
   if (!run) return null;
   const { followed = 0, drafted = 0 } = run.counts;
-  const did = `${drafted} ${drafted === 1 ? "Pick" : "Picks"} drafted from ${followed} Heavy ${
+  const did = `${drafted} ${drafted === 1 ? "proposal" : "proposals"} drafted from ${followed} Heavy ${
     followed === 1 ? "album" : "albums"
   }`;
   switch (run.state) {
@@ -61,17 +61,39 @@ export function Proposed() {
       )}
       {desk.proposals.map((p) => (
         <article key={p.id} className="prop">
-          {p.image_url ? (
-            <img className="thumb prop-art" src={p.image_url} alt="" loading="lazy" />
+          {(p.image_url ?? p.albums?.[0]?.image_url) ? (
+            <img
+              className="thumb prop-art"
+              src={p.image_url ?? p.albums?.[0]?.image_url ?? ""}
+              alt=""
+              loading="lazy"
+            />
           ) : (
             <span className="thumb prop-art blank" aria-hidden="true" />
           )}
           <div className="prop-body">
-            <p className="t">
-              {p.artists.join(", ")}
-              <em>{p.title}</em>
-              {p.year ? <span className="y">{p.year}</span> : null}
-            </p>
+            {p.albums ? (
+              <>
+                <p className="t">
+                  <span className="feat-tag">Feature</span> {p.title}
+                </p>
+                <ol className="prop-albums">
+                  {p.albums.map((a) => (
+                    <li key={a.album_id ?? a.spotify_ref}>
+                      {a.artists.join(", ")}
+                      <em>{a.title}</em>
+                      {a.year ? <span className="y">{a.year}</span> : null}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <p className="t">
+                {p.artists.join(", ")}
+                <em>{p.title}</em>
+                {p.year ? <span className="y">{p.year}</span> : null}
+              </p>
+            )}
             <p className="why">
               <span className="prop-src">{sourceOf(p)}.</span> {p.reason}
             </p>
@@ -85,11 +107,11 @@ export function Proposed() {
                     "POST",
                     `/producer/proposals/${p.id}/apply`,
                     undefined,
-                    `${p.title} is a Pick.`,
+                    p.albums ? `${p.title} is on the log.` : `${p.title} is a Pick.`,
                   )
                 }
               >
-                Apply
+                {p.albums ? "Put on the log" : "Apply"}
               </button>
               <button
                 type="button"
@@ -125,7 +147,7 @@ export function Proposed() {
         )}
         <span className="hint">
           {summary ??
-            "Label, year, personnel and similar artists from albums you marked Heavy. No model, no cost."}
+            "Label Features, and Picks by personnel, similar artists and year, from albums you marked Heavy. No model, no cost."}
         </span>
       </div>
     </div>

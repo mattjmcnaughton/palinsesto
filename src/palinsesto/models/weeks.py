@@ -67,6 +67,9 @@ log_entries = table(
     Column("reason", Text, nullable=False),
     Column("verdict", String(20)),
     Column("note", Text, nullable=False, server_default=""),
+    # A Feature's title: adjacent entries with the same one air as a block
+    # (domains/features.py, migration 0011).
+    Column("feature", String(80)),
     one_of("lane", LANES),
     one_of("verdict", VERDICTS),
     UniqueConstraint("week_id", "album_id"),

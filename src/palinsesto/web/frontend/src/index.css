@@ -501,6 +501,57 @@ main.v-settings {
   font-size: 12.5px;
 }
 
+/* A Feature: a named block of albums on the log, and its proposal card. */
+.feat-tag {
+  font: 600 11px / 1 var(--cond);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.feat-h {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 16px 6px 13px;
+  border-left: 3px solid var(--amber);
+  background: var(--raised);
+}
+.feat-h b {
+  font-weight: 500;
+}
+.feat-h .feat-len {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+.feat-h .link {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lr.feat {
+  border-left: 3px solid var(--amber);
+  padding-left: 13px;
+}
+.prop-albums {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.prop-albums em {
+  font-style: normal;
+  color: var(--dim);
+  margin-left: 5px;
+}
+.prop-albums .y {
+  font: 400 12px var(--mono);
+  color: var(--dim);
+  margin-left: 8px;
+}
+
 /* On a phone (the panes stack below 900px, see the end of this file): taller
    candidate rows and buttons a thumb can hit. */
 @media (max-width: 900px) {
@@ -517,6 +568,9 @@ main.v-settings {
   .proposed-h,
   .trails-bar {
     margin-left: 16px;
+  }
+  main.v-log .lr.feat {
+    padding-left: 9px;
   }
   .prop .btn.sm,
   .trails-bar .btn.sm {

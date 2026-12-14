@@ -14,6 +14,7 @@ import {
   withCurrentWeek,
   withDailyMix,
   withTagging,
+  withFeature,
   withTrailPicks,
   withWornRatings,
 } from "../mocks/api";
@@ -57,6 +58,10 @@ export const LogSequenced: Story = {
 /** Drafted Picks waiting in the Picks lane, from Trails and the Producer. */
 export const LogTrailPicks: Story = {
   parameters: { msw: mockApi({ desk: withTrailPicks() }) },
+};
+/** A Feature on the log: two albums under one title, moved and pulled together. */
+export const LogFeature: Story = {
+  parameters: { msw: mockApi({ desk: withFeature() }) },
 };
 export const LogBook: Story = { args: { screen: "book" } };
 /** The ratings book with an artist and a genre wearing out, and rated daily mixes. */

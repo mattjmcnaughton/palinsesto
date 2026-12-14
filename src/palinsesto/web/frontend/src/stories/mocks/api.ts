@@ -296,16 +296,34 @@ export function withTrailPicks(): Desk {
       {
         ...base,
         id: "p-label",
-        tool: "propose_pick",
+        tool: "propose_feature",
         interface: "trails",
         trail: "label",
         album_id: null,
-        spotify_ref: "spotify:album:0000000000000000000001",
-        title: "Karma",
-        artists: ["Pharoah Sanders"],
-        year: 1969,
+        spotify_ref: null,
+        title: "Impulse!, 1970",
+        artists: [],
+        year: null,
         reason:
-          "Impulse!, 1969: the same label as Jewels of Thought (1970), which you marked Heavy in week 47.",
+          "An Impulse! block: Jewels of Thought, which you marked Heavy in week 47, with Karma (1969) from the same label in the same years.",
+        albums: [
+          {
+            album_id: "c7ea30b9-a895-514a-92c7-487bb05f28ef",
+            spotify_ref: null,
+            title: "Jewels of Thought",
+            artists: ["Pharoah Sanders"],
+            year: 1970,
+            image_url: null,
+          },
+          {
+            album_id: null,
+            spotify_ref: "spotify:album:0000000000000000000001",
+            title: "Karma",
+            artists: ["Pharoah Sanders"],
+            year: 1969,
+            image_url: null,
+          },
+        ],
       },
       {
         ...base,
@@ -350,6 +368,22 @@ export function withTrailPicks(): Desk {
       },
     ],
   };
+}
+
+/** A Feature on the open week's log: its second and third albums air as a block. */
+export function withFeature(): Desk {
+  const desk = withTrailPicks();
+  const weeks = desk.weeks.map((w) =>
+    w.id === desk.current_week_id
+      ? {
+          ...w,
+          entries: w.entries.map((e, i) =>
+            i === 1 || i === 2 ? { ...e, feature: "Late-night soul, 1992 and after" } : e,
+          ),
+        }
+      : w,
+  );
+  return { ...desk, weeks };
 }
 
 export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {

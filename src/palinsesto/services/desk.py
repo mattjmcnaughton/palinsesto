@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
+from palinsesto.domains import features as f
 from palinsesto.domains import flow, ratings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
@@ -173,6 +174,7 @@ def proposal_view(row) -> dict:
                 "image_url",
                 "reason",
                 "trail",
+                "albums",
             )
         },
     }
@@ -220,11 +222,11 @@ async def load(session, workspace_id: int) -> dict:
     data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
     data["trails"] = runs.get(TRAILS_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
-    # Drafted Picks from any agent or Trails, shown in the Picks lane.
+    # Drafted Picks and Features from any agent or Trails, in the Picks lane.
     data["proposals"] = [
         proposal_view(row)
         for row in await producer_repo.proposals_of(
-            session, workspace_id, tool="propose_pick"
+            session, workspace_id, tools=("propose_pick", "propose_feature")
         )
     ]
     return data
@@ -481,7 +483,7 @@ def set_order(album_ids: list[UUID], slots: dict):
         week = await repo.open_week(session, workspace["id"])
         entries = await repo.rows(
             session,
-            select(log_entries.c.id, albums.c.uuid)
+            select(log_entries.c.id, log_entries.c.feature, albums.c.uuid)
             .join(albums, albums.c.id == log_entries.c.album_id)
             .where(log_entries.c.week_id == week["id"]),
         )
@@ -490,7 +492,11 @@ def set_order(album_ids: list[UUID], slots: dict):
             raise RejectionError(
                 "stale_order", "The log changed. Sequence it again.", 409
             )
-        await renumber(session, [by_album[a] for a in album_ids])
+        # A Feature's albums stay together where its first one lands.
+        feature = {e["id"]: e["feature"] for e in entries}
+        await renumber(
+            session, f.keep_blocks([by_album[a] for a in album_ids], feature)
+        )
         await session.execute(
             update(weeks)
             .where(weeks.c.id == week["id"])
@@ -545,24 +551,102 @@ def remove_entry(album_uuid: UUID):
                 await session.execute(
                     update(weeks).where(weeks.c.id == week["id"]).values({slot: None})
                 )
-        await renumber(
-            session, [e["id"] for e in await entries_of(session, week["id"])]
-        )
+        left = await entries_of(session, week["id"])
+        await dissolve(session, left)
+        await renumber(session, [e["id"] for e in left])
 
     return change
+
+
+async def dissolve(session, entries) -> None:
+    """Clear the title of a Feature left with fewer than two albums."""
+    alone = f.orphans({e["id"]: e["feature"] for e in entries})
+    if alone:
+        await session.execute(
+            update(log_entries).where(log_entries.c.id.in_(alone)).values(feature=None)
+        )
 
 
 def move_entry(album_uuid: UUID, to: int):
     async def change(session, workspace):
         album = await album_or_404(session, workspace["id"], album_uuid)
         week = await repo.open_week(session, workspace["id"])
-        ids = [(e["id"], e["album_id"]) for e in await entries_of(session, week["id"])]
-        moving = next((i for i, a in ids if a == album), None)
+        entries = await entries_of(session, week["id"])
+        moving = next((e["id"] for e in entries if e["album_id"] == album), None)
         if moving is None:
             raise not_found("entry")
-        rest = [i for i, _ in ids if i != moving]
-        rest.insert(max(0, min(len(rest), to)), moving)
-        await renumber(session, rest)
+        feature = {e["id"]: e["feature"] for e in entries}
+        await renumber(session, f.move([e["id"] for e in entries], feature, moving, to))
+
+    return change
+
+
+def add_feature(title: str, album_uuids: list[UUID], reason: str):
+    """Make a Feature on the open week: its albums go on the log (at the end,
+    unless some are there already) and air together under one title."""
+
+    async def change(session, workspace):
+        if not f.MIN <= len(set(album_uuids)) <= f.MAX:
+            raise RejectionError(
+                "invalid_feature", "A Feature has two or three albums.", 422
+            )
+        ids = [await album_or_404(session, workspace["id"], a) for a in album_uuids]
+        week = await repo.open_week(session, workspace["id"])
+        entries = await entries_of(session, week["id"])
+        taken = {e["feature"] for e in entries if e["feature"]}
+        if title in taken:
+            raise RejectionError(
+                "feature_exists", "This week already has a Feature by that name.", 409
+            )
+        if any(e["album_id"] in ids and e["feature"] for e in entries):
+            raise RejectionError(
+                "in_feature", "One of these albums is already in a Feature.", 409
+            )
+        data = await load(session, workspace["id"])
+        desk = domain(data, policy_of(workspace["policy"]))
+        logged = {e["album_id"] for e in entries}
+        for position, (album, album_uuid) in enumerate(
+            zip(ids, album_uuids, strict=True), start=len(entries)
+        ):
+            if album in logged:
+                continue
+            entry = p.entry_for(desk, picks_of(data), str(album_uuid))
+            if entry.lane == "manual":
+                entry = r.Entry(entry.album_id, "pick", reason)
+            await session.execute(
+                insert(log_entries).values(
+                    week_id=week["id"],
+                    album_id=album,
+                    position=position,
+                    lane=entry.lane,
+                    reason=entry.reason,
+                    feature=title,
+                )
+            )
+        await session.execute(
+            update(log_entries)
+            .where(log_entries.c.week_id == week["id"], log_entries.c.album_id.in_(ids))
+            .values(feature=title)
+        )
+        now = await entries_of(session, week["id"])
+        await renumber(
+            session,
+            f.keep_blocks([e["id"] for e in now], {e["id"]: e["feature"] for e in now}),
+        )
+
+    return change
+
+
+def clear_feature(title: str):
+    """Break a Feature up: its albums stay on the log, no longer a block."""
+
+    async def change(session, workspace):
+        week = await repo.open_week(session, workspace["id"])
+        await session.execute(
+            update(log_entries)
+            .where(log_entries.c.week_id == week["id"], log_entries.c.feature == title)
+            .values(feature=None)
+        )
 
     return change
 

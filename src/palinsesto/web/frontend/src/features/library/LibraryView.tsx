@@ -3,7 +3,7 @@ import { Cover } from "../../components/Cover";
 import {
   type Album,
   GENRES,
-  type GenreId,
+  genresOf,
   SERVICE_NAMES,
   SERVICE_ORDER,
   VERDICTS,
@@ -114,13 +114,11 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                 className="genre-in"
                 aria-label="Genre"
                 value={a.genre}
-                onChange={(e) =>
-                  act("PATCH", `/albums/${a.id}`, { genre: e.target.value as GenreId })
-                }
+                onChange={(e) => act("PATCH", `/albums/${a.id}`, { genre: e.target.value })}
               >
-                {GENRES.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
+                {genresOf([...GENRES.map((g) => g.id), a.genre]).map((g) => (
+                  <option key={g} value={g}>
+                    {genreName(g)}
                   </option>
                 ))}
               </select>

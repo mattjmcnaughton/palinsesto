@@ -24,6 +24,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, insert, select
 
+from palinsesto.domains.genres import genre_from
 from palinsesto.domains.rotation import GENRE_NAMES
 from palinsesto.models.producer import memories, proposals
 from palinsesto.repositories import desk as desk_repo
@@ -34,6 +35,7 @@ from palinsesto.services.access import (
     RejectionError,
     owned_workspace,
 )
+from palinsesto.services.sources import plain_title, same_title
 
 # The most pending proposals and proposed memories an agent may leave open.
 MAX_OPEN = 30
@@ -56,6 +58,8 @@ class ToolContext:
     workspace_uuid: UUID
     # SpotifyConnection for this request (services/spotify.py).
     spotify: Any
+    # Sources: MusicBrainz, ListenBrainz and Wikidata (services/sources.py).
+    sources: Any
 
 
 class ToolInput(BaseModel):
@@ -273,6 +277,240 @@ async def search_spotify(context: ToolContext, args: SpotifySearchInput) -> dict
             }
             for a in found
         ]
+    }
+
+
+# --- music sources: MusicBrainz, ListenBrainz, Wikidata (services/sources.py) --
+
+
+def _release_group(group) -> dict:
+    year = (group.first_release or "")[:4]
+    return {
+        "musicbrainz_id": group.mbid,
+        "title": untrusted(group.title),
+        "artists": [untrusted(name) for _, name in group.artists],
+        "year": int(year) if year.isdigit() else None,
+        "type": group.primary_type,
+    }
+
+
+def _library_album(data: dict, album_id: UUID) -> tuple[dict, str | None, str | None]:
+    """A Library album, its first artist's name and its MusicBrainz ID."""
+    album = data["albums"].get(str(album_id))
+    if album is None:
+        raise RejectionError("album_not_found", "No such album.", 404)
+    names = [data["artists"][a]["name"] for a in album["artist_ids"]]
+    mbid = next(
+        (link["ref"] for link in album["links"] if link["service"] == "musicbrainz"),
+        None,
+    )
+    return album, (names[0] if names else None), mbid
+
+
+class MusicBrainzAlbumInput(ToolInput):
+    album_id: UUID | None = Field(default=None, description="An album in the Library.")
+    title: str | None = Field(
+        default=None, max_length=300, description="An album title from elsewhere."
+    )
+    artist: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def one_album(self):
+        if (self.album_id is None) == (self.title is None):
+            raise ValueError("Give exactly one of album_id or title.")
+        return self
+
+
+async def musicbrainz_album(context: ToolContext, args: MusicBrainzAlbumInput) -> dict:
+    title, artist, mbid = args.title, args.artist, None
+    if args.album_id is not None:
+        album, artist, mbid = _library_album(await _desk(context), args.album_id)
+        title = album["title"]
+    sources = context.sources
+    group = await sources.guard(sources.match(title or "", artist, mbid))
+    if group is None:
+        return {"found": False, "note": "MusicBrainz has no confident match."}
+    return {
+        "found": True,
+        **_release_group(group),
+        "genres": [{"name": untrusted(n), "votes": v} for n, v in group.genres],
+        "suggested_genre": genre_from(group.genres),
+    }
+
+
+class GenreAlbumsInput(ToolInput):
+    genre: str = Field(
+        min_length=2,
+        max_length=60,
+        description="A MusicBrainz genre, such as 'roots reggae' or 'spiritual jazz'.",
+    )
+    limit: int = Field(default=15, ge=1, le=25)
+
+
+async def albums_for_genre(context: ToolContext, args: GenreAlbumsInput) -> dict:
+    sources = context.sources
+    found = await sources.guard(
+        sources.musicbrainz.albums_by_tag(args.genre, args.limit)
+    )
+    return {
+        "albums": [_release_group(g) for g in found],
+        "source": "MusicBrainz genre votes; not ranked by popularity or quality.",
+    }
+
+
+class SimilarArtistsInput(ToolInput):
+    artist: str = Field(min_length=1, max_length=300)
+    limit: int = Field(default=15, ge=1, le=30)
+
+
+async def similar_artists(context: ToolContext, args: SimilarArtistsInput) -> dict:
+    data = await _desk(context)
+    async with context.sessions() as session, session.begin():
+        workspace = await owned_workspace(
+            session, context.actor, context.workspace_uuid
+        )
+    sources = context.sources
+    mbid = await sources.artist_mbid(workspace["id"], args.artist)
+    if mbid is None:
+        return {"found": False, "note": "MusicBrainz has no confident match."}
+    found = await sources.guard(sources.listenbrainz.similar_artists(mbid, args.limit))
+    library = {a["name"].casefold() for a in data["artists"].values()}
+    return {
+        "found": True,
+        "artist_musicbrainz_id": mbid,
+        "similar": [
+            {
+                "name": untrusted(a.name),
+                "score": a.score,
+                "in_library": a.name.casefold() in library,
+            }
+            for a in found
+        ],
+        "source": "ListenBrainz, from artists played in the same listening sessions.",
+    }
+
+
+class AwardsInput(ToolInput):
+    award: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=200,
+        description="An award's name, such as 'Grammy Award for Best Reggae Album'.",
+    )
+    year: int | None = Field(default=None, ge=1900, le=2100)
+    album_id: UUID | None = Field(default=None, description="An album in the Library.")
+    artist: str | None = Field(default=None, min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def one_subject(self):
+        given = [x for x in (self.award, self.album_id, self.artist) if x is not None]
+        if len(given) != 1:
+            raise ValueError("Give exactly one of award, album_id or artist.")
+        if self.year is not None and self.award is None:
+            raise ValueError("year goes with award only.")
+        return self
+
+
+async def awards(context: ToolContext, args: AwardsInput) -> dict:
+    sources = context.sources
+    wikidata = sources.wikidata
+    head: dict = {}
+    if args.award is not None:
+        hits = await sources.guard(wikidata.find(args.award, 3))
+        if not hits:
+            return {"found": False, "note": "Wikidata has no award by that name."}
+        head = {"award": untrusted(hits[0].label)}
+        rows = await sources.guard(wikidata.honorees(hits[0].qid, args.year))
+    elif args.album_id is not None:
+        album, artist, mbid = _library_album(await _desk(context), args.album_id)
+        if mbid is None:
+            group = await sources.guard(sources.match(album["title"], artist))
+            mbid = group.mbid if group else None
+        if mbid is None:
+            return {"found": False, "note": "MusicBrainz has no confident match."}
+        rows = await sources.guard(wikidata.awards_of(album_mbid=UUID(mbid)))
+    else:
+        async with context.sessions() as session, session.begin():
+            workspace = await owned_workspace(
+                session, context.actor, context.workspace_uuid
+            )
+        mbid = await sources.artist_mbid(workspace["id"], args.artist or "")
+        if mbid is None:
+            return {"found": False, "note": "MusicBrainz has no confident match."}
+        rows = await sources.guard(wikidata.awards_of(artist_mbid=UUID(mbid)))
+    return {
+        "found": True,
+        **head,
+        "results": [
+            {
+                "award": untrusted(r.award),
+                "outcome": r.outcome,
+                "year": r.year,
+                "subject": untrusted(r.subject),
+                "album": untrusted(r.work)
+                if r.work
+                else (untrusted(r.subject) if r.subject_is_album else None),
+            }
+            for r in rows
+        ],
+        "source": "Wikidata; it can be incomplete, so say so before relying on it.",
+    }
+
+
+class AlbumRef(ToolInput):
+    artist: str = Field(min_length=1, max_length=300)
+    title: str = Field(min_length=1, max_length=300)
+
+
+class MatchAlbumsInput(ToolInput):
+    albums: list[AlbumRef] = Field(min_length=1, max_length=25)
+
+
+def _title_key(title: str) -> str:
+    return "".join(ch for ch in plain_title(title).casefold() if ch.isalnum())
+
+
+async def match_albums(context: ToolContext, args: MatchAlbumsInput) -> dict:
+    """Albums named elsewhere: the Library first, then one Spotify search each."""
+    data = await _desk(context)
+    library: dict[tuple[str, str], str] = {}
+    for album_id, album in data["albums"].items():
+        for a in album["artist_ids"]:
+            name = data["artists"][a]["name"].casefold()
+            library.setdefault((_title_key(album["title"]), name), album_id)
+    results, refused = [], None
+    for ref in args.albums:
+        shown = {"artist": untrusted(ref.artist), "title": untrusted(ref.title)}
+        album_id = library.get((_title_key(ref.title), ref.artist.casefold()))
+        if album_id:
+            results.append({**shown, "in_library": True, "album_id": album_id})
+            continue
+        spotify_ref = None
+        if refused is None:
+            try:
+                found = await context.spotify.search(
+                    context.actor,
+                    context.workspace_uuid,
+                    f"{ref.artist} {plain_title(ref.title)}",
+                )
+            except RejectionError as error:
+                if not error.code.startswith("spotify_"):
+                    raise
+                refused, found = error.code, []
+            spotify_ref = next(
+                (
+                    a["ref"]
+                    for a in found
+                    if same_title(a["title"], ref.title)
+                    and ref.artist.casefold() in {n.casefold() for n in a["artists"]}
+                ),
+                None,
+            )
+        results.append({**shown, "in_library": False, "spotify_ref": spotify_ref})
+    return {
+        "albums": results,
+        "matched": sum(1 for r in results if r.get("album_id") or r.get("spotify_ref")),
+        **({"spotify": refused} if refused else {}),
     }
 
 
@@ -507,6 +745,42 @@ TOOLS: tuple[CatalogTool, ...] = (
         "albums named on a web page or list to a spotify_ref.",
         SpotifySearchInput,
         search_spotify,
+    ),
+    CatalogTool(
+        "match_albums",
+        "Match albums named on a web page or list (artist and title, up to 25) to "
+        "the Library (album_id) or else Spotify (spotify_ref), ready to propose.",
+        MatchAlbumsInput,
+        match_albums,
+    ),
+    CatalogTool(
+        "musicbrainz_album",
+        "An album's MusicBrainz release group, with the genres its voters gave "
+        "it and the Palinsesto genre they suggest. Takes a Library album_id, or "
+        "a title and artist from elsewhere.",
+        MusicBrainzAlbumInput,
+        musicbrainz_album,
+    ),
+    CatalogTool(
+        "albums_for_genre",
+        "Albums MusicBrainz voters tagged with a genre, such as 'dub' or "
+        "'ethiopian jazz'. Unranked: weigh them against the owner's taste.",
+        GenreAlbumsInput,
+        albums_for_genre,
+    ),
+    CatalogTool(
+        "similar_artists",
+        "Artists listened to alongside an artist (ListenBrainz), each marked if "
+        "it is already in the Library.",
+        SimilarArtistsInput,
+        similar_artists,
+    ),
+    CatalogTool(
+        "awards",
+        "Awards and nominations from Wikidata: who won or was nominated for an "
+        "award (optionally in one year), or what a Library album or an artist won.",
+        AwardsInput,
+        awards,
     ),
     CatalogTool(
         "list_proposals",

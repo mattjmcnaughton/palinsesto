@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Policy } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { ApiKeys } from "./ApiKeys";
+import { Sources } from "./Sources";
 import { SpotifySetup } from "./SpotifySetup";
 
 type NumKey = { [K in keyof Policy]: Policy[K] extends number ? K : never }[keyof Policy];
@@ -99,6 +100,9 @@ export function SettingsView() {
 
           <h2>Services</h2>
           <SpotifySetup />
+
+          <h2>Sources</h2>
+          <Sources />
 
           <h2>Agents</h2>
           <ApiKeys />

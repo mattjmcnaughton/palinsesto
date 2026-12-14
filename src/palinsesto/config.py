@@ -27,6 +27,16 @@ class Settings(BaseSettings):
     spotify_accounts_url: str = "https://accounts.spotify.com"
     spotify_api_url: str = "https://api.spotify.com/v1"
 
+    # Open music databases (services/sources.py): MusicBrainz, ListenBrainz and
+    # Wikidata need no key, but their terms require a User-Agent with a contact.
+    sources_user_agent: str = (
+        "Palinsesto/0.1.0 ( https://github.com/mattjmcnaughton/palinsesto )"
+    )
+    musicbrainz_url: str = "https://musicbrainz.org/ws/2"
+    listenbrainz_url: str = "https://labs.api.listenbrainz.org"
+    wikidata_sparql_url: str = "https://query.wikidata.org/sparql"
+    wikidata_api_url: str = "https://www.wikidata.org/w/api.php"
+
     # Background jobs (services/jobs.py). A step must finish well inside its lease.
     job_concurrent_steps: int = 2
     job_step_timeout: float = 240

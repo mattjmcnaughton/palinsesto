@@ -36,6 +36,7 @@ from palinsesto.services.access import (
     RejectionError,
     owned_workspace,
 )
+from palinsesto.services.sources import TAG_KIND
 from palinsesto.services.spotify import SYNC_KIND, needs_reconnect
 
 
@@ -113,6 +114,7 @@ def view(data: dict, policy: r.Policy) -> dict:
         "checks": [asdict(c) for c in r.checks(desk, current)],
         "spotify": public_connection(connection),
         "sync": public_sync(data.pop("sync", None)),
+        "tagging": public_sync(data.pop("tagging", None)),
     }
 
 
@@ -132,7 +134,7 @@ def public_connection(row) -> dict:
 
 
 def public_sync(run) -> dict | None:
-    """The latest library sync: state, counts and a safe error code."""
+    """The latest run of a job: state, counts and a safe error code."""
     if run is None:
         return None
     return {
@@ -147,11 +149,15 @@ def public_sync(run) -> dict | None:
 
 
 async def load(session, workspace_id: int) -> dict:
-    """The desk's records plus the latest sync run and the Workspace's Picks."""
+    """The desk's records, the latest sync and tagging runs, and the Picks."""
     data = await repo.load(session, workspace_id)
-    data["sync"] = await jobs.latest(
-        session, workspace_id, SYNC_KIND, stale_after=settings.job_stale_after
+    runs = await jobs.latest_each(
+        session,
+        workspace_id,
+        (SYNC_KIND, TAG_KIND),
+        stale_after=settings.job_stale_after,
     )
+    data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
     return data
 

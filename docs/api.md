@@ -20,7 +20,7 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null).
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`).
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
@@ -56,6 +56,15 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | POST | `/spotify/send` | Create or replace the open week's private playlist; records `sent` |
 | DELETE | `/spotify` | Forget the credentials and token; the catalog and links stay |
 
+## Sources
+
+Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikidata need no key and no setup.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/sources/tags` | 202: queue genre tagging of Unsorted albums from MusicBrainz, or return the active run; `{job: {id, created}, desk}`. It links each album and its artists to their MusicBrainz IDs and sets the genre only on albums still Unsorted. A run that finds MusicBrainz busy for six steps in a row stops with `musicbrainz_busy` |
+| DELETE | `/sources/tags` | Stop tagging; genres already set stay |
+
 ## Producer
 
 Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn without the User's model key answers 403 `model_key_required`.
@@ -76,5 +85,5 @@ Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn w
 | GET, POST | `/api/api-keys` | List keys, or `{name}` to make one; the token is returned once |
 | DELETE | `/api/api-keys/{id}` | Revoke |
 | GET | `/api/tools` | The tool catalog with JSON schemas (`Authorization: Bearer pal_…`) |
-| POST | `/api/tools/{name}` | Run a tool with its arguments as the body |
+| POST | `/api/tools/{name}` | Run a tool with its arguments as the body. The source tools (`match_albums`, `musicbrainz_album`, `albums_for_genre`, `similar_artists`, `awards`) answer `musicbrainz_busy` (503), `<source>_unavailable` (502) or `<source>_not_found` (404) when a source fails |
 | POST | `/mcp` | The same catalog over MCP (streamable HTTP); see `technical/mcp-clients.md` |

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { type Album, type Desk, type Week, fmtClock } from "../lib/desk";
+import { type Album, type Desk, type Week, fmtClock, genreColor } from "../lib/desk";
 
 const arc = (r: number, a0: number, a1: number) => {
   const p = (d: number) => [r * Math.sin((d * Math.PI) / 180), -r * Math.cos((d * Math.PI) / 180)];
@@ -35,7 +35,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
         <path
           key={a.id + (isGhost ? "g" : "")}
           d={arc(120, a0 + pad, Math.min(a1, 360) - pad)}
-          stroke={`var(--g-${a.genre})`}
+          stroke={genreColor(a.genre)}
           strokeWidth={!isGhost && selected === a.id ? 30 : 22}
           fill="none"
           {...dash}

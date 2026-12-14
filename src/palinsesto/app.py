@@ -12,9 +12,10 @@ from palinsesto.db import async_session
 from palinsesto.logging import configure_logging
 from palinsesto.mcp_server import LazyMCP, MountMCP
 from palinsesto.oidc import OIDCProvider
-from palinsesto.routers import browser_auth, desk, health, producer, spotify
+from palinsesto.routers import browser_auth, desk, health, producer, sources, spotify
 from palinsesto.services.access import RejectionError
 from palinsesto.services.jobs import JobRunner
+from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.web.serve import mount_frontend
 
@@ -24,7 +25,10 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler; runs background jobs until shutdown."""
     configure_logging()
     sessions = getattr(app.state, "sessions", async_session)
-    handlers = {SYNC_KIND: sync_step(spotify.connection_for(app))}
+    handlers = {
+        SYNC_KIND: sync_step(spotify.connection_for(app)),
+        TAG_KIND: tag_step(sources.sources_for(app)),
+    }
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
@@ -91,12 +95,14 @@ def create_app() -> FastAPI:
     app.include_router(desk.router)
     app.include_router(spotify.router)
     app.include_router(producer.router)
+    app.include_router(sources.router)
 
     # MCP at /mcp, dispatched before routing so the SPA never answers it.
     # Factories read app state on each call, so tests can swap the database.
     app.state.mcp = LazyMCP(
         lambda: getattr(app.state, "sessions", async_session),
         lambda: spotify.connection_for(app),
+        lambda: sources.sources_for(app),
     )
     app.add_middleware(MountMCP, mcp=app.state.mcp)
 

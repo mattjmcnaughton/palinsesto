@@ -10,6 +10,7 @@ import {
   fmtClock,
   fmtDur,
   fmtHM,
+  genreColor,
   genreName,
   laneName,
   shortDate,
@@ -55,10 +56,7 @@ export function LogBookView() {
         {w.entries.map((e) => {
           const a = desk.albums[e.album_id];
           return a ? (
-            <i
-              key={e.album_id}
-              style={{ flex: a.seconds / t, background: `var(--g-${a.genre})` }}
-            />
+            <i key={e.album_id} style={{ flex: a.seconds / t, background: genreColor(a.genre) }} />
           ) : null;
         })}
       </span>
@@ -151,7 +149,7 @@ export function LogBookView() {
                         </div>
                         <i
                           className="dot"
-                          style={{ background: `var(--g-${a.genre})` }}
+                          style={{ background: genreColor(a.genre) }}
                           title={genreName(a.genre)}
                         />
                         <span className="mono dim">{fmtDur(a.seconds)}</span>

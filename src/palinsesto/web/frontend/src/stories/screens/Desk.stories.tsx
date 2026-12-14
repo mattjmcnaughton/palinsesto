@@ -2,7 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "../../routes/__root";
 import { expect, userEvent, within } from "storybook/test";
-import { conversation, demoDesk, mockApi, producer, withCurrentWeek } from "../mocks/api";
+import {
+  conversation,
+  demoDesk,
+  mockApi,
+  producer,
+  withCurrentWeek,
+  withTagging,
+} from "../mocks/api";
 
 // The whole app as the browser sees it: sign-in gate, then the desk.
 const meta = {
@@ -33,6 +40,27 @@ export const AlbumRecord: Story = {
   },
 };
 export const Settings: Story = { args: { screen: "settings" } };
+/** MusicBrainz tagging in progress; Sources sits under Services in Settings. */
+export const SettingsTagging: Story = {
+  args: { screen: "settings" },
+  parameters: {
+    msw: mockApi({
+      desk: withTagging({ state: "running", counts: { checked: 36, matched: 31, sorted: 29 } }),
+    }),
+  },
+};
+/** Genres beyond the original seven on the clock, the log and the meter bridge. */
+export const LogWithNewGenres: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withTagging({
+        state: "succeeded",
+        counts: { checked: 42, matched: 36, sorted: 34 },
+        finished_at: "2026-12-14T08:10:00+00:00",
+      }),
+    }),
+  },
+};
 
 const openProducer: Story["play"] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);

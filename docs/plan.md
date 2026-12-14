@@ -32,7 +32,11 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 
 ## Data sources (decided)
 
-Spotify is the Library's source. Matt later allowed MusicBrainz for genre tags (the genre list grows) and ruled out Last.fm; see the Producer redesign notes.
+Spotify is the Library's source and the place Matt plays from. Matt later approved more sources for discovery (the Producer redesign notes): MusicBrainz, ListenBrainz, Wikidata and web page fetch. Last.fm is out, and Discogs stays out unless he approves its token.
+
+- **Sources (decided, built).** MusicBrainz gives album and artist IDs and genres, ListenBrainz similar artists, and Wikidata awards and nominations. None has a key, and none can go through OpenRouter, so Palinsesto calls them directly: one request a second each, a User-Agent with a contact, and Retry-After honoured on 429 and 503 (`integrations/pacing.py`). Web search and page fetch go through OpenRouter's Exa engine on the User's own key. Everything a source returns is untrusted data.
+- **The genre list grows (decided).** Genre tagging maps MusicBrainz genres into the broad genres where one fits and keeps any other as its own slug (`domains/genres.py`). It only sorts Unsorted albums; the owner's genres stand.
+- **MusicBrainz IDs are service links** on albums (release groups) and artists, so weeks still never store a service ID.
 
 - **Bring your own app.** Each Workspace owner registers their own Spotify developer app. In Settings they enter its client ID and secret, then click "Connect Spotify", which runs the authorization code flow with PKCE.
 - **Secrets.** The client secret and refresh token are encrypted together with Fernet (`CONNECTION_SECRET_KEY`) on the Workspace's Spotify service connection, as Accanto PR #39 does for YNAB. They are never returned to the browser or logged.
@@ -40,7 +44,7 @@ Spotify is the Library's source. Matt later allowed MusicBrainz for genre tags (
   - Library sync, a background job with no cap per sync: every saved album, and every album with 2 or more distinct tracks across the playlists the owner made (scopes `user-library-read` and `playlist-read-private`). Other people's playlists and Palinsesto's own are skipped. Listening signals are no longer read.
   - Album search, capped at 10 results in development mode.
   - The weekly playlist export (`POST /me/playlists`, then `/playlists/{id}/items`).
-- **Development-mode limits.** The app's owner needs Premium; at most 5 users can be on the app's allowlist; batch album and artist reads are gone, and album objects have no label. Spotify supplies no album genres, so imported albums start Unsorted until the owner sorts them in the Library.
+- **Development-mode limits.** The app's owner needs Premium; at most 5 users can be on the app's allowlist; batch album and artist reads are gone, and album objects have no label. Spotify supplies no album genres, so imported albums start Unsorted until genre tagging or the owner sorts them.
 - **Setup guide.** Settings has a step-by-step guide: Premium, create the app with "Web API", the exact redirect URI with a copy button (HTTPS, or `http://127.0.0.1` with a port; never localhost), User Management, then the credentials and Connect. It also explains each error people hit, with its fix: INVALID_CLIENT, a redirect mismatch, a 403 for an account missing from the allowlist, lapsed Premium, a revoked or expired token, and cancelled consent.
 - **Tests** use `tests/fakes/spotify_server.py`, a fake accounts service and Web API that reproduces each of those errors.
 - **Later:** Spotify's extended streaming history export (a JSON upload) can back-fill old listening.

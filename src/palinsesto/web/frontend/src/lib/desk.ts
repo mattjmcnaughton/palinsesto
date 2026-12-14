@@ -2,16 +2,10 @@
 // The candidate engine and the weekly rules run on the server
 // (palinsesto/domains/rotation.py); the browser only displays their results.
 
-export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp";
-export type GenreId =
-  | "jazz"
-  | "electronic"
-  | "rnb"
-  | "rock"
-  | "folk"
-  | "ambient"
-  | "hiphop"
-  | "unsorted";
+export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
+/** A lowercase slug such as "jazz" or "afrobeat". The list grows as albums are
+ *  tagged from MusicBrainz; GENRES names the ones Palinsesto started with. */
+export type GenreId = string;
 export type Lane = "current" | "first" | "gold" | "recurrent" | "pick" | "manual";
 export type Verdict = "heavy" | "keep" | "pulled";
 
@@ -102,19 +96,23 @@ export interface SpotifyStatus {
   /** Connected before sync read saved albums and playlists: Connect again once. */
   needs_reconnect?: boolean;
 }
-/** The latest library sync, a background job. Counts grow as it runs. */
-export interface SyncRun {
+/** The latest run of a background job. Counts grow as it runs. */
+export interface JobRun<K extends string = string> {
   id: string;
   state: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   steps: number;
-  counts: Partial<
-    Record<"saved_albums" | "playlists" | "playlists_read" | "playlist_albums" | "imported", number>
-  >;
+  counts: Partial<Record<K, number>>;
   /** A safe code such as "spotify_token_revoked" or "interrupted". */
   error_code: string | null;
   created_at: string;
   finished_at: string | null;
 }
+/** The latest library sync. */
+export type SyncRun = JobRun<
+  "saved_albums" | "playlists" | "playlists_read" | "playlist_albums" | "imported"
+>;
+/** The latest MusicBrainz genre tagging of Unsorted albums. */
+export type TagRun = JobRun<"checked" | "matched" | "sorted">;
 export interface MixSettings {
   guidance: string;
   discovery: number;
@@ -140,6 +138,7 @@ export interface Desk {
   checks: Check[];
   spotify: SpotifyStatus;
   sync: SyncRun | null;
+  tagging: TagRun | null;
 }
 
 export const GENRES: { id: GenreId; name: string }[] = [
@@ -150,9 +149,30 @@ export const GENRES: { id: GenreId; name: string }[] = [
   { id: "folk", name: "Folk" },
   { id: "ambient", name: "Ambient" },
   { id: "hiphop", name: "Hip-hop" },
+  { id: "reggae", name: "Reggae" },
   { id: "unsorted", name: "Unsorted" },
 ];
-export const genreName = (id: GenreId) => GENRES.find((g) => g.id === id)?.name ?? id;
+const known = new Set(GENRES.map((g) => g.id));
+export const genreName = (id: GenreId) => {
+  const found = GENRES.find((g) => g.id === id)?.name;
+  if (found) return found;
+  const words = id.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+/** A genre's colour: the palette for the named genres, a stable muted hue for
+ *  any other, so a new genre keeps its colour from screen to screen. */
+export const genreColor = (id: GenreId) => {
+  if (known.has(id)) return `var(--g-${id})`;
+  let hue = 0;
+  for (const ch of id) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${hue} 45% 70%)`;
+};
+/** These genres without repeats: the named ones in their order, then the rest A to Z. */
+export const genresOf = (genres: Iterable<GenreId>) => {
+  const used = new Set(genres);
+  const rest = [...used].filter((g) => !known.has(g)).sort();
+  return [...GENRES.map((g) => g.id).filter((g) => used.has(g)), ...rest];
+};
 
 export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: string }[] = [
   {
@@ -202,10 +222,13 @@ export const SERVICE_NAMES: Record<ServiceId, string> = {
   apple: "Apple Music",
   tidal: "Tidal",
   bandcamp: "Bandcamp",
+  musicbrainz: "MusicBrainz",
 };
 export const SERVICE_ORDER: ServiceId[] = ["spotify", "apple", "tidal", "bandcamp"];
 
-export const syncing = (d: Desk) => d.sync?.state === "queued" || d.sync?.state === "running";
+const active = (run: JobRun | null) => run?.state === "queued" || run?.state === "running";
+export const syncing = (d: Desk) => active(d.sync);
+export const tagging = (d: Desk) => active(d.tagging);
 
 export const currentWeek = (d: Desk) => d.weeks[d.weeks.length - 1];
 export const weekNumber = (d: Desk, w: Week) => d.week_numbers[w.id];

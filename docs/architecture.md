@@ -20,9 +20,11 @@ integrations/ (provider transport and payload mapping, used by services)
 | `services/desk.py` | Reads and writes the desk. Each write locks the Workspace row, applies one change and returns the whole desk with candidates and checks. |
 | `services/spotify.py` | The Workspace's Spotify connection: sealed credentials, Connect, token refresh, search, import and send, and the library sync job's step handler (saved albums, then the owner's own playlists, then their albums). Stores blocking failures as safe error codes on the connection. |
 | `services/jobs.py`, `repositories/jobs.py` | Background jobs copied from Accanto: the lifespan starts one `JobRunner`, which claims queued `job_run` rows with a lease on the database clock and runs one bounded step each. A claim counter fences a superseded step; a step cancelled at shutdown releases its claim, and a crashed one reads as interrupted after `JOB_STALE_AFTER`. Steps resume from the run's `cursor` and must be safe to repeat. |
+| `services/sources.py`, `domains/genres.py` | MusicBrainz, ListenBrainz and Wikidata: the genre tagging job's step handler (Unsorted albums, a bounded batch per step, resumed from the last album ID) and the lookups the source tools use. `domains/genres.py` folds MusicBrainz genre votes into one genre slug. |
+| `integrations/pacing.py`, `integrations/musicbrainz.py`, `listenbrainz.py`, `wikidata.py` | One pacer per open database and process, shared by jobs and tools: one request at a time, a second apart, Retry-After honoured, Palinsesto's User-Agent. Failures are `<source>_busy` or `<source>_unavailable`. Wikidata queries take only validated IDs and years, never free text. |
 | `integrations/spotify.py` | `SpotifyAccounts` (authorize URL, token endpoint) and `SpotifyApi` (the Web API endpoints used). Maps every failure to a code in `ERRORS`. |
 | `domains/picks.py` | The Picks lane: a Pick beats the engine's lane until the album is logged in a week that closed after the pick day. |
-| `services/tools.py` | The tool catalog: reads, and writes that only draft Proposals and Memories. Wraps third-party text as `untrusted` and the owner's own as `owner_text`. |
+| `services/tools.py` | The tool catalog: reads (the desk, Library, log book, Spotify, and the sources: `match_albums`, `musicbrainz_album`, `albums_for_genre`, `similar_artists`, `awards`), and writes that only draft Proposals and Memories. Wraps third-party text as `untrusted` and the owner's own as `owner_text`. |
 | `services/producer.py`, `producer_turns.py` | Owner-only actions (apply or dismiss Proposals, keep Memories, the 30-day conversation) and the streamed turn (SSE), one per User at a time with a daily cap. |
 | `agents/producer.py`, `services/openrouter.py` | The pydantic-ai agent and its prompt, on the User's OpenRouter key with `zdr` and `data_collection: deny`. `PRODUCER_MODEL=stub` runs a deterministic model, refused on public origins. |
 | `services/api_keys.py`, `services/model_keys.py` | `pal_` API keys stored as SHA-256 digests; the User's sealed OpenRouter key, provisioned by `python -m palinsesto.model_keys`. |
@@ -35,7 +37,7 @@ integrations/ (provider transport and payload mapping, used by services)
 ## Data model
 
 - `app_user` (issuer, subject) and `workspace` (unique `owner_id`, time zone, policy as JSONB).
-- `artist`, `album`, `album_artist` (ordered credits) and `service_link` (a child of exactly one album or artist; one link per record and service; one record per Workspace, service and ref).
+- `artist`, `album`, `album_artist` (ordered credits) and `service_link` (a child of exactly one album or artist; one link per record and service; one record per Workspace, service and ref). `musicbrainz` links hold release group and artist MBIDs (migration 0005).
 - `week` (Monday start, `closed_at`, last `sent` export, `skipped` album UUIDs) with a partial unique index allowing one open week per Workspace; `log_entry` (position, lane, reason, verdict, note).
 - `service_connection` (one per Workspace and service: client ID, Fernet-sealed secret JSON, state, error code, granted scopes) and `service_authorization` (single-use, browser-bound Connect state and PKCE verifier). `listening_signals` is no longer read and waits for a contract migration to drop it.
 - `job_run` (Workspace, kind, state, lease `claimed_at`, `claims` fencing counter, summed `counts`, resume `cursor`, safe `error_code`) with a partial unique index allowing one queued or running run per Workspace and kind.
@@ -44,6 +46,7 @@ integrations/ (provider transport and payload mapping, used by services)
 
 ## Testing boundaries
 
-- `tests/unit`: the domain engine on hand-built desks, OIDC token validation with the synthetic provider, and the Spotify client against the fake server.
+- `tests/unit`: the domain engine on hand-built desks, genre folding, the source pacer, OIDC token validation with the synthetic provider, and the Spotify client against the fake server.
+- `tests/fakes/music_sources.py`: a fake MusicBrainz, ListenBrainz Labs and Wikidata, with a `busy` switch, used by `tests/integration/test_sources.py`.
 - `tests/integration`: the HTTP API on real Postgres, signing in through the synthetic OIDC fixture and connecting to the fake Spotify, including every setup error.
 - Storybook renders every screen without a backend. Its desk fixture is produced by the backend from the prototype's seed (`just storybook-fixture`), so stories show the engine's real candidates and checks.

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import and_, case, func, select, text, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.models import jobs as j
@@ -226,28 +227,34 @@ async def cancel(session, workspace_id: int, run_uuid: UUID) -> bool:
     return cancelled is not None
 
 
+def _public(stale_after: float):
+    interrupted = expired(stale_after)
+    return (
+        r.c.uuid,
+        r.c.kind,
+        case((interrupted, "failed"), else_=r.c.state).label("state"),
+        r.c.steps,
+        r.c.counts,
+        case((interrupted, "interrupted"), else_=r.c.error_code).label("error_code"),
+        r.c.created_at,
+        case((interrupted, lease_end(stale_after)), else_=r.c.finished_at).label(
+            "finished_at"
+        ),
+    )
+
+
 async def latest(session, workspace_id: int, kind: str, *, stale_after: float):
     """Read the latest run, showing expired leases as interrupted without writing."""
-    interrupted = expired(stale_after)
-    row = (
-        await session.execute(
-            select(
-                r.c.uuid,
-                r.c.kind,
-                case((interrupted, "failed"), else_=r.c.state).label("state"),
-                r.c.steps,
-                r.c.counts,
-                case((interrupted, "interrupted"), else_=r.c.error_code).label(
-                    "error_code"
-                ),
-                r.c.created_at,
-                case(
-                    (interrupted, lease_end(stale_after)), else_=r.c.finished_at
-                ).label("finished_at"),
-            )
-            .where(r.c.workspace_id == workspace_id, r.c.kind == kind)
-            .order_by(r.c.id.desc())
-            .limit(1)
-        )
-    ).one_or_none()
-    return dict(row._mapping) if row else None
+    found = await latest_each(session, workspace_id, (kind,), stale_after=stale_after)
+    return found.get(kind)
+
+
+async def latest_each(session, workspace_id: int, kinds, *, stale_after: float):
+    """The latest run of each kind, in one statement: {kind: run}."""
+    rows = await session.execute(
+        select(*_public(stale_after))
+        .where(r.c.workspace_id == workspace_id, r.c.kind.in_(kinds))
+        .ext(distinct_on(r.c.kind))
+        .order_by(r.c.kind, r.c.id.desc())
+    )
+    return {row.kind: dict(row._mapping) for row in rows}

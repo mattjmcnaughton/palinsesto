@@ -23,10 +23,13 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
+from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.jobs import JobRunner
+from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
+from tests.fakes import music_sources
 from tests.fakes import spotify_server as spotify
 from tests.oidc_fixture import SyntheticOIDC
 
@@ -54,12 +57,21 @@ class Harness:
             spotify_accounts_url=spotify.ACCOUNTS,
             spotify_api_url=spotify.API,
             producer_model="stub",
+            musicbrainz_url=music_sources.MUSICBRAINZ,
+            listenbrainz_url=music_sources.LISTENBRAINZ,
+            wikidata_sparql_url=music_sources.WIKIDATA_SPARQL,
+            wikidata_api_url=music_sources.WIKIDATA_API,
         )
         app = self.app = create_app()
         app.state.auth_settings = self.config
         app.state.sessions = self.sessions
         self.spotify_transport = httpx.ASGITransport(app=self.spotify.app)
         app.state.spotify_transport = self.spotify_transport
+        self.sources = music_sources.FakeSources()
+        app.state.sources_transport = httpx.ASGITransport(app=self.sources.app)
+        # No pause between calls to the fake; the real services get one a second.
+        app.state.sources_interval = 0
+        app.state.sources_busy_pause = 0
         app.state.oidc_provider = OIDCProvider(
             self.config, transport=httpx.MockTransport(self.oidc_request)
         )
@@ -131,7 +143,10 @@ class Harness:
 
     async def run_jobs(self):
         """Advance queued job runs until none is left, as the lifespan runner would."""
-        handlers = {SYNC_KIND: sync_step(connection_for(self.app))}
+        handlers = {
+            SYNC_KIND: sync_step(connection_for(self.app)),
+            TAG_KIND: tag_step(sources_for(self.app)),
+        }
         runner = JobRunner(self.config, self.sessions, handlers)
         while await runner.tick():
             await runner.registry.join()

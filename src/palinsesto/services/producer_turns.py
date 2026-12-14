@@ -138,9 +138,12 @@ class Run:
 class ProducerTurns:
     """One per application: holds the in-flight claims."""
 
-    def __init__(self, config, sessions, spotify, *, model_resolver=resolve_model):
-        # spotify(): a SpotifyConnection; read per turn so tests can swap it.
+    def __init__(
+        self, config, sessions, spotify, sources, *, model_resolver=resolve_model
+    ):
+        # spotify() and sources(): read per turn so tests can swap them.
         self.config, self.sessions, self.spotify = config, sessions, spotify
+        self.sources = sources
         self.resolve_model = model_resolver
         self.in_flight: set[int] = set()
         self.agent = build_producer(specs())
@@ -268,7 +271,11 @@ class ProducerTurns:
     async def _run(self, turn: Turn, run: Run):
         drafted: list[dict] = []
         context = ToolContext(
-            self.sessions, turn.actor, turn.workspace_uuid, self.spotify()
+            self.sessions,
+            turn.actor,
+            turn.workspace_uuid,
+            self.spotify(),
+            self.sources(),
         )
 
         async def call_tool(name: str, arguments: dict) -> dict:

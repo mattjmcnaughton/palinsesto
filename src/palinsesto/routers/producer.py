@@ -17,6 +17,7 @@ from sqlalchemy import select
 from palinsesto.db import async_session
 from palinsesto.models.accounts import workspaces
 from palinsesto.routers.authentication import Session, Token
+from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection, connection_for
 from palinsesto.services import api_keys, producer
 from palinsesto.services.access import AuthenticatedActor, RejectionError
@@ -42,6 +43,7 @@ def turns(request: Request):
             sessions_of(request),
             # Only app state, never this request, outlives the request.
             lambda: connection_for(request.app),
+            lambda: sources_for(request.app),
         )
     return state.producer_turns
 
@@ -159,7 +161,13 @@ async def own_workspace(sessions, actor: AuthenticatedActor) -> UUID:
 
 
 def tool_context(request: Request, actor: AuthenticatedActor, workspace: UUID):
-    return ToolContext(sessions_of(request), actor, workspace, connection(request))
+    return ToolContext(
+        sessions_of(request),
+        actor,
+        workspace,
+        connection(request),
+        sources_for(request.app),
+    )
 
 
 @router.get("/api/tools")

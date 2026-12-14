@@ -31,10 +31,12 @@ src/palinsesto/
   config.py              # Settings from environment variables
   oidc.py                # Auth0 (OIDC) code flow, copied from Accanto
   domains/rotation.py    # Pure: candidate engine and weekly rules
+  domains/genres.py      # Pure: MusicBrainz genre votes to one genre slug
   integrations/spotify.py  # Spotify accounts and Web API client
+  integrations/musicbrainz.py, listenbrainz.py, wikidata.py  # Open sources, paced by pacing.py
   models/                # SQLAlchemy tables: accounts, catalog, weeks, connections
   repositories/desk.py   # Reads and catalog writes
-  services/              # access (sessions, ownership), browser_auth, desk, spotify
+  services/              # access (sessions, ownership), browser_auth, desk, spotify, sources
   routers/               # HTTP: browser_auth, desk, spotify, health
   dtos/                  # Pydantic request bodies
   web/frontend/          # React app; stories in src/stories
@@ -42,6 +44,7 @@ tests/
   unit/                  # Domain, OIDC and Spotify client (fake server)
   integration/           # Real Postgres with the OIDC fixture and fake Spotify
   fakes/spotify_server.py  # Fake Spotify accounts service and Web API
+  fakes/music_sources.py   # Fake MusicBrainz, ListenBrainz and Wikidata
 ```
 
 ## Key Conventions
@@ -51,6 +54,7 @@ tests/
 - **Catalog first:** albums and artists are Palinsesto's records; Spotify is a `service_link` child row. Weeks and log entries never store a service ID.
 - **Secrets:** the Spotify client secret and refresh token are sealed with Fernet (`CONNECTION_SECRET_KEY`) and never returned or logged. Spotify failures become safe error codes (`integrations/spotify.ERRORS`).
 - **Integrations** live in `integrations/<provider>.py` and are tested against a fake server in `tests/fakes/`. Mark tests that reach a real service `@pytest.mark.external`.
+- **Open sources** (MusicBrainz, ListenBrainz, Wikidata) go through `integrations/pacing.py`: one request a second per service, Palinsesto's User-Agent, Retry-After honoured. Never call them in a loop outside it.
 - **Producer, MCP and API keys:** one tool catalog (`services/tools.py`) serves the Producer, `/api/tools` and `/mcp`. Agent writes only draft Proposals; the owner applies them in the browser. The Producer runs on each User's own OpenRouter key with zero data retention.
 - **DTOs** are Pydantic models for API I/O, separate from database tables.
 - Use synthetic data only in fixtures, stories and screenshots.

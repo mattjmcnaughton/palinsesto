@@ -5,6 +5,8 @@ import {
   type Album,
   type Candidate,
   GENRES,
+  genreColor,
+  genresOf,
   LANES,
   artistNames,
   currentWeek,
@@ -413,11 +415,7 @@ export function ProgramLog({ sel, setSel }: Selection) {
           {artistNames(desk, a)}
           <em>{a.title}</em>
         </span>
-        <i
-          className="dot"
-          style={{ background: `var(--g-${a.genre})` }}
-          title={genreName(a.genre)}
-        />
+        <i className="dot" style={{ background: genreColor(a.genre) }} title={genreName(a.genre)} />
         <span className="cat" title={e.reason}>
           {laneCode(e.lane)}
         </span>
@@ -593,13 +591,13 @@ export function MeterBridge({ sel, setSel, ghost }: Selection) {
       </div>
       <div className="sec">
         <h3>Genres</h3>
-        {GENRES.map((g) => {
-          const sec = items.filter((a) => a.genre === g.id).reduce((x, a) => x + a.seconds, 0);
-          if (g.id === "unsorted" && !sec) return null;
+        {genresOf([...GENRES.map((g) => g.id), ...items.map((a) => a.genre)]).map((g) => {
+          const sec = items.filter((a) => a.genre === g).reduce((x, a) => x + a.seconds, 0);
+          if ((g === "unsorted" || !GENRES.some((n) => n.id === g)) && !sec) return null;
           return (
-            <div key={g.id} className="meter">
-              <span>{g.name}</span>
-              {segs(Math.round((sec / t) * 10), `var(--g-${g.id})`)}
+            <div key={g} className="meter">
+              <span>{genreName(g)}</span>
+              {segs(Math.round((sec / t) * 10), genreColor(g))}
               <span className="v">{Math.round((sec / t) * 100)}%</span>
             </div>
           );

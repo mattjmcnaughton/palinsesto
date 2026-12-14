@@ -14,7 +14,10 @@ from sqlalchemy import (
 
 from palinsesto.models.accounts import created_at, table
 
-SERVICES = ("spotify", "apple", "tidal", "bandcamp")
+# Where an album plays, plus MusicBrainz, the open database whose IDs link a
+# record to its genres (MusicBrainz), similar artists (ListenBrainz) and awards
+# (Wikidata). A MusicBrainz album ref is a release group MBID.
+SERVICES = ("spotify", "apple", "tidal", "bandcamp", "musicbrainz")
 MATCHED_BY = ("import", "upc", "search", "manual")
 
 

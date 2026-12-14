@@ -11,7 +11,7 @@
  * and are logged to the browser console.
  */
 import { http, HttpResponse, delay } from "msw";
-import type { Desk, SpotifyErrorCode, SpotifyStatus, SyncRun } from "../../lib/desk";
+import type { Desk, SpotifyErrorCode, SpotifyStatus, SyncRun, TagRun } from "../../lib/desk";
 import type { Message, Overview } from "../../lib/producer";
 import fixture from "./desk.json";
 
@@ -174,7 +174,7 @@ export function mockApi(options: Options = {}) {
       await delay(300);
       const body = typeof desk === "string" ? demoDesk : desk;
       return HttpResponse.json(
-        path === "/spotify/sync" && request.method === "POST"
+        (path === "/spotify/sync" || path === "/sources/tags") && request.method === "POST"
           ? { job: { id: "00000000-0000-4000-8000-000000000001", created: true }, desk: body }
           : body,
       );
@@ -194,6 +194,37 @@ export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk 
       created_at: "2026-11-20T07:40:00+00:00",
       finished_at: null,
       ...sync,
+    },
+  };
+}
+
+/** The demo desk after MusicBrainz tagging: the open week's first albums get
+ *  genres beyond the original seven, and a few others are still Unsorted. */
+export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {
+  const week = demoDesk.weeks[demoDesk.weeks.length - 1];
+  const retagged: Record<string, string> = {};
+  for (const [i, genre] of ["reggae", "afrobeat", "city-pop"].entries()) {
+    const entry = week.entries[i];
+    if (entry) retagged[entry.album_id] = genre;
+  }
+  const rest = Object.keys(demoDesk.albums).filter((id) => !retagged[id]);
+  for (const id of rest.slice(-6)) retagged[id] = "unsorted";
+  return {
+    ...demoDesk,
+    albums: Object.fromEntries(
+      Object.entries(demoDesk.albums).map(([id, a]) => [
+        id,
+        { ...a, genre: retagged[id] ?? a.genre },
+      ]),
+    ),
+    tagging: {
+      id: "00000000-0000-4000-8000-000000000002",
+      steps: 3,
+      counts: {},
+      error_code: null,
+      created_at: "2026-12-14T07:40:00+00:00",
+      finished_at: null,
+      ...tagging,
     },
   };
 }

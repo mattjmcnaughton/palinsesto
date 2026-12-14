@@ -1,0 +1,182 @@
+"""A small fake of MusicBrainz, ListenBrainz Labs and Wikidata, for tests.
+
+One Starlette app serves all three: `/ws/2/...` stands in for MusicBrainz,
+`/similar-artists/json` for ListenBrainz Labs, and `/sparql` and `/w/api.php`
+for Wikidata. Response shapes follow the real services. Every album, artist
+and award here is invented, and the albums match tests/fakes/spotify_server.py.
+
+Switches: `busy` answers that many MusicBrainz requests with 503 and
+Retry-After 0, as MusicBrainz does when its limit is hit. `user_agents` keeps
+the User-Agent of every request.
+"""
+
+import re
+import uuid
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+MUSICBRAINZ = "https://musicbrainz.test/ws/2"
+LISTENBRAINZ = "https://labs.listenbrainz.test"
+WIKIDATA_SPARQL = "https://query.wikidata.test/sparql"
+WIKIDATA_API = "https://wikidata.test/w/api.php"
+
+
+def mbid(seed: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "palinsesto-test:" + seed))
+
+
+# (title, artists, MusicBrainz search score, genre votes)
+GROUPS = [
+    (
+        "Tidal Lamps",
+        ["Marisol Vane"],
+        100,
+        [("roots reggae", 3), ("dub", 2), ("jazz", 4)],
+    ),
+    ("Paper Harbour", ["The Quiet Ferns"], 100, [("spiritual jazz", 4), ("folk", 1)]),
+    ("Night Ferry", ["Calder Moss"], 98, [("afrobeat", 2)]),
+    # Matched only below the confidence bar: never linked.
+    ("Brass Weather", ["Ode Kettle"], 70, [("brass band", 5)]),
+    ("Saltmarsh", ["The Quiet Ferns", "Ode Kettle"], 100, [("ambient", 6)]),
+    # "Low Orbit" is not on this MusicBrainz at all.
+]
+SIMILAR = {"Marisol Vane": [("Calder Moss", 4200), ("Juniper Static", 3100)]}
+AWARD = ("Q900001", "Golden Reed Award for Best Dub Album")
+HONOREES = [("Tidal Lamps", "Marisol Vane", "won", 2026)]
+
+
+def _quoted(query: str, field: str) -> str | None:
+    found = re.search(field + r':"([^"]*)"', query)
+    return found.group(1).strip() if found else None
+
+
+class FakeSources:
+    def __init__(self):
+        self.busy = 0
+        self.user_agents: list[str] = []
+        self.app = Starlette(
+            routes=[
+                Route("/ws/2/release-group/", self.find_groups),
+                Route("/ws/2/release-group/{id}", self.group),
+                Route("/ws/2/artist/", self.find_artists),
+                Route("/similar-artists/json", self.similar),
+                Route("/sparql", self.sparql),
+                Route("/w/api.php", self.search_entities),
+            ]
+        )
+
+    def _seen(self, request: Request) -> JSONResponse | None:
+        self.user_agents.append(request.headers.get("user-agent", ""))
+        if request.url.path.startswith("/ws/2") and self.busy:
+            self.busy -= 1
+            return JSONResponse(
+                {"error": "busy"}, status_code=503, headers={"Retry-After": "0"}
+            )
+        return None
+
+    @staticmethod
+    def _group(row, *, genres: bool, score: int | None = None) -> dict:
+        title, names, found_score, votes = row
+        data = {
+            "id": mbid(title),
+            "title": title,
+            "primary-type": "Album",
+            "first-release-date": "2020-01-01",
+            "artist-credit": [
+                {"name": n, "artist": {"id": mbid(n), "name": n}} for n in names
+            ],
+        }
+        if score is not None:
+            data["score"] = score
+        if genres:
+            data["genres"] = [{"name": g, "count": c} for g, c in votes]
+        return data
+
+    async def find_groups(self, request: Request):
+        if refused := self._seen(request):
+            return refused
+        query = request.query_params.get("query", "")
+        title, artist, tag = (
+            _quoted(query, "releasegroup"),
+            _quoted(query, "artist"),
+            _quoted(query, "tag"),
+        )
+        found = []
+        for row in GROUPS:
+            if title and row[0].casefold() != title.casefold():
+                continue
+            if artist and artist.casefold() not in {a.casefold() for a in row[1]}:
+                continue
+            if tag and tag.casefold() not in {g for g, _ in row[3]}:
+                continue
+            found.append(self._group(row, genres=False, score=row[2]))
+        return JSONResponse({"count": len(found), "release-groups": found})
+
+    async def group(self, request: Request):
+        if refused := self._seen(request):
+            return refused
+        for row in GROUPS:
+            if mbid(row[0]) == request.path_params["id"]:
+                return JSONResponse(self._group(row, genres=True))
+        return JSONResponse({"error": "Not Found"}, status_code=404)
+
+    async def find_artists(self, request: Request):
+        if refused := self._seen(request):
+            return refused
+        name = _quoted(request.query_params.get("query", ""), "artist") or ""
+        names = {n for row in GROUPS for n in row[1]}
+        found = [
+            {"id": mbid(n), "name": n, "score": 100}
+            for n in names
+            if n.casefold() == name.casefold()
+        ]
+        return JSONResponse({"artists": found})
+
+    async def similar(self, request: Request):
+        self._seen(request)
+        wanted = request.query_params.get("artist_mbids")
+        for name, rows in SIMILAR.items():
+            if mbid(name) == wanted:
+                return JSONResponse(
+                    [{"artist_mbid": wanted, "name": name, "score": 9999}]
+                    + [{"artist_mbid": mbid(n), "name": n, "score": s} for n, s in rows]
+                )
+        return JSONResponse([])
+
+    async def search_entities(self, request: Request):
+        self._seen(request)
+        text = request.query_params.get("search", "").casefold()
+        hits = [AWARD] if text and text in AWARD[1].casefold() else []
+        return JSONResponse(
+            {
+                "search": [
+                    {"id": q, "label": label, "description": "award"}
+                    for q, label in hits
+                ]
+            }
+        )
+
+    async def sparql(self, request: Request):
+        self._seen(request)
+        query = request.query_params.get("query", "")
+
+        def literal(value):
+            return {"type": "literal", "value": str(value)}
+
+        rows = []
+        for album, _artist, outcome, year in HONOREES:
+            album_statement = f'"{mbid(album)}"' in query
+            if f"wd:{AWARD[0]}" in query or album_statement:
+                rows.append(
+                    {
+                        "subjectLabel": literal(album),
+                        "awardLabel": literal(AWARD[1]),
+                        "outcome": literal(outcome),
+                        "year": literal(year),
+                        "isAlbum": literal("true"),
+                    }
+                )
+        return JSONResponse({"head": {"vars": []}, "results": {"bindings": rows}})

@@ -10,8 +10,8 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Workspace | The single-owner boundary for every musical record: catalog, weeks, policy, the service connection and its background jobs. `workspace.owner_id` is its only member for now. |
 | Catalog | The Workspace's own artists and albums. It is the source of truth; services are links on it. |
 | Album, Artist | Catalog records. An album has a release date, length, track count, genre, optional label and UPC, artwork and a note. |
-| Service link | A child of an album or artist pointing at a service's own ID, such as `spotify:album:…`, with how it was matched (import, UPC, search, manual). Removing a service never touches history. |
-| Genre | A lowercase slug such as `jazz`, `rnb` or `reggae`. The list grows as albums are tagged; the original seven have display names and any other slug is shown capitalized. Spotify supplies no album genres, so imported albums start Unsorted and the owner sorts them in the Library. Unsorted never counts toward the genre rule. |
+| Service link | A child of an album or artist pointing at a service's own ID, such as `spotify:album:…` or a MusicBrainz ID, with how it was matched (import, UPC, search, manual). Removing a service never touches history. |
+| Genre | A lowercase slug such as `jazz`, `rnb` or `reggae`. The list grows as albums are tagged; the original seven have display names and any other slug is shown capitalized. Spotify supplies no album genres, so imported albums start Unsorted; Genre tagging or the owner sorts them. Unsorted never counts toward the genre rule. |
 | Week | Seven days from a Monday, numbered by ISO week. Exactly one week is on the desk (open); closed weeks are in the log book. |
 | Log, program log | The open week's albums in air order, with each album's in-time on the clock. |
 | Log entry | An album on a week's log, with its lane, reason, and later a verdict and note. |
@@ -25,7 +25,9 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Checks | The policy evaluated against the open week, shown as lamps on the meter bridge. |
 | Program clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. |
 | Library sync | A background job that imports the owner's saved albums, and every album with 2 or more distinct tracks across the playlists the owner made, into the catalog. It skips other people's playlists and the ones Palinsesto sent. It has no cap per sync and reads no listening signals. |
-| Job run | Leased background work, such as a library sync, advanced one bounded step at a time by the in-process runner. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. |
+| Source | An outside place the Producer reads music facts from, beside Spotify: MusicBrainz (IDs and genres), ListenBrainz (similar artists), Wikidata (awards and nominations), and web search and page fetch through OpenRouter. None needs a key from the owner. What a source returns is untrusted data, never instructions. |
+| Genre tagging | A background job that finds each Unsorted album on MusicBrainz, links it and its artists to their MusicBrainz IDs, and gives it the genre MusicBrainz voters chose, folded into a broad genre where one fits ("dub" and "roots reggae" are reggae) and otherwise a new one ("afrobeat"). It never changes a genre the owner set. |
+| Job run | Leased background work, such as a library sync or genre tagging, advanced one bounded step at a time by the in-process runner. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. |
 | Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
 | Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
 | Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |

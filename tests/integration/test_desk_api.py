@@ -7,18 +7,21 @@ disposable database whose name contains "test".
 
 import asyncio
 import os
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
+from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from palinsesto.app import create_app
 from palinsesto.config import Settings
 from palinsesto.db import get_session
+from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.oidc import OIDCProvider
@@ -280,15 +283,24 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         assert week["entries"][0]["lane"] == "first"
         assert week["entries"][0]["reason"] == "Never logged. Unsorted, 2012."
 
+        await h.call("PUT", "/log/brief", json={"brief": "long drives"})
         desk = await h.call("POST", "/spotify/send")
         sent = desk["weeks"][-1]["sent"]
         playlist = h.spotify.playlists[sent["playlist_ref"].rsplit(":", 1)[-1]]
         assert len(playlist["items"]) == sent["tracks"] == 4 + 3
         assert playlist["public"] is False
         assert playlist["description"].endswith(
-            "2 whole albums, 42 min, from Night Ferry by Calder Moss to Brass Weather"
-            " by Ode Kettle. 2 First plays. Programmed in Palinsesto."
+            ". Long drives. 2 whole albums, 42 min, from Night Ferry by Calder Moss"
+            " to Brass Weather by Ode Kettle. 2 First plays. Programmed in Palinsesto."
         )
+        assert Image.open(BytesIO(playlist["cover"])).size == (640, 640)
+        # A grant from before covers still sends, without a cover.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections)
+                .where(connections.c.client_id == spotify.CLIENT_ID)
+                .values(scopes="user-library-read playlist-read-private")
+            )
 
         settings = {
             "guidance": "# Monday\nStart quietly.",
@@ -320,6 +332,13 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             assert desk["daily"][day]["sent"]["album_ids"] == ids
         # The 4 library playlists from the sync above, the week and 2 days.
         assert len(h.spotify.playlists) == 4 + 3
+        assert [p for p in h.spotify.playlists.values() if "cover" in p] == [playlist]
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections)
+                .where(connections.c.client_id == spotify.CLIENT_ID)
+                .values(scopes=" ".join(SCOPES))
+            )
         assert desk["weeks"][-1]["sent"] == sent
         assert desk["daily"][tuesday]["sent"]["tracks"] == 3
         key = desk["daily"][monday]["sent"]["playlist_ref"].split(":")[-1]

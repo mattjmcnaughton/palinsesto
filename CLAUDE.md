@@ -32,6 +32,7 @@ src/palinsesto/
   oidc.py                # Auth0 (OIDC) code flow, copied from Accanto
   domains/rotation.py    # Pure: candidate engine and weekly rules
   domains/genres.py      # Pure: MusicBrainz genre votes to one genre slug
+  domains/show_sheet.py  # Pure: a sent playlist's description and clock cover
   integrations/spotify.py  # Spotify accounts and Web API client
   integrations/musicbrainz.py, listenbrainz.py, wikidata.py  # Open sources, paced by pacing.py
   models/                # SQLAlchemy tables: accounts, catalog, weeks, connections

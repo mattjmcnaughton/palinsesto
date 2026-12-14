@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
+import structlog
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, insert, select, update
 
@@ -36,6 +37,8 @@ from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services.access import RejectionError, digest, owned_workspace
 from palinsesto.services.jobs import Step, StepError
+
+log = structlog.get_logger(__name__)
 
 CALLBACK_PATH = "/api/spotify/callback"
 # Errors that need the owner to act; the connection stays in error until they do.
@@ -428,11 +431,12 @@ class SpotifyConnection:
         workspace_uuid,
         name: str,
         description: str,
+        cover: bytes,
         album_refs: list[str],
         previous: str | None,
     ):
         """Create or replace a private playlist with every track in order, and
-        describe it with the show sheet's story."""
+        give it the show sheet's story and cover."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         tracks: list[str] = []
         for ref in album_refs:
@@ -445,6 +449,15 @@ class SpotifyConnection:
                 workspace, api.create_playlist(name, description)
             )
         await self._call(workspace, api.replace_playlist(playlist, tracks))
+        async with self.sessions() as session:
+            row = await require_connection(session, workspace["id"])
+        # A grant from before covers sends without one until the owner reconnects.
+        if "ugc-image-upload" in (row["scopes"] or "").split():
+            try:
+                await api.upload_cover(playlist, cover)
+            except SpotifyError as error:
+                # The tracks are already in; a missing cover is not worth failing for.
+                log.warning("spotify_cover_failed", code=error.code)
         return playlist, len(tracks)
 
 

@@ -4,6 +4,7 @@ Every write locks the Workspace row, applies one change, and returns the whole
 desk again, so the browser never reconciles partial state.
 """
 
+import asyncio
 from dataclasses import asdict, fields
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -24,7 +25,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from palinsesto.config import settings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
-from palinsesto.domains.show_sheet import Slot, day_story
+from palinsesto.domains.show_sheet import Slot, day_cover, day_story
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
@@ -314,12 +315,15 @@ async def send_daily(session, actor, workspace_uuid, day: date, spotify):
             )
             for i in ids
         ]
+        hours = (await repo.mix_settings(session, workspace["id"]))["hours"]
+        cover = await asyncio.to_thread(day_cover, day, slots, hours)
         previous = (mix["sent"] or {}).get("playlist_ref")
         playlist, tracks = await spotify.send(
             actor,
             workspace_uuid,
             f"Palinsesto, {day:%A %d %b %Y}",
             day_story(day, slots),
+            cover,
             [linked[i]["ref"] for i in ids],
             previous,
         )

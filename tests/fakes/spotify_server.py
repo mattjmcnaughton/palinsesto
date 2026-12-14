@@ -157,6 +157,7 @@ class FakeSpotify:
                 Route("/v1/search", self.search),
                 Route("/v1/me/playlists", self.create_playlist, methods=["POST"]),
                 Route("/v1/playlists/{id}", self.describe, methods=["PUT"]),
+                Route("/v1/playlists/{id}/images", self.upload_cover, methods=["PUT"]),
                 Route(
                     "/v1/playlists/{id}/items",
                     self.playlist_items,
@@ -398,6 +399,23 @@ class FakeSpotify:
             return error(400, "Invalid description")
         self.playlists[request.path_params["id"]]["description"] = description
         return Response(status_code=200)
+
+    async def upload_cover(self, request):
+        """Spotify takes a base64 JPEG body of at most 256 KB."""
+        refused = self.refuse(request)
+        if refused:
+            return refused
+        body = await request.body()
+        if request.headers.get("content-type") != "image/jpeg" or len(body) > 256_000:
+            return error(400, "Invalid image")
+        try:
+            jpeg = base64.b64decode(body, validate=True)
+        except ValueError:
+            return error(400, "Invalid base64")
+        if not jpeg.startswith(b"\xff\xd8"):
+            return error(400, "Not a JPEG")
+        self.playlists[request.path_params["id"]]["cover"] = jpeg
+        return Response(status_code=202)
 
     async def playlist_items(self, request):
         refused = self.refuse(request)

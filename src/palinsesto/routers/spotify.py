@@ -3,6 +3,7 @@
 No response here ever contains the client secret or a token.
 """
 
+import asyncio
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from fastapi.responses import RedirectResponse
 
 from palinsesto.db import async_session
 from palinsesto.domains.rotation import short_date, week_number
-from palinsesto.domains.show_sheet import Slot, week_story
+from palinsesto.domains.show_sheet import Slot, week_cover, week_story
 from palinsesto.dtos.desk import CredentialsInput, ImportInput, SearchInput
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.browser_auth import no_store, set_cookie
@@ -171,9 +172,13 @@ async def send(workspace_id: UUID, request: Request, session: Session, token: To
     starts = datetime.fromisoformat(week["starts_on"]).date()
     name = f"Palinsesto, week {week_number(starts)} (from {short_date(starts)})"
     story = week_story(starts, slots, week.get("brief") or "")
+    policy = current["policy"]
+    cover = await asyncio.to_thread(
+        week_cover, starts, slots, policy["min_hours"], policy["max_hours"]
+    )
     previous = (week["sent"] or {}).get("playlist_ref")
     playlist, tracks = await connection(request).send(
-        token, workspace_id, name, story, refs, previous
+        token, workspace_id, name, story, cover, refs, previous
     )
     sent = {
         "at": datetime.now(UTC).isoformat(),

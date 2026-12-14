@@ -256,10 +256,11 @@ class SpotifyApi:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=20, follow_redirects=False
             ) as client:
+                headers = {"Authorization": f"Bearer {self._token}"}
                 response = await client.request(
                     method,
                     url,
-                    headers={"Authorization": f"Bearer {self._token}"},
+                    headers=headers | kwargs.pop("headers", {}),
                     **kwargs,
                 )
         except httpx.HTTPError:
@@ -383,6 +384,13 @@ class SpotifyApi:
         await self._call(
             "PUT", "describe_playlist", path, json={"description": description}
         )
+
+    async def upload_cover(self, playlist_ref: str, jpeg: bytes) -> None:
+        """Spotify takes the cover as a base64 JPEG of at most 256 KB."""
+        path = f"/playlists/{spotify_id(playlist_ref)}/images"
+        headers = {"Content-Type": "image/jpeg"}
+        body = base64.b64encode(jpeg)
+        await self._call("PUT", "upload_cover", path, content=body, headers=headers)
 
     async def replace_playlist(self, playlist_ref: str, track_refs: list[str]) -> None:
         """Replace a playlist's items, 100 at a time, keeping their order."""

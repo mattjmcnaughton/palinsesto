@@ -1,12 +1,18 @@
 """The show sheet: what a sent playlist says about its week or day.
 
-Pure: the albums in air order in, the playlist description out. Spotify allows
-300 characters on one line, so the least important sentences drop first.
+Pure: the albums in air order in; the playlist description and cover out.
+Spotify allows 300 characters on one line, so the least important sentences
+drop first. The cover is the program clock as a JPEG.
 """
 
+import colorsys
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
+from importlib.resources import files
+from io import BytesIO
+
+from PIL import Image, ImageDraw, ImageFont
 
 from palinsesto.domains.rotation import fmt_hm, genre_name, short_date, week_number
 
@@ -34,16 +40,40 @@ class Slot:
 
 
 def week_story(starts_on: date, slots: list[Slot], brief: str = "") -> str:
-    ends_on = starts_on + timedelta(days=6)
-    first = short_date(starts_on)
-    if starts_on.month == ends_on.month:
-        first = str(starts_on.day)
-    heading = f"Week {week_number(starts_on)}, {first}–{short_date(ends_on)}."
+    heading = f"Week {week_number(starts_on)}, {_dates(starts_on)}."
     return _fit(heading, sentence(brief), slots, lanes=True)
 
 
 def day_story(day: date, slots: list[Slot]) -> str:
     return _fit(f"{day:%A} {short_date(day)}.", "", slots, lanes=False)
+
+
+def week_cover(starts_on: date, slots: list[Slot], min_hours, max_hours) -> bytes:
+    """One turn is the policy's maximum and the minimum is hatched, as on the desk."""
+    length = fmt_hm(sum(s.seconds for s in slots))
+    return cover(
+        slots,
+        round(max_hours * 3600),
+        round(min_hours * 3600),
+        f"Week {week_number(starts_on)}",
+        f"{_dates(starts_on)} · {length}",
+    )
+
+
+def day_cover(day: date, slots: list[Slot], hours) -> bytes:
+    """One turn is the mix's target length, or the whole mix when it runs longer."""
+    seconds = sum(s.seconds for s in slots)
+    turn = max(round(hours * 3600), seconds)
+    subtitle = f"{short_date(day)} · {fmt_hm(seconds)}"
+    return cover(slots, turn, None, f"{day:%A}", subtitle)
+
+
+def _dates(starts_on: date) -> str:
+    ends_on = starts_on + timedelta(days=6)
+    first = short_date(starts_on)
+    if starts_on.month == ends_on.month:
+        first = str(starts_on.day)
+    return f"{first}–{short_date(ends_on)}"
 
 
 def sentence(text: str) -> str:
@@ -91,3 +121,95 @@ def _fit(heading: str, brief: str, slots: list[Slot], *, lanes: bool) -> str:
 
 def _credit(slot: Slot) -> str:
     return f"{slot.title} by {slot.artist}" if slot.artist else slot.title
+
+
+# The cover: the program clock as Clock.tsx draws it, on the desk's ground.
+COVER_SIZE = 640
+GROUND, WELL, LINE, TEXT, DIM, RED = (
+    "#0f2a33",
+    "#0a1f26",
+    "#2b4a55",
+    "#f0e8d4",
+    "#9db0b0",
+    "#ff6a4d",
+)
+GENRE_COLOURS = {
+    "jazz": "#f2c14e",
+    "rnb": "#f08a6b",
+    "electronic": "#7fc4e8",
+    "ambient": "#9ad6b4",
+    "rock": "#e89ab5",
+    "folk": "#d9c79a",
+    "hiphop": "#b9a3f0",
+    "reggae": "#c9de6a",
+    "unsorted": "#6f8a90",
+}
+FONT = files("palinsesto") / "assets" / "BarlowCondensed-SemiBold.ttf"
+# Clock.tsx draws in a 320-unit box; draw 4 times larger than the cover, then
+# scale down for smooth edges.
+SCALE = 4
+UNIT = COVER_SIZE * SCALE / 320
+
+
+def genre_colour(genre: str) -> str:
+    """The palette colour, or the same stable hue genreColor gives a new genre."""
+    if genre in GENRE_COLOURS:
+        return GENRE_COLOURS[genre]
+    hue = 0
+    for ch in genre:
+        hue = (hue * 31 + ord(ch)) % 360
+    r, g, b = colorsys.hls_to_rgb(hue / 360, 0.70, 0.45)
+    return f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
+
+
+def cover(
+    slots: list[Slot], turn: int, minimum: int | None, title: str, subtitle: str
+) -> bytes:
+    """A square JPEG of the clock: one full turn is `turn` seconds, each album an
+    arc in its genre's colour, `minimum` a hatched inner track, and what runs
+    past the turn a red outer arc."""
+    side = COVER_SIZE * SCALE
+    image = Image.new("RGB", (side, side), GROUND)
+    draw = ImageDraw.Draw(image)
+
+    def ring(radius, start, end, colour, width):
+        # Pillow measures clockwise from 3 o'clock; the clock starts at 12.
+        r, c = radius * UNIT, side / 2
+        box = (c - r, c - r, c + r, c + r)
+        draw.arc(box, start - 90, end - 90, fill=colour, width=round(width * UNIT))
+
+    def deg(seconds):
+        return seconds / turn * 360
+
+    ring(132, 0, 360, WELL, 24)
+    if minimum:
+        # The hatch as short dashes along the inner track.
+        for d in range(0, int(deg(minimum)), 4):
+            ring(110, d + 0.5, min(d + 2.5, deg(minimum) - 0.5), LINE, 10)
+    hours = max(1, round(turn / 3600))
+    for h in range(hours):
+        ring(149, h / hours * 360 - 0.6, h / hours * 360 + 0.6, DIM, 5)
+    start = 0
+    for slot in slots:
+        a0, a1 = deg(start), deg(start + slot.seconds)
+        pad = min(0.7, (a1 - a0) / 4)
+        if a0 < 360:
+            ring(132, a0 + pad, min(a1, 360) - pad, genre_colour(slot.genre), 22)
+        if a1 > 360:
+            ring(157, max(a0, 360) - 360 + 0.5, min(a1 - 360, 359.5) - 0.5, RED, 6)
+        start += slot.seconds
+
+    def label(text, size, y, colour):
+        font = ImageFont.truetype(str(FONT), round(size * UNIT))
+        draw.text(
+            (side / 2, side / 2 + y * UNIT), text, font=font, fill=colour, anchor="mm"
+        )
+
+    label("PALINSESTO", 11, -46, DIM)
+    label(title, 46, -6, TEXT)
+    label(subtitle, 15, 34, DIM)
+    out = BytesIO()
+    image.resize((COVER_SIZE, COVER_SIZE), Image.Resampling.LANCZOS).save(
+        out, "JPEG", quality=88
+    )
+    return out.getvalue()

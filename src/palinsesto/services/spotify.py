@@ -46,12 +46,14 @@ from palinsesto.models.connections import (
     playlists,
     sync_imports,
 )
+from palinsesto.models.discovery import discoveries
 from palinsesto.models.weeks import daily_mixes, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services.access import RejectionError, digest, owned_workspace
 from palinsesto.services.jobs import Step, StepError
+from palinsesto.services.sources import plain_title, same_title
 
 log = structlog.get_logger(__name__)
 
@@ -76,6 +78,8 @@ ALBUMS_PER_STEP = 20
 # SPOTIFY_ALBUMS_PER_RUN per sync; the rest carry over to the next sync.
 MB_ALBUMS_PER_STEP = 5
 SPOTIFY_ALBUMS_PER_RUN = 25
+# Interested albums from Discover a sync links to Spotify, inside that budget.
+INTERESTED_PER_RUN = 8
 # Seconds between Spotify requests during a sync. Production was throttled
 # at about 1.5 requests a second, so sync stays well under that.
 SYNC_PACE = 0.8
@@ -944,6 +948,14 @@ async def albums_phase(
         return Step(counts, False, next_cursor)
     if unmatched:
         counts["carried_over"] = len(unmatched)
+    if left > 0:
+        # Interested albums from Discover that are not on Spotify yet, such as
+        # one marked while Spotify was refusing calls, out of the same budget.
+        linked = await link_interested(
+            connection, spotify, run.workspace_id, min(left, INTERESTED_PER_RUN)
+        )
+        if linked:
+            counts["interested_linked"] = linked
     values: dict = {"synced_at": datetime.now(UTC)}
     if cursor.get("newest"):
         values["saved_through"] = datetime.fromisoformat(cursor["newest"])
@@ -957,6 +969,64 @@ async def albums_phase(
             .values(**values)
         )
     return Step(counts, True, {"phase": "done"})
+
+
+async def link_interested(connection, spotify, workspace_id: int, budget: int):
+    """Link up to `budget` Interested albums without a Spotify link, one
+    search each, newest decision first. Returns how many were linked."""
+    has_link = (
+        select(service_links.c.id)
+        .where(
+            service_links.c.album_id == albums.c.id,
+            service_links.c.service == "spotify",
+        )
+        .exists()
+    )
+    async with connection.sessions() as session:
+        waiting = (
+            await session.execute(
+                select(albums.c.id, discoveries.c.title, discoveries.c.artists)
+                .join(discoveries, discoveries.c.album_id == albums.c.id)
+                .where(
+                    discoveries.c.workspace_id == workspace_id,
+                    discoveries.c.state == "interested",
+                    ~has_link,
+                )
+                .order_by(discoveries.c.decided_at.desc())
+                .limit(budget)
+            )
+        ).all()
+    linked = 0
+    for album_id, title, credited in waiting:
+        api = await spotify()
+        names = {n.casefold() for _, n in credited}
+        query = f"{credited[0][1] if credited else ''} {plain_title(title)}"
+        found = await api.search_albums(query.strip())
+        hit = next(
+            (
+                a
+                for a in found
+                if same_title(a.title, title)
+                and names & {n.casefold() for _, n in a.artists}
+            ),
+            None,
+        )
+        if hit is None:
+            continue
+        async with connection.sessions() as session, session.begin():
+            done = await session.execute(
+                pg_insert(service_links)
+                .values(
+                    workspace_id=workspace_id,
+                    album_id=album_id,
+                    service="spotify",
+                    ref=hit.ref,
+                    matched_by="search",
+                )
+                .on_conflict_do_nothing()
+            )
+            linked += done.rowcount
+    return linked
 
 
 async def import_releases(connection, run: JobRun, found: list) -> int:

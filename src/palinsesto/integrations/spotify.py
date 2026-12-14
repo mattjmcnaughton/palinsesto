@@ -84,6 +84,13 @@ class Gate:
 
 
 GATE = Gate()
+
+
+def blocked() -> float:
+    """Seconds left on Spotify's last Retry-After; 0 when calls may go out."""
+    return max(0.0, GATE.blocked_until - time.monotonic())
+
+
 # Without a usable Retry-After, hold every caller this long after a 429.
 DEFAULT_BLOCK = 30.0
 

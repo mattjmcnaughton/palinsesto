@@ -6,8 +6,10 @@ database knows. ListenBrainz hears Juniper Static alongside Marisol Vane;
 Juniper Static has an old album and a new one.
 """
 
+import time
 from datetime import date, timedelta
 
+from palinsesto.integrations import spotify as spotify_client
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
 from tests.integration.test_trails import heavy_week
@@ -205,5 +207,40 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
         desk = await h.call("DELETE", f"/discover/up-next/{album['id']}")
         assert desk["up_next"] == []
         assert any(c["album_id"] == album["id"] for c in desk["candidates"])
+
+    run(scenario)
+
+
+def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
+    async def scenario(h):
+        await heavy_week(h)
+        h.sources.released["Night Ferry"] = (
+            date.today() - timedelta(days=30)
+        ).isoformat()
+        await h.call("POST", "/discover", status=202)
+        await h.run_jobs()
+        ferry = next(
+            c
+            for c in (await h.call("GET", "/discover"))["waiting"]
+            if c["title"] == "Night Ferry"
+        )
+
+        # Spotify asked everyone to wait: Interested asks Spotify nothing.
+        spotify_client.GATE.blocked_until = time.monotonic() + 3600
+        h.spotify.calls.clear()
+        desk = await h.call(
+            "POST", f"/discover/{ferry['id']}", json={"decision": "interested"}
+        )
+        assert not h.spotify.calls
+        album = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
+        assert [link["service"] for link in album["links"]] == ["musicbrainz"]
+
+        # Once the wait is over, the next library sync links it.
+        spotify_client.GATE.reset(gap=0)
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        assert desk["sync"]["counts"]["interested_linked"] == 1, desk["sync"]
+        ref = f"spotify:album:{spotify.sid('Night Ferry')}"
+        assert ref in {x["ref"] for x in desk["albums"][album["id"]]["links"]}
 
     run(scenario)

@@ -37,7 +37,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from palinsesto.domains import rotation as r
 from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
-from palinsesto.integrations.spotify import SpotifyError
+from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.discovery import discoveries
@@ -348,12 +348,15 @@ class Discover:
             row = await self._row(session, workspace["id"], discovery_uuid)
             if row["state"] != "waiting":
                 raise settled()
+        # While Spotify's Retry-After lasts, ask nothing (not even a token);
+        # the next library sync or Discover batch links the album instead.
         ref = None
-        try:
-            api = await self.spotify().workspace_api(workspace["id"])
-            ref = await _on_spotify(api, row["title"], row["artists"])
-        except (RejectionError, SpotifyError):
-            pass
+        if not blocked():
+            try:
+                api = await self.spotify().workspace_api(workspace["id"])
+                ref = await _on_spotify(api, row["title"], row["artists"])
+            except (RejectionError, SpotifyError):
+                pass
 
         async def change(session, workspace):
             row = await self._row(session, workspace["id"], discovery_uuid)

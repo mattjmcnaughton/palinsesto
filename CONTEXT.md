@@ -31,6 +31,7 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
 | Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
 | Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |
+| Show sheet | What Send writes on the playlist: a description telling the week (number, dates, brief) or the day, its length, first and last album, main genres and lanes, and the program clock as cover art. |
 | Outputs | The services an album record is patched to, shown on its record. |
 | Producer | The built-in agent in a drawer beside every screen. It reads the desk, Library, log book and Spotify search, and drafts Proposals and Memories. It never changes anything itself. |
 | Pick | An album the owner approved from a Proposal. It sits in the Picks lane, ahead of the engine's lane for that album, until the album is logged in a week that closes after the pick day. |

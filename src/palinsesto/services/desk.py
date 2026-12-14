@@ -24,8 +24,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from palinsesto.config import settings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
+from palinsesto.domains.show_sheet import Slot, day_story
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import albums, service_links
+from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
 from palinsesto.models.weeks import daily_mixes, log_entries, weeks
 from palinsesto.repositories import desk as repo
@@ -259,10 +260,18 @@ async def send_daily(session, actor, workspace_uuid, day: date, spotify):
         if not mix or not mix["album_ids"]:
             raise RejectionError("empty_mix", "Add an album first.", 409)
         ids = mix["album_ids"]
-        refs = dict(
-            (
+        linked = {
+            r["uuid"]: r
+            for r in (
                 await session.execute(
-                    select(albums.c.uuid, service_links.c.ref)
+                    select(
+                        albums.c.id,
+                        albums.c.uuid,
+                        albums.c.title,
+                        albums.c.genre,
+                        albums.c.seconds,
+                        service_links.c.ref,
+                    )
                     .join(service_links, service_links.c.album_id == albums.c.id)
                     .where(
                         albums.c.workspace_id == workspace["id"],
@@ -270,18 +279,36 @@ async def send_daily(session, actor, workspace_uuid, day: date, spotify):
                         service_links.c.service == "spotify",
                     )
                 )
-            ).all()
-        )
-        if len(refs) != len(ids):
+            ).mappings()
+        }
+        if len(linked) != len(ids):
             raise RejectionError(
                 "missing_link", "Remove albums without Spotify links first.", 409
             )
+        credited: dict[int, list[str]] = {}
+        for album_id, name in await session.execute(
+            select(album_artists.c.album_id, artists.c.name)
+            .join(artists, artists.c.id == album_artists.c.artist_id)
+            .where(album_artists.c.album_id.in_([r["id"] for r in linked.values()]))
+            .order_by(album_artists.c.position)
+        ):
+            credited.setdefault(album_id, []).append(name)
+        slots = [
+            Slot(
+                linked[i]["title"],
+                ", ".join(credited.get(linked[i]["id"], [])),
+                linked[i]["genre"],
+                linked[i]["seconds"],
+            )
+            for i in ids
+        ]
         previous = (mix["sent"] or {}).get("playlist_ref")
         playlist, tracks = await spotify.send(
             actor,
             workspace_uuid,
             f"Palinsesto, {day:%A %d %b %Y}",
-            [refs[i] for i in ids],
+            day_story(day, slots),
+            [linked[i]["ref"] for i in ids],
             previous,
         )
         await session.execute(

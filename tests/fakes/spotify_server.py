@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlencode
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 CLIENT_ID = "0123456789abcdef0123456789abcdef"
@@ -156,6 +156,7 @@ class FakeSpotify:
                 Route("/v1/albums/{id}/tracks", self.album_tracks),
                 Route("/v1/search", self.search),
                 Route("/v1/me/playlists", self.create_playlist, methods=["POST"]),
+                Route("/v1/playlists/{id}", self.describe, methods=["PUT"]),
                 Route(
                     "/v1/playlists/{id}/items",
                     self.playlist_items,
@@ -375,15 +376,28 @@ class FakeSpotify:
         if refused:
             return refused
         body = await request.json()
+        if not valid_description(body.get("description", "")):
+            return error(400, "Invalid description")
         key = sid(body["name"] + str(len(self.playlists)))
         self.playlists[key] = {
             "name": body["name"],
             "public": body["public"],
+            "description": body.get("description", ""),
             "items": [],
         }
         return JSONResponse(
             {"id": key, "uri": f"spotify:playlist:{key}"}, status_code=201
         )
+
+    async def describe(self, request):
+        refused = self.refuse(request)
+        if refused:
+            return refused
+        description = (await request.json())["description"]
+        if not valid_description(description):
+            return error(400, "Invalid description")
+        self.playlists[request.path_params["id"]]["description"] = description
+        return Response(status_code=200)
 
     async def playlist_items(self, request):
         refused = self.refuse(request)
@@ -419,6 +433,11 @@ class FakeSpotify:
 
     def by_title(self, title):
         return next(a for a in self.albums.values() if a["name"] == title)
+
+
+def valid_description(text: str) -> bool:
+    """Spotify keeps a description to 300 characters on one line."""
+    return len(text) <= 300 and "\n" not in text
 
 
 def error(status, message):

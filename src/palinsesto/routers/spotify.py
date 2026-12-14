@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from palinsesto.db import async_session
 from palinsesto.domains.rotation import short_date, week_number
+from palinsesto.domains.show_sheet import Slot, week_story
 from palinsesto.dtos.desk import CredentialsInput, ImportInput, SearchInput
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.browser_auth import no_store, set_cookie
@@ -150,18 +151,29 @@ async def send(workspace_id: UUID, request: Request, session: Session, token: To
     """Send the open week to a private playlist; album order is the log order."""
     current = await desk.read(session, token, workspace_id)
     week = next(w for w in current["weeks"] if w["id"] == current["current_week_id"])
-    ids, refs = [], []
+    ids, refs, slots = [], [], []
     for entry in week["entries"]:
         album = current["albums"][entry["album_id"]]
         link = next((x for x in album["links"] if x["service"] == "spotify"), None)
         if link:
             ids.append(entry["album_id"])
             refs.append(link["ref"])
+            names = [current["artists"][a]["name"] for a in album["artist_ids"]]
+            slots.append(
+                Slot(
+                    album["title"],
+                    ", ".join(names),
+                    album["genre"],
+                    album["seconds"],
+                    entry["lane"],
+                )
+            )
     starts = datetime.fromisoformat(week["starts_on"]).date()
     name = f"Palinsesto, week {week_number(starts)} (from {short_date(starts)})"
+    story = week_story(starts, slots, week.get("brief") or "")
     previous = (week["sent"] or {}).get("playlist_ref")
     playlist, tracks = await connection(request).send(
-        token, workspace_id, name, refs, previous
+        token, workspace_id, name, story, refs, previous
     )
     sent = {
         "at": datetime.now(UTC).isoformat(),

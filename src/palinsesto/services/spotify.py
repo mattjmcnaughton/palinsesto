@@ -397,8 +397,8 @@ class SpotifyConnection:
             if needs_reconnect(row):
                 raise RejectionError(
                     "spotify_reconnect_required",
-                    "Sync now reads your saved albums and playlists. Click "
-                    "Connect Spotify once to allow that.",
+                    "Sync reads your saved albums and playlists, and Send sets "
+                    "playlist covers. Click Connect Spotify once to allow that.",
                     409,
                 )
             return await jobs.start(
@@ -427,20 +427,23 @@ class SpotifyConnection:
         actor,
         workspace_uuid,
         name: str,
+        description: str,
         album_refs: list[str],
         previous: str | None,
     ):
-        """Create or replace a private playlist with every track in order."""
+        """Create or replace a private playlist with every track in order, and
+        describe it with the show sheet's story."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         tracks: list[str] = []
         for ref in album_refs:
             tracks += await self._call(workspace, api.album_track_refs(ref))
-        playlist = previous or await self._call(
-            workspace,
-            api.create_playlist(
-                name, "Programmed in Palinsesto. Whole albums, in order."
-            ),
-        )
+        if previous:
+            playlist = previous
+            await self._call(workspace, api.describe_playlist(playlist, description))
+        else:
+            playlist = await self._call(
+                workspace, api.create_playlist(name, description)
+            )
         await self._call(workspace, api.replace_playlist(playlist, tracks))
         return playlist, len(tracks)
 

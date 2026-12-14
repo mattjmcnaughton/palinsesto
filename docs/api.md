@@ -48,12 +48,12 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | PUT | `/spotify/credentials` | `{client_id, client_secret}`: verified with Spotify, then sealed; returns the desk |
 | GET | `/spotify/connect` | Redirect to Spotify's consent page (PKCE) |
 | GET | `/api/spotify/callback` | Spotify's redirect target; stores the token or the error, then returns to `/#/settings` |
-| POST | `/spotify/sync` | 202: queue a library sync, or return the active one; `{job: {id, created}, desk}`. 409 `spotify_reconnect_required` until the owner connects again with the library scopes |
+| POST | `/spotify/sync` | 202: queue a library sync, or return the active one; `{job: {id, created}, desk}`. 409 `spotify_reconnect_required` until the owner connects again with every scope in `SCOPES` |
 | DELETE | `/spotify/sync` | Stop the active sync; albums it imported stay |
 | POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_catalog` |
 | POST | `/spotify/import` | `{ref, add}`: catalog the album, and add it to the open week |
 | POST | `/spotify/daily/{day}` | Send a nonempty daily mix in order. Only updates that date’s private playlist. The desk returns `daily[day]` with `album_ids` and `sent`. |
-| POST | `/spotify/send` | Create or replace the open week's private playlist; records `sent` |
+| POST | `/spotify/send` | Create or replace the open week's private playlist; records `sent`. Both sends rewrite the playlist's description with the show sheet's story |
 | DELETE | `/spotify` | Forget the credentials and token; the catalog and links stay |
 
 ## Sources

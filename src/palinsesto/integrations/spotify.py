@@ -23,8 +23,14 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-# Sync reads saved albums and the owner's playlists; send writes a private playlist.
-SCOPES = ("user-library-read", "playlist-read-private", "playlist-modify-private")
+# Sync reads saved albums and the owner's playlists; send writes a private
+# playlist and uploads the program clock as its cover.
+SCOPES = (
+    "user-library-read",
+    "playlist-read-private",
+    "playlist-modify-private",
+    "ugc-image-upload",
+)
 SEARCH_LIMIT = 10
 PLAYLIST_BATCH = 100
 PAGE = 50
@@ -267,7 +273,10 @@ class SpotifyApi:
             status=response.status_code,
             ms=round((time.monotonic() - started) * 1000),
         )
-        if response.status_code in (200, 201):
+        if response.status_code in (200, 201, 202, 204):
+            # Changing details or the cover answers with an empty body.
+            if not response.content:
+                return None
             try:
                 return response.json()
             except ValueError:
@@ -368,6 +377,12 @@ class SpotifyApi:
         body = {"name": name, "description": description, "public": False}
         data = await self._call("POST", "create_playlist", "/me/playlists", json=body)
         return data["uri"]
+
+    async def describe_playlist(self, playlist_ref: str, description: str) -> None:
+        path = f"/playlists/{spotify_id(playlist_ref)}"
+        await self._call(
+            "PUT", "describe_playlist", path, json={"description": description}
+        )
 
     async def replace_playlist(self, playlist_ref: str, track_refs: list[str]) -> None:
         """Replace a playlist's items, 100 at a time, keeping their order."""

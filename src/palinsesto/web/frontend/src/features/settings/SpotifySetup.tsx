@@ -261,8 +261,8 @@ export function SpotifySetup() {
         <div className="alert" role="alert">
           <h4>Connect Spotify again</h4>
           <p>
-            Sync now reads your saved albums and the playlists you made. Spotify needs your
-            permission for that once.
+            Sync reads your saved albums and the playlists you made, and Send puts the program clock
+            on each playlist as its cover. Spotify needs your permission for that once.
           </p>
           <a className="btn primary" href={connectUrl}>
             Connect Spotify again

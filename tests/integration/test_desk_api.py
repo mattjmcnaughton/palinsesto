@@ -285,6 +285,10 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         playlist = h.spotify.playlists[sent["playlist_ref"].rsplit(":", 1)[-1]]
         assert len(playlist["items"]) == sent["tracks"] == 4 + 3
         assert playlist["public"] is False
+        assert playlist["description"].endswith(
+            "2 whole albums, 42 min, from Night Ferry by Calder Moss to Brass Weather"
+            " by Ode Kettle. 2 First plays. Programmed in Palinsesto."
+        )
 
         settings = {
             "guidance": "# Monday\nStart quietly.",
@@ -319,6 +323,11 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         assert desk["weeks"][-1]["sent"] == sent
         assert desk["daily"][tuesday]["sent"]["tracks"] == 3
         key = desk["daily"][monday]["sent"]["playlist_ref"].split(":")[-1]
+        # Resending Monday with two albums rewrote its one-album description.
+        assert h.spotify.playlists[key]["description"] == (
+            "Monday 14 Dec. 2 whole albums, 42 min, from Brass Weather by Ode Kettle"
+            " to Night Ferry by Calder Moss. Programmed in Palinsesto."
+        )
         assert (
             h.spotify.playlists[key]["items"]
             == playlist["items"][4:] + playlist["items"][:4]

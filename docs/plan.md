@@ -42,6 +42,7 @@ Spotify is the Library's source and the place Matt plays from. Matt later approv
 - **Secrets.** The client secret and refresh token are encrypted together with Fernet (`CONNECTION_SECRET_KEY`) on the Workspace's Spotify service connection, as Accanto PR #39 does for YNAB. They are never returned to the browser or logged.
 - **What Spotify provides:**
   - Library sync, a background job with no cap per sync: every saved album, and every album with 2 or more distinct tracks across the playlists the owner made (scopes `user-library-read` and `playlist-read-private`). Other people's playlists and Palinsesto's own are skipped. Listening signals are no longer read.
+  - Show sheet: Send writes the week's or day's story as the playlist description and uploads the program clock as its cover (scope `ugc-image-upload`).
   - Album search, capped at 10 results in development mode.
   - The weekly playlist export (`POST /me/playlists`, then `/playlists/{id}/items`).
 - **Development-mode limits.** The app's owner needs Premium; at most 5 users can be on the app's allowlist; batch album and artist reads are gone, and album objects have no label. Spotify supplies no album genres, so imported albums start Unsorted until genre tagging or the owner sorts them.

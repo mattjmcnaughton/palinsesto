@@ -52,12 +52,11 @@ export function ApiKeys() {
   return (
     <>
       <p className="dim">
-        Connect an outside agent to {mcp}. It can read your desk and Library and propose Picks,
-        genres and memories, which wait for you in the Producer. It can't apply them.
+        MCP address: <code>{mcp}</code>
       </p>
       {shown && (
         <div className="key-shown">
-          <p>Your key for {shown.name}. Copy it now; it isn't shown again. For Claude Code:</p>
+          <p>Copy the key for {shown.name} now; it isn't shown again.</p>
           <code>{`claude mcp add --transport http palinsesto ${mcp} --header "Authorization: Bearer ${shown.token}"`}</code>
           <button type="button" className="btn" onClick={() => setShown(null)}>
             Done

@@ -20,42 +20,42 @@ const FIELDS: {
   {
     key: "min_hours",
     label: "Minimum length",
-    help: "Hours. The clock marks this with a hatched track.",
+    help: "Hours",
     min: 1,
     max: 12,
   },
   {
     key: "max_hours",
     label: "Maximum length",
-    help: "Hours. One full turn of the clock.",
+    help: "Hours",
     min: 2,
     max: 16,
   },
   {
     key: "min_currents",
     label: "Currents each week",
-    help: "New releases from artists already in your Library.",
+    help: "New releases by your artists",
     min: 0,
     max: 10,
   },
   {
     key: "min_first_plays",
     label: "First plays each week",
-    help: "Artists you have never logged.",
+    help: "Artists never logged",
     min: 0,
     max: 10,
   },
   {
     key: "min_gold",
     label: "Gold each week",
-    help: "Old favourites coming back.",
+    help: "Old favourites",
     min: 0,
     max: 10,
   },
   {
     key: "max_genre_share",
     label: "Largest genre share",
-    help: "Percent of the week one genre may take.",
+    help: "Percent of the week",
     min: 10,
     max: 100,
     step: 5,
@@ -64,14 +64,14 @@ const FIELDS: {
   {
     key: "gold_cooldown_weeks",
     label: "Gold cooldown",
-    help: "Weeks a heavy rotation album stays off the log before it returns.",
+    help: "Weeks off the log",
     min: 1,
     max: 52,
   },
   {
     key: "current_window_days",
     label: "Currents window",
-    help: "Days back a release still counts as current.",
+    help: "Days a release stays current",
     min: 7,
     max: 90,
   },
@@ -107,21 +107,15 @@ export function SettingsView() {
           <SchedulesPanel />
 
           <h2>Playlist names</h2>
-          <p className="dim">
-            What Send calls each playlist on Spotify. Mix your own words with date tokens, such as
-            YYYY-MM-DD-weekly. Sending again renames the playlist; library sync still leaves
-            Palinsesto's playlists alone.
-          </p>
           <PlaylistNames />
 
-          <h2>Sources</h2>
+          <h2>Genre tagging</h2>
           <Sources />
 
           <h2>Agents</h2>
           <ApiKeys />
 
           <h2>Rotation policy</h2>
-          <p className="dim">The rules every log is checked against on the meter bridge.</p>
           <div className="fields">
             {FIELDS.map((f) => (
               <label key={f.key} className="field">
@@ -167,10 +161,6 @@ export function SettingsView() {
           </div>
 
           <h2>Data</h2>
-          <p className="dim">
-            Your catalog and log book belong to Palinsesto, not to a streaming service. Export gives
-            you every album, artist and week as JSON.
-          </p>
           <div className="row-btns">
             <button type="button" className="btn" onClick={exportJson}>
               Export catalog and history

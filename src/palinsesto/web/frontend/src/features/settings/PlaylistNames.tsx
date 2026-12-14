@@ -9,9 +9,9 @@ import {
 } from "../../lib/playlistNames";
 import { useStore } from "../../lib/store";
 
-const KINDS: { kind: PlaylistKind; label: string; help: string }[] = [
-  { kind: "weekly", label: "Weekly playlist", help: "Dated by the Monday the week starts." },
-  { kind: "daily", label: "Daily playlist", help: "Dated by its day." },
+const KINDS: { kind: PlaylistKind; label: string }[] = [
+  { kind: "weekly", label: "Weekly playlist" },
+  { kind: "daily", label: "Daily playlist" },
 ];
 const same = (a: Names, b: Names) => a.weekly === b.weekly && a.daily === b.daily;
 
@@ -47,7 +47,7 @@ export function PlaylistNames() {
 
   return (
     <div className="names">
-      {KINDS.map(({ kind, label, help }) => {
+      {KINDS.map(({ kind, label }) => {
         const template = draft[kind];
         const dated = hasToken(template);
         return (
@@ -75,20 +75,14 @@ export function PlaylistNames() {
                   <strong>{playlistName(template, dates[kind]).trim()}</strong>
                 </>
               ) : (
-                <span className="warn">
-                  Add a date, such as YYYY or DD, so each one is named apart.
-                </span>
+                <span className="warn">Add a date token, such as YYYY.</span>
               )}
             </span>
-            <span className="fh">{help}</span>
           </label>
         );
       })}
       <div className="tokens">
-        <span className="fh">
-          Tap to add to the {focus === "weekly" ? "weekly" : "daily"} name. Tokens count only as
-          whole words, so “Mix” stays as written.
-        </span>
+        <span className="fh">Add to the {focus === "weekly" ? "weekly" : "daily"} name</span>
         <div className="token-row">
           {TOKENS.map((t) => (
             <button

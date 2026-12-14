@@ -87,7 +87,7 @@ export function AirOrder({
         type="button"
         className="btn sequence"
         disabled={busy || order.length < 2 || order.length > 40}
-        title="The Producer drafts an order with a reason for each segue. One short request on your key."
+        title="Draft an air order"
         onClick={sequence}
       >
         {drafting ? "Sequencing" : "Sequence"}
@@ -95,9 +95,7 @@ export function AirOrder({
       {order.length > 40 && <p className="hint">Sequence handles up to 40 albums.</p>}
       {current && (
         <div className="draft" aria-live="polite">
-          <p className="hint">
-            {current.note ?? "Drafted by the Producer. Energy is its estimate, 1 to 5."}
-          </p>
+          <p className="hint">{current.note ?? "Draft. Energy 1 to 5."}</p>
           <ol>
             {current.steps.map((s) => {
               const a = desk.albums[s.album_id];

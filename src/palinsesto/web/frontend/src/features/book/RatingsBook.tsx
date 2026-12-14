@@ -42,13 +42,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
   const dueNow = b.gold_due.filter((g) => g.due_in <= 0).length;
   const gold = allGold ? b.gold_due : b.gold_due.slice(0, 6);
 
-  if (!b.aired)
-    return (
-      <p className="hint pad">
-        The ratings book fills in as weeks close and their aircheck is rated. It reads the last{" "}
-        {b.window_weeks} weeks.
-      </p>
-    );
+  if (!b.aired) return <p className="hint pad">Rate an aircheck to fill this in.</p>;
 
   return (
     <div className="rb">
@@ -141,10 +135,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
         </div>
       ))}
       {!b.worn_artists.length && !b.worn_genres.length && (
-        <p className="rb-line dim">
-          Nothing is wearing out: no artist's verdicts have fallen, and no genre's Heavy or Keep
-          share dropped between the two halves of these weeks.
-        </p>
+        <p className="rb-line dim">Nothing is wearing out.</p>
       )}
 
       <h3>
@@ -171,12 +162,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
           Show all {b.gold_due.length}
         </button>
       )}
-      {!b.gold_due.length && (
-        <p className="rb-line dim">
-          No Heavy rotation album comes off its {desk.policy.gold_cooldown_weeks}-week cooldown in
-          the next 4 weeks.
-        </p>
-      )}
+      {!b.gold_due.length && <p className="rb-line dim">None in the next 4 weeks.</p>}
     </div>
   );
 }

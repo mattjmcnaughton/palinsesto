@@ -273,31 +273,31 @@ export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: s
     id: "current",
     name: "Currents",
     code: "CUR",
-    desc: "New albums from artists already in your Library.",
+    desc: "New albums by your artists",
   },
   {
     id: "first",
     name: "First plays",
     code: "ADD",
-    desc: "Saved or playlisted albums by artists you have never logged.",
+    desc: "Artists never logged",
   },
   {
     id: "gold",
     name: "Gold",
     code: "GLD",
-    desc: "Heavy rotation albums off the log a while.",
+    desc: "Heavy rotation, back again",
   },
   {
     id: "recurrent",
     name: "Recurrents",
     code: "REC",
-    desc: "More from artists you kept in rotation.",
+    desc: "More from artists in rotation",
   },
   {
     id: "pick",
     name: "Picks",
     code: "PCK",
-    desc: "Found by the Producer and approved by you, each with its source. No weekly minimum.",
+    desc: "Approved Producer finds",
   },
 ];
 export const laneCode = (l: Lane) =>

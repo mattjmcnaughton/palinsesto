@@ -155,10 +155,6 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
       <div className="producer-log" aria-live="polite">
         {!messages.length && (
           <div className="producer-empty">
-            <p>
-              Ask for albums to program. The Producer reads your Library, log book, guidance, this
-              week's brief and memories, and proposes Picks you approve.
-            </p>
             {SUGGESTIONS.map((s) => (
               <button type="button" key={s} onClick={() => void send(s)} disabled={running}>
                 {s}
@@ -174,10 +170,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
         <div ref={end} />
       </div>
       {missingKey && (
-        <p className="producer-note">
-          You don't have an OpenRouter key yet, so the Producer can't answer. Ask the operator to
-          provision one.
-        </p>
+        <p className="producer-note">No Producer key yet. Ask the operator for one.</p>
       )}
       <form
         className="producer-compose"
@@ -200,7 +193,6 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
         </button>
       </form>
       <div className="producer-foot">
-        <span>{overview?.provider ?? ""}</span>
         {messages.length > 0 && !running && (
           <button type="button" onClick={() => void clear()}>
             Clear conversation
@@ -406,14 +398,7 @@ function Knows({ base }: { base: string }) {
   return (
     <div className="producer-log">
       <section className="producer-sec">
-        <h3>Your guidance</h3>
-        <p className="producer-hint">
-          The Producer reads your mix guidance and sliders on every turn. Edit them on Daily mixes.
-        </p>
-      </section>
-      <section className="producer-sec">
         <h3>Memories</h3>
-        <p className="producer-hint">Kept only after you approve them.</p>
         {proposed.map((m) => (
           <MemoryCard key={m.id} memory={m} base={base} />
         ))}
@@ -465,15 +450,15 @@ function Knows({ base }: { base: string }) {
         })}
       </section>
       <section className="producer-sec">
-        <h3>OpenRouter key</h3>
+        <h3>Spending</h3>
         <p className="producer-hint">
           {key.state === "provisioned"
-            ? `Your own key ending ${key.hint}${
+            ? `Key ending ${key.hint}${
                 key.limit_usd
-                  ? `, limited to $${key.limit_usd}${key.limit_reset ? ` a ${PERIOD[key.limit_reset] ?? key.limit_reset}` : ""}`
+                  ? `, limit $${key.limit_usd}${key.limit_reset ? ` a ${PERIOD[key.limit_reset] ?? key.limit_reset}` : ""}`
                   : ""
-              }. Zero-data-retention providers only.`
-            : "No key yet. The operator provisions one with a spending limit."}
+              }.`
+            : "No key yet. Ask the operator for one."}
         </p>
         {key.state === "provisioned" && <Usage base={base} />}
       </section>
@@ -497,7 +482,7 @@ function Usage({ base }: { base: string }) {
 }
 
 const PREP_ERRORS: Record<string, string> = {
-  model_key_required: "You don't have an OpenRouter key yet, so no Picks were drafted.",
+  model_key_required: "No Producer key yet, so no Picks were drafted.",
   producer_unavailable: "The Producer isn't configured, so no Picks were drafted.",
   timeout: "The model took too long, so no Picks were drafted this time.",
   upstream_error: "The model didn't answer, so no Picks were drafted this time.",
@@ -549,12 +534,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
     <div className="producer-log prep">
       {!sheet ? (
         <div className="producer-empty">
-          <p>
-            Every Monday at {hour} a.m. the Producer preps your week: new releases by artists in
-            your Library, Gold coming off cooldown, anniversaries, and three to five drafted Picks
-            that wait for you to approve them. It runs on your own OpenRouter key: one model call
-            with no web search, well under a cent.
-          </p>
+          <p>No prep yet. Runs {when}</p>
         </div>
       ) : (
         <>
@@ -562,13 +542,11 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
             <h3>Week {sheet.week} prep</h3>
             <p className="producer-hint" aria-live="polite">
               {preparing
-                ? `Preparing… ${sheet.scanned_artists} artists scanned on MusicBrainz.`
+                ? `Preparing… ${sheet.scanned_artists} artists checked.`
                 : sheet.state === "failed"
                   ? (PREP_ERRORS[sheet.error ?? ""] ?? "Preparing failed. Try again.")
                   : `Ready ${sheet.ready_at ? day(sheet.ready_at) : ""}${
-                      sheet.cost_usd !== null
-                        ? `. It cost $${sheet.cost_usd.toFixed(4)} on your OpenRouter key.`
-                        : "."
+                      sheet.cost_usd !== null ? `. Cost $${sheet.cost_usd.toFixed(4)}.` : "."
                     }`}
             </p>
             {sheet.state === "ready" && sheet.error && (
@@ -603,7 +581,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                 <h3>New releases</h3>
                 {sheet.currents.length === 0 && (
                   <p className="producer-hint">
-                    Nothing new from {sheet.scanned_artists} Library artists on MusicBrainz.
+                    Nothing new from {sheet.scanned_artists} Library artists.
                   </p>
                 )}
                 {sheet.currents.map((c) => (
@@ -620,9 +598,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
               </section>
               <section className="producer-sec">
                 <h3>Gold coming back</h3>
-                {sheet.gold.length === 0 && (
-                  <p className="producer-hint">No heavy-rotation album is past its cooldown.</p>
-                )}
+                {sheet.gold.length === 0 && <p className="producer-hint">None this week.</p>}
                 {sheet.gold.map(
                   (g) =>
                     album(g.album_id) && (
@@ -639,10 +615,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
               <section className="producer-sec">
                 <h3>Anniversaries</h3>
                 {sheet.anniversaries.length === 0 && (
-                  <p className="producer-hint">
-                    No Library album turns a year older this week, by MusicBrainz first-release
-                    dates.
-                  </p>
+                  <p className="producer-hint">None this week.</p>
                 )}
                 {sheet.anniversaries.map(
                   (a) =>
@@ -663,12 +636,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
         </>
       )}
       <section className="producer-sec prep-foot">
-        {sheet && (
-          <p className="producer-hint">
-            Prepares itself {when} on your own OpenRouter key: one model call with no web search,
-            well under a cent. Drafted Picks wait for you to approve them.
-          </p>
-        )}
+        {sheet && <p className="producer-hint">Runs {when}</p>}
         <div className="producer-actions">
           <button type="button" disabled={starting || preparing} onClick={() => void start()}>
             {preparing ? "Preparing…" : sheet ? "Prepare again now" : "Prepare this week now"}

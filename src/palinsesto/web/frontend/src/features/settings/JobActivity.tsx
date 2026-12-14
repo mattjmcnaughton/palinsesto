@@ -78,12 +78,11 @@ export function syncTallies(run: SyncRun): Tally[] {
   return [
     { label: "Imported", value: c.imported ?? 0, tone: "ok" as const },
     { label: "Already in your Library", value: c.already_in_library ?? 0 },
-    { label: "Playlists unchanged, not read again", value: c.playlists_unchanged ?? 0 },
+    { label: "Playlists unchanged", value: c.playlists_unchanged ?? 0 },
     { label: "Only 1 track on your playlists", value: c.one_track ?? 0 },
     { label: "Someone else's playlist", value: c.not_your_playlists ?? 0 },
     { label: "Palinsesto's own playlist", value: c.palinsesto_playlists ?? 0 },
     { label: "Local files and episodes", value: c.local_or_episode ?? 0 },
-    { label: "Spotify rate limits waited out", value: c.rate_limited ?? 0, tone: "warn" as const },
   ].filter((t, i) => i === 0 || t.value > 0);
 }
 

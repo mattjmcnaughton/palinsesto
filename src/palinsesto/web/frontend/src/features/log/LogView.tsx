@@ -242,7 +242,6 @@ export function Inputs({ sel, setSel, setGhost }: Selection) {
             <span className="no">{i + 1}</span>
             <h3>{l.name}</h3>
             <span className="n">{l.list.length}</span>
-            <p>{l.desc}</p>
           </div>
           {l.list.length ? (
             l.list.map(row)
@@ -534,7 +533,7 @@ export function ProgramLog({ sel, setSel }: Selection) {
           <div className="close">
             {confirmClose ? (
               <>
-                <span>Close week {n}? Its aircheck opens next, for verdicts.</span>
+                <span>Close week {n}?</span>
                 <button
                   type="button"
                   className="btn primary"
@@ -563,7 +562,7 @@ export function ProgramLog({ sel, setSel }: Selection) {
           </div>
         </>
       ) : (
-        <p className="empty">Dead air. Add an album from the inputs to start the clock.</p>
+        <p className="empty">Dead air. Add an album from the inputs.</p>
       )}
     </section>
   );

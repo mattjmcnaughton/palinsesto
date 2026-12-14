@@ -251,7 +251,7 @@
 }
 .producer-foot {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   padding: 8px 18px 12px;
   color: var(--muted);

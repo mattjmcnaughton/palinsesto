@@ -214,7 +214,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
             <button
               className="fill"
               type="button"
-              title={`Add fresh albums from the crate up to ${desk.mix_settings.hours} h, then one at a time`}
+              title={`Auto-fill ${desk.mix_settings.hours} h`}
               disabled={busy || !matches.length || ids.length >= 100}
               onClick={fill}
             >
@@ -237,7 +237,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
           {!ids.length && (
             <p className="blank">
               {library.length ? (
-                `Add an album from the crate or auto-fill ${desk.mix_settings.hours} h without repeating albums from this week.`
+                `Add an album from the crate or auto-fill ${desk.mix_settings.hours} h.`
               ) : (
                 <>
                   {" "}

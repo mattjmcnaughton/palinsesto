@@ -14,12 +14,7 @@ export function WeekBrief() {
     const brief = draft.split(/\s+/).filter(Boolean).join(" ");
     setDraft(brief);
     if (brief !== wk.brief)
-      void act(
-        "PUT",
-        "/log/brief",
-        { brief },
-        brief ? "Brief set. The Producer reads it." : "Brief cleared.",
-      );
+      void act("PUT", "/log/brief", { brief }, brief ? "Brief set." : "Brief cleared.");
   };
 
   return (

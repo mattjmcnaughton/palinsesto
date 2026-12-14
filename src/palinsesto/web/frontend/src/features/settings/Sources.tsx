@@ -2,18 +2,6 @@ import { type TagRun, tagging } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { JobActivity, tagTallies } from "./JobActivity";
 
-const SOURCES: [name: string, what: string, how: string][] = [
-  [
-    "OpenRouter",
-    "The Producer's model, web search and page fetch (Exa)",
-    "Your own key, set up by the operator",
-  ],
-  ["MusicBrainz", "Album and artist IDs and genres", "No key, one request a second"],
-  ["ListenBrainz", "Similar artists, from listening sessions", "No key"],
-  ["Wikidata", "Awards and nominations, such as Grammys", "No key"],
-  ["Discogs", "Styles and pressings. Needs its own token", "Not in this version"],
-];
-
 /** What the latest genre tagging did, or how far it has got. */
 export function tagSummary(run: TagRun | null): string | null {
   if (!run) return null;
@@ -43,31 +31,7 @@ export function Sources() {
 
   return (
     <div className="sources">
-      <p className="dim">
-        The Producer reads these beside Spotify. Nobody enters a key here: open databases need none,
-        and the operator sets up your OpenRouter key. What they return is treated as data, never as
-        instructions.
-      </p>
-      <table className="src-table">
-        <tbody>
-          {SOURCES.map(([name, what, how]) => (
-            <tr key={name}>
-              <td>
-                <span className={`lamp ${name === "Discogs" ? "" : "on"}`} /> {name}
-              </td>
-              <td>{what}</td>
-              <td className="dim">{how}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h3 className="sub-h">Tag genres from MusicBrainz</h3>
-      <p className="dim">
-        Finds each Unsorted album on MusicBrainz and gives it the genre its listeners voted for,
-        such as reggae or afrobeat. Albums you already sorted are never changed. It runs in the
-        background at one request a second, so a large Library takes a while.
-      </p>
+      <p className="dim">Gives Unsorted albums a genre. Sorted albums stay as they are.</p>
       <dl className="kv">
         <dt>Unsorted</dt>
         <dd>
@@ -91,14 +55,7 @@ export function Sources() {
           type="button"
           className="btn primary"
           disabled={busy || active || !unsorted}
-          onClick={() =>
-            act(
-              "POST",
-              "/sources/tags",
-              undefined,
-              "Tagging started. Genres appear in your Library as it runs.",
-            )
-          }
+          onClick={() => act("POST", "/sources/tags", undefined, "Tagging started.")}
         >
           {active ? "Tagging" : "Tag genres"}
         </button>

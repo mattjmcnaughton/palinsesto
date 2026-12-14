@@ -111,9 +111,7 @@ export function AircheckView({ today }: { today: string }) {
       {done && (
         <p className="air-done">
           <span className="lamp on" />
-          Rated. Heavy rotation comes back as Gold after {desk.policy.gold_cooldown_weeks} weeks,
-          kept artists fill Recurrents, pulled artists stop appearing, and Neutral changes nothing
-          else. <a href="#/log">Back to the log</a>
+          <a href="#/log">Back to the log</a>
         </p>
       )}
 
@@ -135,11 +133,7 @@ export function AircheckView({ today }: { today: string }) {
           <div className="air-cards">{d.items.map(card)}</div>
         </section>
       ))}
-      {!air.total && (
-        <p className="air-empty">
-          Close a week from the log, or send a daily mix, and what aired lands here for a verdict.
-        </p>
-      )}
+      {!air.total && <p className="air-empty">Close a week or send a daily mix to rate it here.</p>}
     </main>
   );
 }

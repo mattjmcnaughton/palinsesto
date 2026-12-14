@@ -463,12 +463,6 @@ main.v-settings {
   color: var(--muted);
   font: 500 12px var(--sans);
 }
-.lane-h p {
-  grid-column: 2 / 4;
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
 .lane-empty {
   margin: 4px 16px 8px 44px;
   color: var(--muted);
@@ -1487,10 +1481,6 @@ footer .send {
   align-items: baseline;
   gap: 16px;
 }
-.bay-h span {
-  font: 400 13px var(--sans);
-  color: var(--muted);
-}
 .bay {
   display: grid;
   grid-template-columns: 170px minmax(60px, 1fr) 360px;
@@ -1587,6 +1577,9 @@ footer .send {
 .settings > p {
   margin: 0 0 14px;
   max-width: 64ch;
+}
+.settings > p code {
+  overflow-wrap: anywhere;
 }
 .fields {
   display: grid;
@@ -1903,20 +1896,6 @@ a.btn {
 }
 .results .row[aria-current="true"] {
   background: var(--rule);
-}
-
-.src-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 8px 0 16px;
-}
-.src-table td {
-  padding: 6px 10px 6px 0;
-  border-bottom: 1px solid var(--rule);
-  vertical-align: top;
-}
-.src-table td:first-child {
-  white-space: nowrap;
 }
 
 /* Phones and narrow windows: the weekly log stacks its panes, log first. */

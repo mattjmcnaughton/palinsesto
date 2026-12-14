@@ -145,10 +145,7 @@ export function Proposed() {
             Follow trails from Heavy rotation
           </button>
         )}
-        <span className="hint">
-          {summary ??
-            "Label Features, and Picks by personnel, similar artists and year, from albums you marked Heavy. No model, no cost."}
-        </span>
+        {summary && <span className="hint">{summary}</span>}
       </div>
     </div>
   );

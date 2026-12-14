@@ -91,7 +91,7 @@ export function syncSummary(run: SyncRun | null): string | null {
       const spotify = ERROR_HELP[code.replace(/^spotify_/, "") as SpotifyErrorCode];
       if (spotify) return `Stopped: ${spotify.title}.`;
       if (code === "spotify_rate_limited")
-        return "Spotify kept asking Palinsesto to slow down, even after waiting as long as it asked. Sync again later; imported albums stay, and the next sync only reads what changed.";
+        return "Spotify asked to slow down. Sync again later; imported albums stay.";
       if (code === "interrupted")
         return "Interrupted by a restart. Sync again; imported albums stay.";
       return "Stopped by an error. Sync again; imported albums stay.";
@@ -236,12 +236,6 @@ export function SpotifySetup() {
         <span className="fl">Spotify</span>
         <span className="dim">{status.text}</span>
       </div>
-      <p className="dim">
-        Palinsesto uses your own Spotify developer app. Sync imports your saved albums, and any
-        album with 2 or more tracks on playlists you made. Spotify also supplies album search and
-        receives the weekly playlist. Your client secret and Spotify sign-in are stored encrypted
-        and never shown again.
-      </p>
 
       {shownError && (
         <div className="alert" role="alert">
@@ -261,10 +255,7 @@ export function SpotifySetup() {
       {connected && spotify.needs_reconnect && (
         <div className="alert" role="alert">
           <h4>Connect Spotify again</h4>
-          <p>
-            Sync reads your saved albums and the playlists you made, and Send puts the program clock
-            on each playlist as its cover. Spotify needs your permission for that once.
-          </p>
+          <p>Spotify needs your permission once more for sync and playlist covers.</p>
           <a className="btn primary" href={connectUrl}>
             Connect Spotify again
           </a>
@@ -342,10 +333,7 @@ export function SpotifySetup() {
               </button>
             )}
           </div>
-          <p className="hint">
-            Disconnecting forgets the app credentials and sign-in. Your catalog, Spotify links and
-            log book stay.
-          </p>
+          <p className="hint">Disconnecting keeps your catalog and log book.</p>
         </div>
       )}
 
@@ -385,10 +373,6 @@ export function SpotifySetup() {
                 {setup.isError ? "Could not load the redirect URI." : "Loading…"}
               </p>
             )}
-            <p className="hint">
-              Spotify requires HTTPS, or http://127.0.0.1 with a port for local development.
-              localhost is not allowed.
-            </p>
           </Step>
           <Step n={4} title="Allow your Spotify account" done={connected}>
             <p>
@@ -447,10 +431,6 @@ export function SpotifySetup() {
                 </p>
               )}
             </form>
-            <p className="hint">
-              Connect opens Spotify's consent page. Sign in with an account from step 4 and click
-              Agree; you come back here.
-            </p>
           </Step>
         </ol>
 

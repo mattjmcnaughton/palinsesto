@@ -23,7 +23,7 @@ export function MixControls() {
         type="button"
         className="tune"
         disabled={busy}
-        aria-label="Tune mix and edit AGENTS.md"
+        aria-label="Tune mix and guidance"
         onClick={() => {
           setDraft(desk.mix_settings);
           setError("");
@@ -48,10 +48,6 @@ export function MixControls() {
               <X />
             </button>
           </div>
-          <p>
-            Auto-fill uses these settings across all days. Experimental favors artists you haven’t
-            programmed before.
-          </p>
           <div className="faders">
             {controls.map(([key, title, left, right]) => {
               const hours = key === "hours";
@@ -86,7 +82,7 @@ export function MixControls() {
             })}
           </div>
           <div className="guide-heading">
-            <label htmlFor="guidance">AGENTS.md</label>
+            <label htmlFor="guidance">Guidance</label>
             <a
               download="AGENTS.md"
               href={`data:text/markdown;charset=utf-8,${encodeURIComponent(draft.guidance)}`}
@@ -94,7 +90,6 @@ export function MixControls() {
               Download
             </a>
           </div>
-          <p>Playlist guidance for the Producer. Auto-fill uses the sliders only.</p>
           <textarea
             id="guidance"
             maxLength={8000}

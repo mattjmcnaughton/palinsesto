@@ -89,7 +89,6 @@ export function LogBookView() {
       <section className="pane">
         <div className="ph">
           <h2>Log book</h2>
-          <span>Every week you have programmed, newest first</span>
         </div>
         <a className="wk draft" href="#/log">
           <span className="w">Week {weekNumber(desk, wk)}</span>
@@ -133,12 +132,7 @@ export function LogBookView() {
               </button>
               {isOpen && (
                 <div className="wk-items">
-                  {w.sent && (
-                    <p className="sent">
-                      Sent to Spotify on {shortDate(w.sent.at)} as{" "}
-                      <span className="mono">{w.sent.playlist_ref}</span>
-                    </p>
-                  )}
+                  {w.sent && <p className="sent">Sent to Spotify on {shortDate(w.sent.at)}</p>}
                   {w.entries.map((e) => {
                     const a = desk.albums[e.album_id];
                     if (!a) return null;
@@ -197,17 +191,12 @@ export function LogBookView() {
             </div>
           );
         })}
-        {!closed.length && (
-          <p className="empty">
-            No closed weeks yet. Close this week from the log and it lands here.
-          </p>
-        )}
+        {!closed.length && <p className="empty">No closed weeks yet. Close one from the log.</p>}
       </section>
 
       <section className="pane rot">
         <div className="ph">
           <h2>Ratings book</h2>
-          <span>What your verdicts say</span>
         </div>
         <RatingsBook desk={desk} />
         <h2 className="rb-standing">Standing</h2>
@@ -225,11 +214,6 @@ export function LogBookView() {
             ))}
           </div>
         ))}
-        <p className="hint pad">
-          Heavy rotation albums come back as Gold after {desk.policy.gold_cooldown_weeks} weeks.
-          Keep in rotation fills Recurrents. Pulled artists stop appearing. Neutral counts as heard
-          and changes nothing else.
-        </p>
       </section>
     </main>
   );

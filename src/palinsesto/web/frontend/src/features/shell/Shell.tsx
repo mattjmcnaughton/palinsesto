@@ -198,7 +198,7 @@ export function Shell({
             <input
               ref={cmd}
               value={q}
-              placeholder="Find an album in your library and press Enter to add"
+              placeholder="Find an album"
               autoComplete="off"
               aria-label="Find an album"
               onChange={(e) => {
@@ -283,10 +283,7 @@ export function Shell({
                   </button>
                 ))
               ) : (
-                <p>
-                  No album in your library matches “{q}”. Search Spotify from First plays to import
-                  one.
-                </p>
+                <p>No match for “{q}”. Search Spotify from First plays.</p>
               )}
             </div>
           )}

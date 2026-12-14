@@ -153,15 +153,11 @@ export function AlbumRecord({ album: a }: { album: Album }) {
         </div>
       </div>
 
-      <div className="bay-h">
-        Outputs
-        <span>This record lives in your catalog. Outputs are the services where it plays.</span>
-      </div>
+      <div className="bay-h">Outputs</div>
       <div className="bay" style={{ height: H + 16 }}>
         <div className="src">
           <div>
             <div>Catalog</div>
-            <div className="mono dim">{a.id.slice(0, 8)}</div>
           </div>
           <span className="jack on" />
         </div>
@@ -198,17 +194,7 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                   <div className="lbl">
                     Out {i + 1} {SERVICE_NAMES[svc]}
                   </div>
-                  <div className="sub">
-                    {link ? (
-                      <span className="mono" title={link.ref}>
-                        {link.ref}
-                      </span>
-                    ) : svc === "spotify" ? (
-                      "Not patched. Import it from a Spotify search."
-                    ) : (
-                      "Not patched. Matching on this service comes later."
-                    )}
-                  </div>
+                  <div className="sub">{link ? "Patched" : "Not patched"}</div>
                 </div>
                 {link && (
                   <button

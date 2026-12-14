@@ -68,10 +68,12 @@ ALBUMS_PER_STEP = 20
 SYNC_PACE = 0.8
 # When Spotify rate-limits a step, the run waits out Retry-After (or this long
 # without one) and tries the step again, up to RATE_LIMIT_WAITS times in a row.
-# A Retry-After longer than RATE_LIMIT_MAX_WAIT stops the sync instead.
+# A Retry-After longer than RATE_LIMIT_MAX_WAIT stops the sync instead. Spotify
+# has answered album reads with a Retry-After of about 23 hours, so the run
+# waits out anything up to a day rather than failing.
 RATE_LIMIT_PAUSE = 30.0
 RATE_LIMIT_WAITS = 8
-RATE_LIMIT_MAX_WAIT = 6 * 3600.0
+RATE_LIMIT_MAX_WAIT = 25 * 3600.0
 # Seconds a sync reuses one access token; Spotify's last 3600.
 TOKEN_REUSE = 45 * 60.0
 

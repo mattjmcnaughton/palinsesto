@@ -142,7 +142,7 @@ export function JobActivity({
         <b>{title}</b>
         <span className="job-state">
           {resting
-            ? `Waiting for Spotify until ${new Date(resting).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+            ? `Waiting for Spotify until ${new Date(resting).toDateString() === new Date(now).toDateString() ? "" : "tomorrow "}${new Date(resting).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
             : STATE_WORDS[run.state]}
         </span>
         <span className="job-when dim">

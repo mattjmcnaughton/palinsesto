@@ -681,10 +681,10 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         assert desk["sync"]["counts"]["rate_limited"] == 2
         assert desk["sync"]["counts"]["imported"] == 1
 
-        # A Retry-After of a minute: the run is queued but not claimable until
-        # then, so it holds no lease while it waits.
+        # Spotify's day-long album lockout (Retry-After 83214): the run is
+        # queued but not claimable until then, so it holds no lease meanwhile.
         await h.call("POST", "/spotify/sync", status=202)
-        h.spotify.rate_limited, h.spotify.retry_after = 1, "60"
+        h.spotify.rate_limited, h.spotify.retry_after = 1, "83214"
         handlers = {SYNC_KIND: sync_step(connection_for(h.app), 0)}
         runner = JobRunner(h.config, h.sessions, handlers)
         await runner.tick()
@@ -692,7 +692,7 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         sync = (await h.call("GET", "/desk"))["sync"]
         assert sync["state"] == "queued" and sync["counts"]["rate_limited"] == 1
         wait = datetime.fromisoformat(sync["not_before"]) - datetime.now(UTC)
-        assert 50 < wait.total_seconds() <= 60
+        assert 83200 < wait.total_seconds() <= 83214
         assert await runner.tick() == 0
         await h.call("DELETE", "/spotify/sync")
 

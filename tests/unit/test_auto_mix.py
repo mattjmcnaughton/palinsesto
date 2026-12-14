@@ -71,3 +71,13 @@ def test_never_fills_with_a_kicked_album():
     kicked["albums"]["a1"]["kicked"] = {"on": "2026-12-01", "until": None}
     chosen = auto_fill(kicked, date(2026, 12, 14), {**SETTINGS, "hours": 9})
     assert sorted(chosen) == ["b1", "c1"]
+
+
+def test_up_next_goes_first_unless_its_artist_is_pulled():
+    queued = data([("a1", "pulled")])
+    queued["up_next"] = ["a1", "c1", "b1"]
+    for seed in range(8):
+        chosen = auto_fill(
+            queued, date(2026, 12, 14), {**SETTINGS, "hours": 1}, random.Random(seed)
+        )
+        assert chosen == ["c1"]

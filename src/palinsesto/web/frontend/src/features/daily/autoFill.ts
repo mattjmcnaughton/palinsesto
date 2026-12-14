@@ -1,4 +1,4 @@
-import { type Album, type Desk, addDays } from "../../lib/desk";
+import { type Album, type Desk, addDays, spotifyLink } from "../../lib/desk";
 
 // Percentile within this crate, so a single box set can't skew every other score.
 function preference(pool: Album[], setting: number, measure: (a: Album) => number) {
@@ -65,6 +65,20 @@ export function autoFill(desk: Desk, dates: string[], queue: Album[], matches: A
   for (const a of queue) count(a);
   let length = queue.reduce((s, a) => s + a.seconds, 0);
   const next = queue.map((a) => a.id);
+  // Up next goes first, whatever the crate's filter, by the same rules.
+  let placed = false;
+  for (const id of desk.up_next ?? []) {
+    const a = desk.albums[id];
+    if (length >= hours * 3600 || next.length >= 100) break;
+    if (!a || !spotifyLink(a) || a.kicked || used.has(id) || next.includes(id)) continue;
+    if (a.artist_ids.some((x) => excluded.has(x))) continue;
+    count(a);
+    next.push(id);
+    for (const x of a.artist_ids) excluded.add(x);
+    length += a.seconds;
+    placed = true;
+  }
+  if (placed && length >= hours * 3600) return next;
   while (next.length < 100) {
     // Re-evaluate genre balance after every pick, including hand-picked openers.
     let best: (typeof ranked)[number] | undefined;

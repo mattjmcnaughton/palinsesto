@@ -7,13 +7,13 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from palinsesto.db import async_session
 from palinsesto.routers.authentication import Token
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
-from palinsesto.services.discover import Discover
+from palinsesto.services.discover import GUIDANCE_CHARS, Discover
 
 router = APIRouter(tags=["discover"])
 prefix = "/api/workspaces/{workspace_id}/discover"
@@ -21,6 +21,10 @@ prefix = "/api/workspaces/{workspace_id}/discover"
 
 class Decision(BaseModel):
     decision: Literal["interested", "passed"]
+
+
+class Guidance(BaseModel):
+    guidance: str = Field(max_length=GUIDANCE_CHARS)
 
 
 def discover_for(app) -> Discover:
@@ -56,6 +60,20 @@ async def stop(workspace_id: UUID, request: Request, token: Token):
     discover = discover_for(request.app)
     await discover.cancel(token, workspace_id)
     return await discover.read(token, workspace_id)
+
+
+@router.put(prefix + "/guidance")
+async def guide(workspace_id: UUID, body: Guidance, request: Request, token: Token):
+    """Save what the owner asks Discover for; answers like GET."""
+    return await discover_for(request.app).guide(token, workspace_id, body.guidance)
+
+
+@router.delete(prefix + "/up-next/{album_id}")
+async def leave_up_next(
+    workspace_id: UUID, album_id: UUID, request: Request, token: Token
+):
+    """Take an album off Up next; answers with the desk."""
+    return await discover_for(request.app).leave_up_next(token, workspace_id, album_id)
 
 
 @router.post(prefix + "/{discovery_id}")

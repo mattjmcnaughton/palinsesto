@@ -22,7 +22,7 @@ async def picks_of(session, workspace_id: int) -> list[dict]:
     """The Workspace's Picks, newest first, keyed by album UUID strings."""
     found = await rows(
         session,
-        select(albums.c.uuid, picks.c.reason, picks.c.created_at)
+        select(albums.c.uuid, picks.c.reason, picks.c.up_next, picks.c.created_at)
         .join(albums, albums.c.id == picks.c.album_id)
         .where(picks.c.workspace_id == workspace_id)
         .order_by(picks.c.created_at.desc(), picks.c.id.desc()),
@@ -31,6 +31,7 @@ async def picks_of(session, workspace_id: int) -> list[dict]:
         {
             "album_id": str(r["uuid"]),
             "reason": r["reason"],
+            "up_next": r["up_next"],
             # The UTC day; a Pick made late on a Sunday evening in New York
             # counts from Monday, which only matters for the week it closes.
             "picked_on": r["created_at"].date().isoformat(),

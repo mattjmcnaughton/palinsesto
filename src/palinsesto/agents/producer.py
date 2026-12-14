@@ -23,7 +23,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext, Tool
 if TYPE_CHECKING:
     from datetime import date
 
-BLOCK_TAG = re.compile(r"<\s*/?\s*(guidance|memories|brief)\b[^>]*>", re.IGNORECASE)
+BLOCK_TAG = re.compile(r"<\s*/?\s*(guidance|memories|brief|ask)\b[^>]*>", re.IGNORECASE)
 
 
 class ToolRejectedError(Exception):

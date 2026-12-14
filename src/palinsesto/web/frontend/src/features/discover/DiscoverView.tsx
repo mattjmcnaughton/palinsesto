@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Cover } from "../../components/Cover";
 import { fetchJson } from "../../lib/api";
-import { type JobRun, genreColor, genreName } from "../../lib/desk";
+import { type JobRun, artistNames, genreColor, genreName } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import "./discover.css";
 
@@ -23,14 +23,87 @@ export interface DiscoverCard {
 export interface Discover {
   waiting: DiscoverCard[];
   run: JobRun<"searched" | "found" | "dropped" | "linked" | "cost_microusd"> | null;
-  /** What finding a batch costs on the owner's OpenRouter key, in US dollars. */
-  batch_usd: number;
+  /** What the owner asks Discover for; later batches follow it. */
+  guidance: string;
 }
 type Decision = "interested" | "passed";
 
-const usd = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
+/** What the owner asks Discover for, saved when the field loses focus. */
+function Ask({ saved, onSave }: { saved: string; onSave: (guidance: string) => void }) {
+  const id = useId();
+  const [draft, setDraft] = useState(saved);
+  useEffect(() => setDraft(saved), [saved]);
+  const save = () => {
+    const guidance = draft.split(/\s+/).filter(Boolean).join(" ");
+    setDraft(guidance);
+    if (guidance !== saved) onSave(guidance);
+  };
+  return (
+    <form
+      className="brief disc-ask"
+      onSubmit={(e) => {
+        e.preventDefault();
+        e.currentTarget.querySelector("input")?.blur();
+      }}
+    >
+      <label htmlFor={id}>Looking for</label>
+      <input
+        id={id}
+        value={draft}
+        maxLength={300}
+        enterKeyHint="done"
+        autoComplete="off"
+        placeholder="Such as Japanese jazz from the 70s"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            const input = e.currentTarget;
+            setDraft(saved);
+            requestAnimationFrame(() => input.blur());
+          }
+        }}
+      />
+    </form>
+  );
+}
 
-/** New albums one at a time: Interested makes it a Pick, Not for me passes. */
+/** Albums marked Interested, waiting for the next lineup. */
+function UpNext() {
+  const { desk, act, busy } = useStore();
+  const queued = (desk.up_next ?? []).map((id) => desk.albums[id]).filter(Boolean);
+  if (!queued.length) return null;
+  return (
+    <section className="disc-next" aria-labelledby="disc-next-h">
+      <h3 id="disc-next-h">
+        Up next <span className="dim">{queued.length}</span>
+      </h3>
+      <ul>
+        {queued.map((a) => (
+          <li key={a.id}>
+            <Cover album={a} className="thumb" />
+            <span className="credit">
+              <strong>{a.title}</strong>
+              <span className="dim">{artistNames(desk, a)}</span>
+            </span>
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              aria-label={`Remove ${a.title} from Up next`}
+              onClick={() => act("DELETE", `/discover/up-next/${a.id}`)}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** New albums one at a time: Interested puts it Up next, Not for me passes. */
 export function DiscoverView() {
   const { workspaceId, act, call, busy } = useStore();
   const client = useQueryClient();
@@ -69,6 +142,10 @@ export function DiscoverView() {
       setLast(null);
     }
   };
+  const guide = async (guidance: string) => {
+    const saved = await call<Discover>("PUT", "/discover/guidance", { guidance });
+    if (saved) client.setQueryData<Discover>(key, (d) => d && { ...d, guidance: saved.guidance });
+  };
   const find = async () => {
     const found = await call<Discover>("POST", "/discover");
     if (found) client.setQueryData(key, found);
@@ -93,6 +170,7 @@ export function DiscoverView() {
   }
   return (
     <main className="discover">
+      <Ask saved={data.guidance} onSave={guide} />
       {card ? (
         <article
           className="disc-card"
@@ -150,7 +228,6 @@ export function DiscoverView() {
               <button type="button" className="btn primary" disabled={busy} onClick={find}>
                 Find new albums
               </button>
-              <p className="dim disc-cost">About {usd(data.batch_usd)}</p>
             </>
           )}
         </section>
@@ -169,10 +246,11 @@ export function DiscoverView() {
             <span className="dim">Finding more…</span>
           ) : (
             <button type="button" className="link" disabled={busy} onClick={find}>
-              Find more, about {usd(data.batch_usd)}
+              Find more
             </button>
           ))}
       </div>
+      <UpNext />
     </main>
   );
 }

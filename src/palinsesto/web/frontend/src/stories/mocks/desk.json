@@ -493,7 +493,8 @@
           "ref": "spotify:album:iZwhuVGFwDYFcLK7WJ47cz",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "e6aee2b5-468e-5454-b28c-c369785c7436": {
       "id": "e6aee2b5-468e-5454-b28c-c369785c7436",
@@ -513,7 +514,8 @@
           "ref": "spotify:album:FcHKlyPmdILqLwb81iRy36",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "21825746-d4c7-52f8-aabe-97b2eea90fc2": {
       "id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
@@ -533,7 +535,8 @@
           "ref": "spotify:album:uz0xuRCFOJEJidGvs9alCv",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "cd6b945c-33f9-58bc-8d14-2efc1e591afc": {
       "id": "cd6b945c-33f9-58bc-8d14-2efc1e591afc",
@@ -553,7 +556,8 @@
           "ref": "spotify:album:uhuBKNehorE9KdK1AhqxK9",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "c5e6050b-48e1-5373-99f7-4f1c8fa1945e": {
       "id": "c5e6050b-48e1-5373-99f7-4f1c8fa1945e",
@@ -573,7 +577,8 @@
           "ref": "spotify:album:REjAX6vYZ0t6puNwh2puTK",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "57a0d087-9617-5466-b31e-76dde955248d": {
       "id": "57a0d087-9617-5466-b31e-76dde955248d",
@@ -598,7 +603,8 @@
           "ref": "spotify:album:l6vcTQh89aLQNAHCDcTMb8",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "12388e8e-6514-5eea-bc92-8aa9d5157406": {
       "id": "12388e8e-6514-5eea-bc92-8aa9d5157406",
@@ -618,7 +624,8 @@
           "ref": "spotify:album:DAzEHM9kFQteZyBk5mBqja",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "099422fb-6531-5a20-b5d4-aabb4b6d93a2": {
       "id": "099422fb-6531-5a20-b5d4-aabb4b6d93a2",
@@ -638,7 +645,8 @@
           "ref": "spotify:album:3aZW1uTu3eXglyVi70rmP6",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "c511e187-8a23-50b3-97a5-928923450272": {
       "id": "c511e187-8a23-50b3-97a5-928923450272",
@@ -658,7 +666,8 @@
           "ref": "spotify:album:ylWDgV0zKBSJqpMV4ROfSd",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "261fe5b8-8f6f-55d9-8a83-eb042691d37d": {
       "id": "261fe5b8-8f6f-55d9-8a83-eb042691d37d",
@@ -678,7 +687,8 @@
           "ref": "spotify:album:7YzI9UjwbAFcjO5cdsBINm",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "a3e0abf8-ac9d-549b-bf40-7f54a403821d": {
       "id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
@@ -698,7 +708,8 @@
           "ref": "spotify:album:PYlwxM98jen8zytIFOnUZm",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "5681e59b-a062-5f19-a862-84aeb25e7ac7": {
       "id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
@@ -718,7 +729,8 @@
           "ref": "spotify:album:UDETe7Ux21epkfG1gBaZU7",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "d7865237-0588-59d7-a558-546b9bdab685": {
       "id": "d7865237-0588-59d7-a558-546b9bdab685",
@@ -738,7 +750,8 @@
           "ref": "spotify:album:GlKruB0bQhqtUfyfaXavKh",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "014e8654-14d0-5796-862e-4e07a9ed70a6": {
       "id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
@@ -758,7 +771,8 @@
           "ref": "spotify:album:UngXAbQPodczyv4rErIZg1",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "1f151e20-87b6-50af-ae02-c39959f7d419": {
       "id": "1f151e20-87b6-50af-ae02-c39959f7d419",
@@ -778,7 +792,8 @@
           "ref": "spotify:album:sLUZwNcxihWhoZUpMBY5gR",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7": {
       "id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
@@ -798,7 +813,8 @@
           "ref": "spotify:album:z2ZMF0JUFANAtkjwDiHipC",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "b38889d8-783e-5c06-8957-d675fc0ad937": {
       "id": "b38889d8-783e-5c06-8957-d675fc0ad937",
@@ -823,7 +839,8 @@
           "ref": "spotify:album:HWlM7WR6j8r4zg1OdstmF0",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "08fe643b-f27d-5c22-a023-c49f1b7a4795": {
       "id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
@@ -843,7 +860,8 @@
           "ref": "spotify:album:u1kD8rWBMzKzQdKxSz8zMx",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "d51dd886-b5c9-5576-a427-77f7688df07f": {
       "id": "d51dd886-b5c9-5576-a427-77f7688df07f",
@@ -863,7 +881,8 @@
           "ref": "spotify:album:ridIjgnapupG9cnQX6JQzm",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "40702c5f-cec9-5d82-a564-89e49d3e1f1c": {
       "id": "40702c5f-cec9-5d82-a564-89e49d3e1f1c",
@@ -883,7 +902,8 @@
           "ref": "spotify:album:1apYRArahkrAhazoFgvK7C",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "3c499f8d-475a-5744-b7f2-c0886f387cf2": {
       "id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
@@ -903,7 +923,8 @@
           "ref": "spotify:album:mv23GVEt4bkxK5o9KxgbE1",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "879ff22d-0f76-5916-94f2-cf390de088ad": {
       "id": "879ff22d-0f76-5916-94f2-cf390de088ad",
@@ -923,7 +944,8 @@
           "ref": "spotify:album:c1UnoJOB2zcjw7mh2FAd41",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "a2e6a675-2c31-5334-8230-3e014179c610": {
       "id": "a2e6a675-2c31-5334-8230-3e014179c610",
@@ -943,7 +965,8 @@
           "ref": "spotify:album:5Q3sbazAH8ZUxCf2hUZmDU",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "8307c3c6-cfca-57f7-9ab3-88b283f558a8": {
       "id": "8307c3c6-cfca-57f7-9ab3-88b283f558a8",
@@ -963,7 +986,8 @@
           "ref": "spotify:album:Ml8tIHGH6bEZst4pGt2Pa3",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "d7728a68-07cb-5e24-b273-06d29f50fe9b": {
       "id": "d7728a68-07cb-5e24-b273-06d29f50fe9b",
@@ -983,7 +1007,8 @@
           "ref": "spotify:album:XUjgfENizOHqnWhAZYJcfe",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "c12628bf-c802-5ee3-b59e-a83b54eb75a3": {
       "id": "c12628bf-c802-5ee3-b59e-a83b54eb75a3",
@@ -1003,7 +1028,8 @@
           "ref": "spotify:album:Rory7wFarK3Uta1SvwHYJE",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "72538d92-7812-53af-9604-2affa5b4e8af": {
       "id": "72538d92-7812-53af-9604-2affa5b4e8af",
@@ -1023,7 +1049,8 @@
           "ref": "spotify:album:lWHororUdiV6FeXuLOT4Jw",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "f50b9ef7-cdf8-5d60-b208-a2281d741c65": {
       "id": "f50b9ef7-cdf8-5d60-b208-a2281d741c65",
@@ -1043,7 +1070,8 @@
           "ref": "spotify:album:UpkzS3QpktcDKxU9AlStyb",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "65b76cfb-153d-57b5-9f89-530957d9f39b": {
       "id": "65b76cfb-153d-57b5-9f89-530957d9f39b",
@@ -1063,7 +1091,8 @@
           "ref": "spotify:album:APcTkdEREPyB47qhepWvC3",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "d86ea462-3416-5e4c-b6dd-b7f55504bb33": {
       "id": "d86ea462-3416-5e4c-b6dd-b7f55504bb33",
@@ -1083,7 +1112,8 @@
           "ref": "spotify:album:WfgxGn6x6ZYlsdsXefWJy3",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "030872e1-c302-5f8d-bdc3-515588e4a320": {
       "id": "030872e1-c302-5f8d-bdc3-515588e4a320",
@@ -1103,7 +1133,8 @@
           "ref": "spotify:album:irIfK7wT41IvorClqDkRmx",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "ba7e3742-1e1f-5613-b572-9aeb672a9ea0": {
       "id": "ba7e3742-1e1f-5613-b572-9aeb672a9ea0",
@@ -1128,7 +1159,8 @@
           "ref": "spotify:album:4dwlqLK7knIJwZ0V6hajAL",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "17c90582-1694-5711-a4f2-f88ecab3d014": {
       "id": "17c90582-1694-5711-a4f2-f88ecab3d014",
@@ -1148,7 +1180,8 @@
           "ref": "spotify:album:RkbETyv2lij61cN81u14tq",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "e1d87db1-7076-588d-ad14-41dca3b7a625": {
       "id": "e1d87db1-7076-588d-ad14-41dca3b7a625",
@@ -1168,7 +1201,8 @@
           "ref": "spotify:album:XAzMvOhavi1iPUxozEpSZS",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "f792a907-ade7-5f74-8ee4-635146d58080": {
       "id": "f792a907-ade7-5f74-8ee4-635146d58080",
@@ -1188,7 +1222,8 @@
           "ref": "spotify:album:qLUlY7UPeJCh2PgHWfWzmx",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d": {
       "id": "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d",
@@ -1208,7 +1243,8 @@
           "ref": "spotify:album:CH2ReNEduB0xQpqtKJ4PCl",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "268c9365-2613-5059-aaa4-0cce6752c148": {
       "id": "268c9365-2613-5059-aaa4-0cce6752c148",
@@ -1228,7 +1264,8 @@
           "ref": "spotify:album:2TiHOxaHSZe1cNUVKrcH6h",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "fc952c0c-a4ac-55c9-ae67-13bee0416fcf": {
       "id": "fc952c0c-a4ac-55c9-ae67-13bee0416fcf",
@@ -1248,7 +1285,8 @@
           "ref": "spotify:album:LepijInqH8vybOhuL6Nul8",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "0704f7e0-82cc-5c4f-b3a5-43160ac8e835": {
       "id": "0704f7e0-82cc-5c4f-b3a5-43160ac8e835",
@@ -1268,7 +1306,8 @@
           "ref": "spotify:album:3yhKBwziTmH6zyt8DiJqTa",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "bf46f58e-c130-5a7d-9242-65b45db94eea": {
       "id": "bf46f58e-c130-5a7d-9242-65b45db94eea",
@@ -1288,7 +1327,8 @@
           "ref": "spotify:album:cREBYZoRYJ8vaFgjETa9uT",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "92bc54d2-a2d2-56be-a269-bdc64a2e8c97": {
       "id": "92bc54d2-a2d2-56be-a269-bdc64a2e8c97",
@@ -1308,7 +1348,8 @@
           "ref": "spotify:album:GL8lsBWpoHATwReji3GpC1",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "114c4a11-a09f-5dbd-9e23-ffbb664e7e1b": {
       "id": "114c4a11-a09f-5dbd-9e23-ffbb664e7e1b",
@@ -1328,7 +1369,8 @@
           "ref": "spotify:album:Kxq9O72fqXKf8XmripYBar",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "9b19a112-1cab-5109-8106-b7b7a5b8893f": {
       "id": "9b19a112-1cab-5109-8106-b7b7a5b8893f",
@@ -1348,7 +1390,8 @@
           "ref": "spotify:album:RE1SbmvozIPclKz4fqxEzC",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83": {
       "id": "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83",
@@ -1368,7 +1411,8 @@
           "ref": "spotify:album:YjofU7SZeDKhaROxsDClMt",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "a052fb25-a64b-5942-ab04-9295940630d1": {
       "id": "a052fb25-a64b-5942-ab04-9295940630d1",
@@ -1397,7 +1441,8 @@
           "ref": "spotify:album:8bSB4hyDEbkpMfCJyvwZKP",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "c7ea30b9-a895-514a-92c7-487bb05f28ef": {
       "id": "c7ea30b9-a895-514a-92c7-487bb05f28ef",
@@ -1417,7 +1462,8 @@
           "ref": "spotify:album:O7uHUdedkzofSdaVURC16N",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "88a1738a-4df9-56d3-821a-a0d85b0162fe": {
       "id": "88a1738a-4df9-56d3-821a-a0d85b0162fe",
@@ -1437,7 +1483,8 @@
           "ref": "spotify:album:l4523CPgZubQ7mrUl4L8fQ",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "88f1e68f-4d5e-59e4-8333-db9b3a62649f": {
       "id": "88f1e68f-4d5e-59e4-8333-db9b3a62649f",
@@ -1457,7 +1504,8 @@
           "ref": "spotify:album:8tEXszsvuhMPyPYfCh6xM7",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "f5c7dad6-c10e-51da-a954-f79ac9d2a0c8": {
       "id": "f5c7dad6-c10e-51da-a954-f79ac9d2a0c8",
@@ -1477,7 +1525,8 @@
           "ref": "spotify:album:CnIPg1yp8lUt4Lol43Gdmn",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "5f3b1815-41e9-5007-8a98-209d9f3f6783": {
       "id": "5f3b1815-41e9-5007-8a98-209d9f3f6783",
@@ -1497,7 +1546,8 @@
           "ref": "spotify:album:rY3qxMP4xunm72b0NsJwBy",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "73799409-96a2-5729-914a-ba7d93731e41": {
       "id": "73799409-96a2-5729-914a-ba7d93731e41",
@@ -1517,7 +1567,8 @@
           "ref": "spotify:album:cN0HODqz4ZepWRGDeVgjKv",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     },
     "2eb78d4a-8624-51a0-94ff-23cabb5ba6fc": {
       "id": "2eb78d4a-8624-51a0-94ff-23cabb5ba6fc",
@@ -1537,7 +1588,8 @@
           "ref": "spotify:album:107cjQv2Rofo9ipaxIxIPI",
           "matched_by": "import"
         }
-      ]
+      ],
+      "kicked": null
     }
   },
   "mix_settings": {
@@ -2068,9 +2120,11 @@
     {
       "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
       "reason": "Synthetic note: a quiet record for this week's late hours.",
+      "up_next": false,
       "picked_on": "2026-12-14"
     }
   ],
+  "up_next": [],
   "proposals": [],
   "flow": [
     {

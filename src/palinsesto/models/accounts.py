@@ -10,6 +10,7 @@ from sqlalchemy import (
     Identity,
     String,
     Table,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -56,6 +57,8 @@ workspaces = table(
     # Name templates for sent playlists, {"weekly", "daily"}; see
     # domains/playlist_names. A missing key means the default.
     Column("playlist_names", JSONB, nullable=False, server_default="{}"),
+    # What the owner asks Discover for, such as "Japanese jazz from the 70s".
+    Column("discover_guidance", Text, nullable=False, server_default=""),
     created_at(),
 )
 sessions = table(

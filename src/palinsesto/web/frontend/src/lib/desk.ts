@@ -241,7 +241,9 @@ export interface Desk {
   week_numbers: Record<string, number>;
   candidates: Candidate[];
   /** Albums the owner approved from the Producer, newest first. */
-  picks: { album_id: string; reason: string; picked_on: string }[];
+  picks: { album_id: string; reason: string; picked_on: string; up_next: boolean }[];
+  /** Up next, oldest first: albums for the next lineup Auto-fill builds. */
+  up_next: string[];
   checks: Check[];
   /** Flow checks for the open week's air order. */
   flow: Check[];

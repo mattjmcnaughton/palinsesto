@@ -74,3 +74,9 @@ it("leaves out an artist pulled on a daily mix's aircheck until a later verdict"
   const neutral = { ...later, entries: [{ ...later.entries[0], verdict: "neutral" as const }] };
   expect(pick({ ...desk, daily, weeks: [neutral] })).toEqual(["newer"]);
 });
+
+it("puts Up next first, even outside the crate's filter, and stops at the hours", () => {
+  const mix_settings = { ...desk.mix_settings, discovery: 100, era: 50, hours: 1 };
+  const queued = { ...desk, mix_settings, up_next: ["used", "newer"] };
+  expect(autoFill(queued, ["2026-12-14"], [], [older])).toEqual(["newer"]);
+});

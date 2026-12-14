@@ -228,6 +228,18 @@ async def load(session, workspace_id: int) -> dict:
     data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
     data["trails"] = runs.get(TRAILS_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
+    # Up next, oldest first: Picks marked for the next lineup whose album is
+    # held and on no lineup yet. Removed from a lineup before it airs, an album
+    # comes back.
+    placed = {i for mix in data["daily"].values() for i in mix["album_ids"]}
+    data["up_next"] = [
+        x["album_id"]
+        for x in reversed(data["picks"])
+        if x["up_next"]
+        and x["album_id"] in data["albums"]
+        and not data["albums"][x["album_id"]]["kicked"]
+        and x["album_id"] not in placed
+    ]
     # Drafted Picks and Features from any agent or Trails, in the Picks lane.
     data["proposals"] = [
         proposal_view(row)

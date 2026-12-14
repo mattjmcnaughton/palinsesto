@@ -24,6 +24,7 @@ import {
   withKicked,
   withTagging,
   withTrailPicks,
+  withUpNext,
   withWornRatings,
 } from "../mocks/api";
 
@@ -85,8 +86,11 @@ export const DailyMixRefined: Story = {
   },
 };
 export const Log: Story = {};
-/** Discover: one new album at a time, Not for me or Interested. */
-export const Discover: Story = { args: { screen: "discover" } };
+/** Discover: one new album at a time, Not for me or Interested, with Up next below. */
+export const Discover: Story = {
+  args: { screen: "discover" },
+  parameters: { msw: mockApi({ desk: withUpNext }) },
+};
 export const DiscoverEmpty: Story = {
   args: { screen: "discover" },
   parameters: { msw: mockApi({ discover: discoverEmpty }) },

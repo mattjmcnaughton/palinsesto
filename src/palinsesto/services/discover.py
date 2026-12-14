@@ -9,14 +9,19 @@ phases, each one bounded step at a time:
 2. web: one model request on the owner's OpenRouter key with at most three
    Exa searches (agents/discover.py) returns up to eight leads with the page
    each came from. Its cost is counted on the run, in millionths of a dollar.
-3. similar: ListenBrainz artists heard alongside up to SEEDS artists the owner
-   marked Heavy, kept, or marked Interested, who aren't in the Library.
+   When the owner asked for something (their Discover guidance), the answer
+   also names the period to look in and the artists to start ListenBrainz from.
+3. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
+   the ask named, else ones the owner marked Heavy, kept, or marked
+   Interested; never one in the Library.
 4. match: one lead a step. MusicBrainz confirms the album, its first-release
-   date (within NEW_DAYS), genres, track count and length, so Interested
-   needs no lookup and an invented album never reaches a card.
+   date (within NEW_DAYS, or the period asked for), genres, track count and
+   length, so Interested needs no lookup and an invented album never reaches
+   a card.
 
-Interested makes the album a catalog record (linked to MusicBrainz) and a
-Pick with the card's reason. Passed keeps its artist out of later batches,
+Interested makes the album a catalog record (linked to MusicBrainz, and to
+Spotify when one search finds it) and a Pick marked Up next, with the card's
+reason. Passed keeps its artist out of later batches,
 and the web search is told what the owner passed on. Both can be undone.
 """
 
@@ -36,7 +41,6 @@ from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.discovery import discoveries
-from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.producer import picks
 from palinsesto.models.weeks import daily_mixes, log_entries
 from palinsesto.repositories import desk as desk_repo
@@ -68,9 +72,7 @@ NEIGHBOURS = 3
 LINKS_PER_RUN = 8
 BUSY_STEPS = 6
 REQUEST_LIMIT = 3
-# What a batch is expected to cost before one has run: a cheap model's tokens
-# and three Exa searches at $0.007.
-ESTIMATE_USD = 0.05
+GUIDANCE_CHARS = 300
 PHASES = ("link", "web", "similar", "match")
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
 VERDICT_WORDS = {"heavy": "marked Heavy", "keep": "kept in rotation"}
@@ -79,6 +81,13 @@ VERDICT_WORDS = {"heavy": "marked Heavy", "keep": "kept in rotation"}
 def full_date(first_release: str) -> str:
     """A MusicBrainz date (YYYY, YYYY-MM or YYYY-MM-DD) as its first day."""
     return (first_release + "-01-01")[:10]
+
+
+def window(cursor: dict) -> tuple[str, str]:
+    """First-release dates a batch accepts: the period asked for, else new."""
+    if cursor.get("era"):
+        return cursor["era"]
+    return (date.today() - timedelta(days=NEW_DAYS)).isoformat(), "9999-12-31"
 
 
 def card(row) -> dict:
@@ -244,7 +253,7 @@ class Discover:
                 await jobs.cancel(session, workspace["id"], latest["uuid"])
 
     async def read(self, actor, workspace_uuid: UUID) -> dict:
-        """The waiting albums, oldest first, the latest run and a batch's cost."""
+        """The waiting albums, oldest first, the latest run and the guidance."""
         browser_only(actor)
         async with self.sessions() as session, session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)
@@ -265,26 +274,42 @@ class Discover:
             run = await jobs.latest(
                 session, workspace["id"], KIND, stale_after=self.config.job_stale_after
             )
-            costs = (
-                await session.execute(
-                    select(job_runs.c.counts["cost_microusd"].as_integer())
-                    .where(
-                        job_runs.c.workspace_id == workspace["id"],
-                        job_runs.c.kind == KIND,
-                        job_runs.c.state == "succeeded",
-                        job_runs.c.counts.has_key("cost_microusd"),
-                    )
-                    .order_by(job_runs.c.id.desc())
-                    .limit(5)
-                )
-            ).scalars()
-            seen = [c / 1_000_000 for c in costs if c is not None]
         return {
             "waiting": [card(x) for x in waiting],
             "run": desk.public_sync(run),
-            # The average of the last few batches once there are some.
-            "batch_usd": round(sum(seen) / len(seen), 3) if seen else ESTIMATE_USD,
+            "guidance": workspace["discover_guidance"],
         }
+
+    async def guide(self, actor, workspace_uuid: UUID, guidance: str) -> dict:
+        """Save what the owner asks Discover for; later batches follow it."""
+        browser_only(actor)
+        async with self.sessions() as session, session.begin():
+            workspace = await owned_workspace(session, actor, workspace_uuid)
+            await session.execute(
+                update(workspaces)
+                .where(workspaces.c.id == workspace["id"])
+                .values(discover_guidance=" ".join(guidance.split()))
+            )
+        return await self.read(actor, workspace_uuid)
+
+    async def leave_up_next(self, actor, workspace_uuid: UUID, album_uuid: UUID):
+        """Take an album off Up next; it stays a Pick. Answers with the desk."""
+
+        async def change(session, workspace):
+            album = await desk_repo.album_id(session, workspace["id"], album_uuid)
+            if album is None:
+                raise desk.not_found("album")
+            await session.execute(
+                update(picks)
+                .where(
+                    picks.c.workspace_id == workspace["id"], picks.c.album_id == album
+                )
+                .values(up_next=False)
+            )
+
+        browser_only(actor)
+        async with self.sessions() as session:
+            return await desk.write(session, actor, workspace_uuid, change)
 
     async def _row(self, session, workspace_id: int, discovery_uuid: UUID):
         row = (
@@ -316,24 +341,50 @@ class Discover:
                     raise settled()
                 return card(await _settle(session, row["id"], state="passed"))
 
+        # One Spotify search first, outside the write, so the album can go
+        # out on the next playlist; the link phase retries any it misses.
+        async with self.sessions() as session, session.begin():
+            workspace = await owned_workspace(session, actor, workspace_uuid)
+            row = await self._row(session, workspace["id"], discovery_uuid)
+            if row["state"] != "waiting":
+                raise settled()
+        ref = None
+        try:
+            api = await self.spotify().workspace_api(workspace["id"])
+            ref = await _on_spotify(api, row["title"], row["artists"])
+        except (RejectionError, SpotifyError):
+            pass
+
         async def change(session, workspace):
             row = await self._row(session, workspace["id"], discovery_uuid)
             if row["state"] != "waiting":
                 raise settled()
             album, created = await _album_for(session, workspace["id"], row)
-            have = await session.scalar(
-                select(picks.c.id).where(
-                    picks.c.workspace_id == workspace["id"], picks.c.album_id == album
-                )
-            )
-            if not have:
+            if created and ref:
                 await session.execute(
-                    insert(picks).values(
+                    pg_insert(service_links)
+                    .values(
                         workspace_id=workspace["id"],
                         album_id=album,
-                        reason=row["reason"],
+                        service="spotify",
+                        ref=ref,
+                        matched_by="search",
                     )
+                    .on_conflict_do_nothing()
                 )
+            await session.execute(
+                pg_insert(picks)
+                .values(
+                    workspace_id=workspace["id"],
+                    album_id=album,
+                    reason=row["reason"],
+                    up_next=True,
+                )
+                .on_conflict_do_update(
+                    index_elements=[picks.c.workspace_id, picks.c.album_id],
+                    set_={"up_next": True},
+                )
+            )
             await _settle(
                 session,
                 row["id"],
@@ -420,22 +471,11 @@ class Discover:
             except RejectionError:
                 waiting = []
             for album_id, title, credited in waiting:
-                names = {n.casefold() for _, n in credited}
-                query = f"{credited[0][1] if credited else ''} {plain_title(title)}"
                 try:
-                    found = await api.search_albums(query.strip())
+                    ref = await _on_spotify(api, title, credited)
                 except SpotifyError:
                     break
-                hit = next(
-                    (
-                        a
-                        for a in found
-                        if same_title(a.title, title)
-                        and names & {n.casefold() for _, n in a.artists}
-                    ),
-                    None,
-                )
-                if hit:
+                if ref:
                     async with self.sessions() as session, session.begin():
                         done = await session.execute(
                             pg_insert(service_links)
@@ -443,7 +483,7 @@ class Discover:
                                 workspace_id=run.workspace_id,
                                 album_id=album_id,
                                 service="spotify",
-                                ref=hit.ref,
+                                ref=ref,
                                 matched_by="search",
                             )
                             .on_conflict_do_nothing()
@@ -463,11 +503,13 @@ class Discover:
             taste = await _taste(session, run.workspace_id)
             mix = await desk_repo.mix_settings(session, run.workspace_id)
             key = await model_key_service.key_for(session, owner, self.config)
-            zone = await session.scalar(
-                select(workspaces.c.time_zone).where(
-                    workspaces.c.id == run.workspace_id
+            zone, ask = (
+                await session.execute(
+                    select(
+                        workspaces.c.time_zone, workspaces.c.discover_guidance
+                    ).where(workspaces.c.id == run.workspace_id)
                 )
-            )
+            ).one()
         if taste["waiting"] >= TARGET:
             return Step({}, True, cursor)
         try:
@@ -486,9 +528,11 @@ class Discover:
             [f"{a}, {t} ({g})" for a, t, g in taste["liked"]],
             [f"{a}, {t} ({g})" for a, t, g in taste["passed"]],
             taste["avoid_genres"],
+            ask,
         )
         counts: dict[str, int] = {"searched": 1}
         leads: list[dict] = []
+        steer: dict[str, Any] = {}
         try:
             model = self.resolve_model(
                 self.config, key, web=True, server_tools=DISCOVER_TOOLS
@@ -515,6 +559,8 @@ class Discover:
                         "url": url,
                     }
                 )
+            if ask.strip():
+                steer = asked(result.output)
             log.info(
                 "discover_search",
                 outcome="success",
@@ -529,15 +575,19 @@ class Discover:
                 "discover_search", outcome="failure", error=type(problem).__name__
             )
             counts["search_failed"] = 1
-        return Step(counts, False, {**self._next(cursor), "leads": leads})
+        return Step(counts, False, {**self._next(cursor), "leads": leads, **steer})
 
     async def _similar(self, run: JobRun, cursor: dict) -> Step:
         async with self.sessions() as session, session.begin():
             taste = await _taste(session, run.workspace_id)
         seeds: list[tuple[str, str]] = []
-        for name, why in (
+        # The artists the ask named, else the owner's own.
+        start = [(name, "") for name in cursor.get("seeds", [])] or (
             taste["seeds"][:2] + taste["interested_seeds"][:1] + taste["seeds"][2:]
-        ):
+        )
+        for name, why in start:
+            if name.casefold() in taste["passed_artists"]:
+                continue
             if name.casefold() not in {s.casefold() for s, _ in seeds}:
                 seeds.append((name, why))
         skip = (
@@ -569,7 +619,7 @@ class Discover:
                             "artist": artist.name,
                             "artist_mbid": artist.mbid,
                             "reason": f"ListenBrainz listeners play {artist.name} "
-                            f"alongside {seed}, {why}.",
+                            f"alongside {seed}{', ' + why if why else ''}.",
                             "source": "ListenBrainz",
                             "url": f"https://listenbrainz.org/artist/{artist.mbid}/",
                         }
@@ -599,7 +649,7 @@ class Discover:
             return Step({}, True, cursor)
         lead, rest = cursor["leads"][0], cursor["leads"][1:]
         try:
-            row = await self._confirm(lead, taste)
+            row = await self._confirm(lead, taste, window(cursor))
         except SourceError as error:
             if error.code == "busy":
                 return await self._busy(cursor)
@@ -617,18 +667,21 @@ class Discover:
             )
         return Step({"found": done.rowcount}, False, nxt)
 
-    async def _confirm(self, lead: dict, taste: dict) -> dict | None:
-        """The card for a lead once MusicBrainz confirms it is a new album."""
+    async def _confirm(
+        self, lead: dict, taste: dict, dates: tuple[str, str]
+    ) -> dict | None:
+        """The card for a lead once MusicBrainz confirms it is an album first
+        released between `dates`."""
         sources = self.sources()
         mb = sources.musicbrainz
-        since = (date.today() - timedelta(days=NEW_DAYS)).isoformat()
+        since, until = dates
         if lead["via"] == "web":
             group = await sources.match(lead["title"], lead["artist"])
         else:
             found = [
                 g
                 for g in await mb.artist_albums(lead["artist_mbid"])
-                if g.first_release and full_date(g.first_release) >= since
+                if g.first_release and since <= full_date(g.first_release) <= until
             ]
             if not found:
                 return None
@@ -636,7 +689,9 @@ class Discover:
             group = await mb.album(newest.mbid)
         if group is None or not group.first_release or group.secondary_types:
             return None
-        if full_date(group.first_release) < since or group.mbid in taste["known"]:
+        if not since <= full_date(group.first_release) <= until:
+            return None
+        if group.mbid in taste["known"]:
             return None
         names = [n for _, n in group.artists]
         folded = {n.casefold() for n in names}
@@ -672,6 +727,35 @@ class Discover:
             "source_url": lead.get("url"),
             "via": lead["via"],
         }
+
+
+def asked(draft) -> dict[str, Any]:
+    """What an answer to the owner's ask steers: the years it names, as the
+    first-release window, and the artists to start ListenBrainz from."""
+    steer: dict[str, Any] = {
+        "seeds": [" ".join(s.split())[:200] for s in draft.seed_artists if s.strip()]
+    }
+    years = [y for y in (draft.from_year, draft.to_year) if y and 1900 <= y <= 2100]
+    if years:
+        steer["era"] = [f"{min(years):04d}-01-01", f"{max(years):04d}-12-31"]
+    return steer
+
+
+async def _on_spotify(api, title: str, credited) -> str | None:
+    """The Spotify ref of one search hit with this title and a credited artist."""
+    names = {n.casefold() for _, n in credited}
+    query = f"{credited[0][1] if credited else ''} {plain_title(title)}"
+    found = await api.search_albums(query.strip())
+    hit = next(
+        (
+            a
+            for a in found
+            if same_title(a.title, title)
+            and names & {n.casefold() for _, n in a.artists}
+        ),
+        None,
+    )
+    return hit.ref if hit else None
 
 
 def settled() -> RejectionError:

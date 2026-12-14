@@ -15,7 +15,7 @@ Behaviors, keyed on the owner's message:
 Non-streamed runs with an output tool (the Monday prep, agents/prep.py) pick
 the first three numbered options, each with a fixed reason. A Discover prompt
 (agents/discover.py) gets DISCOVER_LEADS: one album the fake MusicBrainz knows
-and one it doesn't.
+and one it doesn't, plus DISCOVER_ASKED when it carries the owner's ask.
 """
 
 from __future__ import annotations
@@ -147,13 +147,17 @@ DISCOVER_LEADS = [
         "url": "https://reviews.example.test/glass-choir",
     },
 ]
+# The period and ListenBrainz seeds an answer to the owner's ask names.
+DISCOVER_ASKED: dict = {}
 
 
 def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-    if "<discover>" in _latest_prompt(messages):
-        return ModelResponse(
-            parts=[TextPart(content=json.dumps({"albums": DISCOVER_LEADS}))]
-        )
+    prompt = _latest_prompt(messages)
+    if "<discover>" in prompt:
+        draft = {"albums": DISCOVER_LEADS}
+        if "<ask>" in prompt:
+            draft |= DISCOVER_ASKED
+        return ModelResponse(parts=[TextPart(content=json.dumps(draft))])
     if not info.output_tools:
         return ModelResponse(parts=[TextPart(content=REPLY)])
     options = [int(n) for n in OPTION.findall(_latest_prompt(messages))][:3]

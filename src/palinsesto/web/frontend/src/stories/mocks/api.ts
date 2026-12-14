@@ -310,7 +310,7 @@ export const discover: Discover = {
     ),
   ],
   run: null,
-  batch_usd: 0.03,
+  guidance: "Spiritual jazz and afrobeat, nothing too loud",
 };
 const finding: Discover = {
   waiting: [],
@@ -323,9 +323,14 @@ const finding: Discover = {
     created_at: "2026-12-14T12:00:00+00:00",
     finished_at: null,
   },
-  batch_usd: 0.03,
+  guidance: "",
 };
-export const discoverEmpty: Discover = { waiting: [], run: null, batch_usd: 0.05 };
+export const discoverEmpty: Discover = { waiting: [], run: null, guidance: "" };
+/** Two albums marked Interested, waiting for the next lineup. */
+export const withUpNext: Desk = {
+  ...demoDesk,
+  up_next: Object.keys(demoDesk.albums).slice(5, 7),
+};
 export const discoverFinding = finding;
 
 export function mockApi(options: Options = {}) {
@@ -364,6 +369,17 @@ export function mockApi(options: Options = {}) {
     }),
     http.get(`${base}/discover`, () => answer(options.discover ?? discover)),
     http.post(`${base}/discover`, () => HttpResponse.json(finding)),
+    http.put(`${base}/discover/guidance`, async ({ request }) =>
+      HttpResponse.json({ ...discover, ...((await request.json()) as object) }),
+    ),
+    http.delete(`${base}/discover/up-next/:album`, ({ params }) =>
+      typeof desk === "string"
+        ? answer(desk)
+        : HttpResponse.json({
+            ...desk,
+            up_next: desk.up_next.filter((id) => id !== params.album),
+          }),
+    ),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");

@@ -31,8 +31,7 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         found = await h.call("GET", "/discover")
         assert found["run"]["state"] == "succeeded", found["run"]
         assert found["run"]["counts"] == {"searched": 1, "found": 2, "dropped": 1}
-        # The stub reports no cost, so the estimate stands.
-        assert found["batch_usd"] == 0.05
+        assert "batch_usd" not in found
         cards = {c["title"]: c for c in found["waiting"]}
         assert list(cards) == ["Night Ferry", "Static Bloom"]
         ferry, bloom = cards["Night Ferry"], cards["Static Bloom"]
@@ -52,28 +51,35 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         assert bloom["source"] == "ListenBrainz"
 
         # Interested: Night Ferry joins the Library and the Picks lane with the
-        # card's reason, built from MusicBrainz alone.
+        # card's reason, built from MusicBrainz, and goes Up next. Spotify is
+        # down, so the album waits for a later batch to link it.
+        h.spotify.allowlisted = False
         desk = await h.call(
             "POST", f"/discover/{ferry['id']}", json={"decision": "interested"}
         )
+        h.spotify.allowlisted = True
         album = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
         assert (album["genre"], album["released"]) == ("afrobeat", recent)
         assert [link["service"] for link in album["links"]] == ["musicbrainz"]
         pick = next(c for c in desk["candidates"] if c["album_id"] == album["id"])
         assert (pick["lane"], pick["reason"]) == ("pick", ferry["reason"])
+        assert desk["up_next"] == [album["id"]]
         await h.call(
             "POST", f"/discover/{ferry['id']}", json={"decision": "passed"}, status=409
         )
 
-        # Undo takes the Pick and the album back out.
+        # Undo takes the Pick, Up next and the album back out.
         desk = await h.call("POST", f"/discover/{ferry['id']}/undo")
         assert "Night Ferry" not in {a["title"] for a in desk["albums"].values()}
         assert all(c["lane"] != "pick" for c in desk["candidates"])
+        assert desk["up_next"] == []
         assert len((await h.call("GET", "/discover"))["waiting"]) == 2
 
+        h.spotify.allowlisted = False
         await h.call(
             "POST", f"/discover/{ferry['id']}", json={"decision": "interested"}
         )
+        h.spotify.allowlisted = True
         passed = await h.call(
             "POST", f"/discover/{bloom['id']}", json={"decision": "passed"}
         )
@@ -126,5 +132,78 @@ def test_discover_never_shows_an_artist_marked_pulled(monkeypatch):
         found = await h.call("GET", "/discover")
         assert found["waiting"] == []
         assert found["run"]["counts"] == {"searched": 1, "dropped": 1}
+
+    run(scenario)
+
+
+def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypatch):
+    """The ask names the 90s and Ode Kettle: the web lead from 1994 shows and
+    the new Night Ferry doesn't, and ListenBrainz starts from Ode Kettle and
+    takes Juniper Static's album from the 90s, not its new one."""
+
+    async def scenario(h):
+        from palinsesto.services import stub_model
+        from tests.fakes import music_sources
+
+        await heavy_week(h)
+        h.sources.released["Night Ferry"] = (
+            date.today() - timedelta(days=30)
+        ).isoformat()
+        h.sources.extra += [
+            ("Old Ferry", ["Calder Moss"], 100, [("afrobeat", 2)]),
+            ("Static Nineties", ["Juniper Static"], 100, [("ambient", 3)]),
+            ("Static Bloom", ["Juniper Static"], 100, [("ambient", 3)]),
+        ]
+        h.sources.released |= {
+            "Old Ferry": "1994-05-01",
+            "Static Nineties": "1996-03-01",
+            "Static Bloom": (date.today() - timedelta(days=30)).isoformat(),
+        }
+        old = ("Old Ferry", ["Calder Moss"], "1994-05-01", [600] * 4, "000000000901")
+        h.spotify.albums[spotify.sid("Old Ferry")] = spotify.album_object(*old)
+        lead = {**stub_model.DISCOVER_LEADS[0], "title": "Old Ferry", "year": 1994}
+        monkeypatch.setattr(
+            stub_model, "DISCOVER_LEADS", [stub_model.DISCOVER_LEADS[0], lead]
+        )
+        monkeypatch.setattr(
+            stub_model,
+            "DISCOVER_ASKED",
+            {"from_year": 1990, "to_year": 1999, "seed_artists": ["Ode Kettle"]},
+        )
+        monkeypatch.setitem(
+            music_sources.SIMILAR, "Ode Kettle", [("Juniper Static", 3000)]
+        )
+
+        saved = await h.call(
+            "PUT", "/discover/guidance", json={"guidance": "  Afrobeat\n from the 90s "}
+        )
+        assert saved["guidance"] == "Afrobeat from the 90s"
+        await h.call("POST", "/discover", status=202)
+        await h.run_jobs()
+        found = await h.call("GET", "/discover")
+        cards = {c["title"]: c for c in found["waiting"]}
+        assert list(cards) == ["Old Ferry", "Static Nineties"], found["run"]
+        assert cards["Static Nineties"]["reason"] == (
+            "ListenBrainz listeners play Juniper Static alongside Ode Kettle."
+        )
+
+        # Interested links Spotify at once and puts the album Up next, until
+        # it is on a lineup; taken off that lineup, it comes back.
+        desk = await h.call(
+            "POST",
+            f"/discover/{cards['Old Ferry']['id']}",
+            json={"decision": "interested"},
+        )
+        album = next(a for a in desk["albums"].values() if a["title"] == "Old Ferry")
+        assert "spotify" in {link["service"] for link in album["links"]}
+        assert desk["up_next"] == [album["id"]]
+        today = date.today().isoformat()
+        desk = await h.call("PUT", f"/daily/{today}", json={"album_ids": [album["id"]]})
+        assert desk["up_next"] == []
+        desk = await h.call("PUT", f"/daily/{today}", json={"album_ids": []})
+        assert desk["up_next"] == [album["id"]]
+        desk = await h.call("DELETE", f"/discover/up-next/{album['id']}")
+        assert desk["up_next"] == []
+        assert any(c["album_id"] == album["id"] for c in desk["candidates"])
 
     run(scenario)

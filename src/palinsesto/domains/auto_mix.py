@@ -61,9 +61,10 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
 def auto_fill(
     data: dict, day: date, settings: dict, rng: _random.Random | None = None
 ) -> list[str]:
-    """Album IDs for `day`'s mix: its current albums, then fresh ones until the
-    mix reaches `settings["hours"]`. Never repeats an album from that week's
-    other mixes, an artist within the mix, a pulled artist, or a kicked album."""
+    """Album IDs for `day`'s mix: its current albums, then Up next
+    (`data["up_next"]`, in order), then fresh ones until the mix reaches
+    `settings["hours"]`. Never repeats an album from that week's other mixes,
+    an artist within the mix, a pulled artist, or a kicked album."""
     rng = rng or _random.Random()
     albums = data["albums"]
     dates = week_dates(day)
@@ -118,6 +119,21 @@ def auto_fill(
         count(a)
     length = sum(a["seconds"] for a in queue)
     chosen = [a["id"] for a in queue]
+    in_pool = {a["id"] for a in pool}
+    for album_id in data.get("up_next", ()):
+        a = albums.get(album_id)
+        if length >= settings["hours"] * 3600 or len(chosen) >= MAX_ALBUMS:
+            break
+        if (
+            a
+            and album_id in in_pool
+            and album_id not in chosen
+            and not any(x in excluded for x in a["artist_ids"])
+        ):
+            count(a)
+            chosen.append(album_id)
+            excluded.update(a["artist_ids"])
+            length += a["seconds"]
     while len(chosen) < MAX_ALBUMS and length < settings["hours"] * 3600:
         best, high, best_noise = None, float("-inf"), -1.0
         for a, noise, base in ranked:

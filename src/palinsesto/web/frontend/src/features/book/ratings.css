@@ -43,6 +43,9 @@
 .rb .keep {
   background: var(--ok);
 }
+.rb .neutral {
+  background: var(--muted, var(--dim));
+}
 .rb .pulled {
   background: var(--error);
 }

@@ -446,7 +446,7 @@ export function withAircheck(rated = false): Desk {
     return d.toLocaleDateString("sv-SE");
   };
   const ids = Object.keys(demoDesk.albums);
-  const verdicts = ["heavy", "keep", "pulled"] as const;
+  const verdicts = ["heavy", "keep", "neutral", "pulled"] as const;
   const mix = (day: string, albums: string[], marked: number) => ({
     album_ids: albums,
     sent: {
@@ -460,7 +460,7 @@ export function withAircheck(rated = false): Desk {
     marks: Object.fromEntries(
       albums
         .slice(0, rated ? albums.length : marked)
-        .map((id, i) => [id, { verdict: verdicts[i % 3], note: i ? "" : "Better at night." }]),
+        .map((id, i) => [id, { verdict: verdicts[i % 4], note: i ? "" : "Better at night." }]),
     ),
     opener: null,
     closer: null,
@@ -563,9 +563,9 @@ export function withWornRatings(): Desk {
     ...demoDesk,
     ratings: {
       ...demoDesk.ratings,
-      daily: { plays: 9, heavy: 2, keep: 3, pulled: 1, unrated: 3 },
+      daily: { plays: 9, heavy: 2, keep: 2, neutral: 2, pulled: 1, unrated: 2 },
       worn_artists: [
-        { id: artist.id, name: artist.name, plays: 4, verdicts: ["heavy", "keep", "pulled"] },
+        { id: artist.id, name: artist.name, plays: 4, verdicts: ["heavy", "keep", "neutral"] },
       ],
       worn_genres: [{ genre: "jazz", name: "Jazz", before: 83, after: 40 }],
     },

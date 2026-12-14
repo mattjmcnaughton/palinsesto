@@ -9,7 +9,7 @@ from palinsesto.domains.playlist_names import TEMPLATE_LIMIT, has_token
 
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
-Verdict = Literal["heavy", "keep", "pulled"]
+Verdict = Literal["heavy", "keep", "neutral", "pulled"]
 
 
 class AlbumRef(BaseModel):

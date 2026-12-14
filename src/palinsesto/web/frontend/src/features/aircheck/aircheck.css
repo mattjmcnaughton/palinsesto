@@ -92,6 +92,9 @@
 .air-card[data-verdict="keep"] {
   border-color: var(--ok);
 }
+.air-card[data-verdict="neutral"] {
+  border-color: var(--muted, var(--dim));
+}
 .air-card[data-verdict="pulled"] {
   opacity: 0.72;
 }
@@ -136,7 +139,7 @@
 .air-keys {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -165,6 +168,10 @@
 .air-keys .keep[aria-pressed="true"] {
   background: var(--ok);
   border-color: var(--ok);
+}
+.air-keys .neutral[aria-pressed="true"] {
+  background: var(--muted, var(--dim));
+  border-color: var(--muted, var(--dim));
 }
 .air-keys .pulled[aria-pressed="true"] {
   background: var(--error);

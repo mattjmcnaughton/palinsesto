@@ -14,15 +14,15 @@ import "./ratings.css";
 const verdictName = (v: string) => VERDICTS.find(([k]) => k === v)?.[1] ?? v;
 const pct = (n: number, of: number) => (of ? Math.round((n * 100) / of) : 0);
 
-/** Heavy, Keep, Pulled and unrated as one bar, widths by count. */
+/** Heavy, Keep, Neutral, Pulled and unrated as one bar, widths by count. */
 function Bar({ t, label }: { t: Tally; label: string }) {
   return (
     <span
       className="rb-bar"
       role="img"
-      aria-label={`${label}: ${t.heavy} heavy, ${t.keep} kept, ${t.pulled} pulled, ${t.unrated} unrated`}
+      aria-label={`${label}: ${t.heavy} heavy, ${t.keep} kept, ${t.neutral} neutral, ${t.pulled} pulled, ${t.unrated} unrated`}
     >
-      {(["heavy", "keep", "pulled", "unrated"] as const).map((k) =>
+      {(["heavy", "keep", "neutral", "pulled", "unrated"] as const).map((k) =>
         t[k] ? <i key={k} className={k} style={{ flex: t[k] }} /> : null,
       )}
     </span>
@@ -77,7 +77,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
       {first ? (
         <p className="rb-line">
           {first.heavy} earned Heavy rotation and {first.keep} Keep in rotation, of {firstRated}{" "}
-          rated. {first.pulled} pulled
+          rated. {first.neutral} neutral, {first.pulled} pulled
           {first.unrated ? `, ${first.unrated} still unrated` : ""}.
         </p>
       ) : (
@@ -96,7 +96,8 @@ export function RatingsBook({ desk }: { desk: Desk }) {
         <p className="rb-key">
           <i className="heavy" />
           Heavy <i className="keep" />
-          Keep <i className="pulled" />
+          Keep <i className="neutral" />
+          Neutral <i className="pulled" />
           Pulled <i className="unrated" />
           Unrated
         </p>

@@ -403,6 +403,10 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         await h.call("PATCH", entry, status=409, json={"verdict": "heavy"})
         desk = await h.call("POST", "/log/close")
         assert desk["current_week_id"] != week_id
+        # Neutral is a verdict too; Heavy replaces it below.
+        desk = await h.call("PATCH", entry, json={"verdict": "neutral"})
+        logged = next(w for w in desk["weeks"] if w["id"] == week_id)
+        assert logged["entries"][0]["verdict"] == "neutral"
         desk = await h.call("PATCH", entry, json={"verdict": "heavy", "note": "Loud."})
         logged = next(w for w in desk["weeks"] if w["id"] == week_id)
         assert (logged["entries"][0]["verdict"], logged["entries"][0]["note"]) == (

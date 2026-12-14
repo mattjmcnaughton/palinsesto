@@ -35,8 +35,8 @@ def heavy(desk: r.Desk) -> list[Heavy]:
     """Albums whose latest verdict is Heavy rotation, most recently marked first.
 
     Closed weeks and rated daily mixes both count (rotation.aired). An album
-    logged again since without a verdict stays Heavy; a later Keep or Pulled
-    replaces it.
+    logged again since without a verdict stays Heavy; a later Keep, Neutral or
+    Pulled replaces it.
     """
     latest: dict[str, tuple[r.Week, str]] = {}
     for week, entries in r.aired(desk):

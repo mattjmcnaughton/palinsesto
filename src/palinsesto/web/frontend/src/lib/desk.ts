@@ -9,7 +9,7 @@ export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrain
  *  tagged from MusicBrainz; GENRES names the ones Palinsesto started with. */
 export type GenreId = string;
 export type Lane = "current" | "first" | "gold" | "recurrent" | "pick" | "manual";
-export type Verdict = "heavy" | "keep" | "pulled";
+export type Verdict = "heavy" | "keep" | "neutral" | "pulled";
 
 export interface ServiceLink {
   service: ServiceId;
@@ -185,6 +185,7 @@ export interface Tally {
   plays: number;
   heavy: number;
   keep: number;
+  neutral: number;
   pulled: number;
   unrated: number;
 }
@@ -353,6 +354,7 @@ export function aircheck(d: Desk, today: string): Aircheck {
 export const VERDICTS: [Verdict, string][] = [
   ["heavy", "Heavy rotation"],
   ["keep", "Keep in rotation"],
+  ["neutral", "Neutral"],
   ["pulled", "Pulled"],
 ];
 

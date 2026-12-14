@@ -21,7 +21,7 @@ ARTIST_PLAYS = 3
 GENRE_RATED = 3
 # How far a genre's Heavy or Keep share must fall, in percentage points.
 GENRE_DROP = 20
-RANK = {"heavy": 2, "keep": 1, "pulled": 0}
+RANK = {"heavy": 3, "keep": 2, "neutral": 1, "pulled": 0}
 
 
 @dataclass
@@ -29,12 +29,13 @@ class Tally:
     plays: int = 0
     heavy: int = 0
     keep: int = 0
+    neutral: int = 0
     pulled: int = 0
     unrated: int = 0
 
     def add(self, verdict: str | None) -> None:
         self.plays += 1
-        if verdict in ("heavy", "keep", "pulled"):
+        if verdict in r.VERDICTS:
             setattr(self, verdict, getattr(self, verdict) + 1)
         else:
             self.unrated += 1
@@ -166,7 +167,7 @@ def policy_rows(desk: r.Desk, closed: list[r.Week]) -> list[PolicyRow]:
 
 def worn_artists(desk: r.Desk, plays) -> list[WornArtist]:
     """Artists aired often whose verdicts have cooled: a later verdict below an
-    earlier one, such as Heavy then Keep, or Keep then Pulled."""
+    earlier one, such as Heavy then Keep, or Keep then Neutral."""
     by_artist: dict[str, list[str | None]] = defaultdict(list)
     for _, album_id, verdict, _ in plays:
         album = desk.albums.get(album_id)

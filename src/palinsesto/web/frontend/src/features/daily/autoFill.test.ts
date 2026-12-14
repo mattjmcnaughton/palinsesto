@@ -70,4 +70,7 @@ it("leaves out an artist pulled on a daily mix's aircheck until a later verdict"
   expect(pick({ ...desk, daily, weeks: [later] })).toContain("older");
   // A week before it does not.
   expect(pick({ ...desk, daily, weeks: [kept] })).toEqual(["newer"]);
+  // A later Neutral says nothing about the artist, so it stays pulled.
+  const neutral = { ...later, entries: [{ ...later.entries[0], verdict: "neutral" as const }] };
+  expect(pick({ ...desk, daily, weeks: [neutral] })).toEqual(["newer"]);
 });

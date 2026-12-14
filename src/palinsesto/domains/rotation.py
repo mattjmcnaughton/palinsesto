@@ -25,8 +25,9 @@ GENRE_NAMES = {
 # see domains/picks.py) and `manual` for an album added by search or by hand.
 CANDIDATE_LANES = ("current", "first", "gold", "recurrent")
 LANES = (*CANDIDATE_LANES, "pick", "manual")
-# heavy: a keeper. keep: more from this artist. pulled: not for me.
-VERDICTS = ("heavy", "keep", "pulled")
+# heavy: a keeper. keep: more from this artist. neutral: heard, no opinion,
+# so it says nothing about the artist. pulled: not for me.
+VERDICTS = ("heavy", "keep", "neutral", "pulled")
 MONTHS = [
     "Jan",
     "Feb",
@@ -154,7 +155,7 @@ class History:
     album_last: dict[str, Mark] = field(default_factory=dict)
     # Latest week any album by the artist was logged.
     artist_week: dict[str, Week] = field(default_factory=dict)
-    # Latest verdict given to any album by the artist.
+    # Latest verdict given to any album by the artist, Neutral aside.
     artist_verdict: dict[str, Mark] = field(default_factory=dict)
 
 
@@ -185,7 +186,7 @@ def history(desk: Desk) -> History:
             album = desk.albums.get(entry.album_id)
             for artist in album.artist_ids if album else ():
                 h.artist_week[artist] = week
-                if entry.verdict:
+                if entry.verdict and entry.verdict != "neutral":
                     h.artist_verdict[artist] = Mark(week, entry.verdict)
     return h
 

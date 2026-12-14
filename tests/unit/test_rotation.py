@@ -147,6 +147,68 @@ def test_a_later_daily_verdict_overrides_an_earlier_week():
     assert lanes(d) == {}
 
 
+def test_neutral_counts_as_heard_and_leaves_the_artist_standing():
+    kept, kept_n, more = album("kept", "a"), album("kept_n", "a"), album("more", "a")
+    # B's Heavy album would be Gold if a later Neutral lifted the Pulled.
+    loved, pulled, pulled_n = (
+        album("loved", "b"),
+        album("pulled", "b"),
+        album("pulled_n", "b"),
+    )
+    heavy = album("heavy", "c")
+    unheard, heard = album("unheard", "d"), album("heard", "e")
+    d = r.Desk(
+        artists={x: x.upper() for x in "abcde"},
+        albums={
+            a.id: a
+            for a in (
+                kept,
+                kept_n,
+                more,
+                loved,
+                pulled,
+                pulled_n,
+                heavy,
+                unheard,
+                heard,
+            )
+        },
+        weeks=(
+            week(
+                20,
+                [
+                    r.Entry("kept", "first", "", "keep"),
+                    r.Entry("loved", "first", "", "heavy"),
+                ],
+            ),
+            week(
+                19,
+                [
+                    r.Entry("pulled", "first", "", "pulled"),
+                    r.Entry("heavy", "first", "", "heavy"),
+                ],
+            ),
+            week(8, [r.Entry("heavy", "gold", "", "neutral")]),
+            week(
+                3,
+                [
+                    r.Entry("kept_n", "m", "", "neutral"),
+                    r.Entry("pulled_n", "m", "", "neutral"),
+                ],
+            ),
+            week(0, (), closed=False),
+        ),
+        policy=DEFAULT_POLICY,
+        days=(
+            r.Day(MONDAY - timedelta(days=2), (r.Entry("heard", "m", "", "neutral"),)),
+        ),
+    )
+    # Keep still fills Recurrents and Pulled still hides. A Neutral album is
+    # heard, so it is no First play, and a Neutral after Heavy ends its Gold.
+    assert lanes(d) == {"more": "recurrent", "unheard": "first"}
+    assert r.candidates(d)[0].reason == "You kept A in rotation in week 27."
+
+
 def test_entry_for_falls_back_to_manual():
     logged = album("logged", "a")
     d = desk([logged], past=[week(1, [r.Entry("logged", "gold", "", None)])])

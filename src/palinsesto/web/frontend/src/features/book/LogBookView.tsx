@@ -22,7 +22,7 @@ import { useStore } from "../../lib/store";
 import { RatingsBook } from "./RatingsBook";
 
 /** Artist standing from the latest verdict on any of their albums, in a closed
- *  week or on a daily mix's aircheck. */
+ *  week or on a daily mix's aircheck. Neutral says nothing about the artist. */
 export function rotationGroups(desk: Desk) {
   const marks = [
     ...desk.weeks
@@ -46,11 +46,11 @@ export function rotationGroups(desk: Desk) {
   ].sort((a, b) => a.when.localeCompare(b.when));
   const latest: Record<string, { verdict: Verdict; when: string; label: string }> = {};
   for (const m of marks) {
-    if (!m.verdict) continue;
+    if (!m.verdict || m.verdict === "neutral") continue;
     for (const id of desk.albums[m.album]?.artist_ids ?? [])
       latest[id] = { verdict: m.verdict, when: m.when, label: m.label };
   }
-  return VERDICTS.map(([v, label]) => ({
+  return VERDICTS.filter(([v]) => v !== "neutral").map(([v, label]) => ({
     v,
     label,
     list: Object.entries(latest)
@@ -125,6 +125,7 @@ export function LogBookView() {
                 <span className="vc">
                   <span>{c("heavy")} heavy</span>
                   <span>{c("keep")} kept</span>
+                  <span>{c("neutral")} neutral</span>
                   <span>{c("pulled")} pulled</span>
                   {un > 0 && <span className="unrated">{un} unrated</span>}
                 </span>
@@ -226,7 +227,8 @@ export function LogBookView() {
         ))}
         <p className="hint pad">
           Heavy rotation albums come back as Gold after {desk.policy.gold_cooldown_weeks} weeks.
-          Keep in rotation fills Recurrents. Pulled artists stop appearing.
+          Keep in rotation fills Recurrents. Pulled artists stop appearing. Neutral counts as heard
+          and changes nothing else.
         </p>
       </section>
     </main>

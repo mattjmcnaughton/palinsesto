@@ -112,8 +112,8 @@ export function AircheckView({ today }: { today: string }) {
         <p className="air-done">
           <span className="lamp on" />
           Rated. Heavy rotation comes back as Gold after {desk.policy.gold_cooldown_weeks} weeks,
-          kept artists fill Recurrents, and pulled artists stop appearing.{" "}
-          <a href="#/log">Back to the log</a>
+          kept artists fill Recurrents, pulled artists stop appearing, and Neutral changes nothing
+          else. <a href="#/log">Back to the log</a>
         </p>
       )}
 

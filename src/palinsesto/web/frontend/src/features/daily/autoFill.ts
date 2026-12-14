@@ -33,7 +33,8 @@ export function autoFill(desk: Desk, dates: string[], queue: Album[], matches: A
     for (const artist of desk.albums[albumId]?.artist_ids ?? []) {
       familiar.add(artist);
       if (verdict === "pulled") excluded.add(artist);
-      else if (verdict) excluded.delete(artist);
+      // Neutral says nothing about the artist, so a Pulled one stays pulled.
+      else if (verdict && verdict !== "neutral") excluded.delete(artist);
     }
   }
   for (const a of queue) for (const id of a.artist_ids) excluded.add(id);

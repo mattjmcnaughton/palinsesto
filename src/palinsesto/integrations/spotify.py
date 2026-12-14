@@ -67,6 +67,27 @@ class SpotifyError(Exception):
         super().__init__(ERRORS[code])
 
 
+class Gate:
+    """Every Spotify Web API call in the process, from any job, tool or request,
+    passes one gate: one call at a time, at least `gap` seconds apart, and none
+    while Spotify's last Retry-After lasts, so one throttled job does not let
+    another keep spending the app's budget. Palinsesto runs one owner's app
+    per deployment, so one gate per process is one per Spotify app."""
+
+    def __init__(self, gap: float = 0.5) -> None:
+        self.lock = asyncio.Lock()
+        self.gap, self.ready_at, self.blocked_until = gap, 0.0, 0.0
+
+    def reset(self, gap: float = 0.5) -> None:
+        """Open the gate; tests pass gap=0 for the fake Spotify."""
+        self.gap, self.ready_at, self.blocked_until = gap, 0.0, 0.0
+
+
+GATE = Gate()
+# Without a usable Retry-After, hold every caller this long after a 429.
+DEFAULT_BLOCK = 30.0
+
+
 def retry_after(response: httpx.Response) -> float | None:
     """Spotify's Retry-After header in seconds, when it sent a usable one."""
     try:
@@ -268,6 +289,18 @@ class SpotifyApi:
         if self._pace:
             await asyncio.sleep(max(0.0, self._last + self._pace - time.monotonic()))
             self._last = time.monotonic()
+        async with GATE.lock:
+            blocked = GATE.blocked_until - time.monotonic()
+            if blocked > 0:
+                # Spotify already said to wait; don't spend another request.
+                raise SpotifyError("rate_limited", 429, blocked)
+            await asyncio.sleep(max(0.0, GATE.ready_at - time.monotonic()))
+            try:
+                return await self._send(method, operation, path, **kwargs)
+            finally:
+                GATE.ready_at = time.monotonic() + GATE.gap
+
+    async def _send(self, method: str, operation: str, path: str, **kwargs):
         started = time.monotonic()
         url = path if path.startswith("http") else self._base + path
         try:
@@ -313,6 +346,9 @@ class SpotifyApi:
         if response.status_code == 429:
             wait = retry_after(response)
             log.warning("spotify_rate_limited", operation=operation, retry_after=wait)
+            GATE.blocked_until = time.monotonic() + (
+                DEFAULT_BLOCK if wait is None else wait
+            )
             raise SpotifyError("rate_limited", 429, wait)
         raise SpotifyError("unavailable", response.status_code)
 

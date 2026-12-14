@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from palinsesto.app import create_app
 from palinsesto.config import Settings
 from palinsesto.db import get_session
+from palinsesto.integrations import spotify as spotify_client
 from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import albums
@@ -80,6 +81,9 @@ class Harness:
             wikidata_api_url=music_sources.WIKIDATA_API,
         )
         app = self.app = create_app()
+        # Each test starts with Spotify's shared gate open, with no gap for
+        # the fake; the real Web API gets half a second between calls.
+        spotify_client.GATE.reset(gap=0)
         app.state.auth_settings = self.config
         app.state.sessions = self.sessions
         self.spotify_transport = httpx.ASGITransport(app=self.spotify.app)
@@ -785,7 +789,13 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         wait = datetime.fromisoformat(sync["not_before"]) - datetime.now(UTC)
         assert 83200 < wait.total_seconds() <= 83214
         assert await runner.tick() == 0
+        # Every other Spotify caller waits it out too, without asking Spotify.
+        h.spotify.calls.clear()
+        refused = await h.call("POST", "/spotify/search", status=429, json={"q": "x"})
+        assert refused["detail"]["code"] == "spotify_rate_limited"
+        assert not h.spotify.calls
         await h.call("DELETE", "/spotify/sync")
+        spotify_client.GATE.reset(gap=0)
 
         # Eight in a row stop it with a code Settings explains.
         h.spotify.retry_after = "0"
@@ -800,6 +810,7 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         await h.call("POST", "/spotify/sync", status=202)
         h.spotify.rate_limited, h.spotify.retry_after = 1, "999999"
         desk = await h.run_jobs()
+        spotify_client.GATE.reset(gap=0)
         assert desk["sync"]["state"] == "failed"
         assert "rate_limited" not in desk["sync"]["counts"]
         # A rate limit is not the owner's to fix: the connection stays usable.

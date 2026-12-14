@@ -54,7 +54,13 @@ def test_retry_after_is_honoured_then_busy():
     assert all(b - a >= 0.29 for a, b in zip(seen, seen[1:], strict=False))
 
 
-@pytest.mark.parametrize("status", [404, 500])
+def test_a_passing_server_error_is_retried():
+    answers = iter([httpx.Response(500), httpx.Response(200, json={})])
+    [result], seen = run(Pacer(), lambda r: next(answers), 1, 0.0)
+    assert result.status_code == 200 and len(seen) == 2
+
+
+@pytest.mark.parametrize("status", [400, 404])
 def test_other_answers_return_once(status):
     [result], seen = run(Pacer(), lambda r: httpx.Response(status), 1, 0.0)
     assert result.status_code == status and len(seen) == 1

@@ -85,7 +85,9 @@ async def polite_get(
                 pacer.ready_at = time.monotonic() + interval
                 log.warning("source_request_failed", service=service, op=operation)
                 raise SourceError(service, "unavailable") from None
-            refused = response.status_code in (429, 503)
+            # 429 and 503 are the rate limit; a passing 500, 502 or 504 gets the
+            # same paced retry instead of failing a long job outright.
+            refused = response.status_code in (429, 500, 502, 503, 504)
             pause = max(interval, retry_after(response)) if refused else interval
             pacer.ready_at = time.monotonic() + min(pause, MAX_WAIT)
             log.info(

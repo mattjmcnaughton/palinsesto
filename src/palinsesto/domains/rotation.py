@@ -1,4 +1,4 @@
-"""The candidate engine and the weekly rules. Pure: no HTTP, database or clock.
+"""The candidate engine and the rotation rules. Pure: no HTTP, database or clock.
 
 The engine sorts the catalog into four rotation categories (lanes) from the
 Library itself and the owner's own log history. Every candidate carries a
@@ -23,11 +23,12 @@ GENRE_NAMES = {
 }
 # Candidate lanes, then `pick` (an album the owner approved from the Producer,
 # see domains/picks.py) and `manual` for an album added by search or by hand.
-CANDIDATE_LANES = ("current", "first", "gold", "recurrent")
+CANDIDATE_LANES = ("new_release", "first_play", "favourite", "kept_artist")
 LANES = (*CANDIDATE_LANES, "pick", "manual")
 # heavy: a keeper. keep: more from this artist. neutral: heard, no opinion,
 # so it says nothing about the artist. pulled: not for me.
-VERDICTS = ("heavy", "keep", "neutral", "pulled")
+VERDICTS = ("favourite", "keep", "neutral", "not_for_me")
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MONTHS = [
     "Jan",
     "Feb",
@@ -65,15 +66,15 @@ class Entry:
 
 
 @dataclass(frozen=True)
-class Week:
+class SpinSession:
+    """A spin session: the albums one day airs, on the desk until it closes."""
+
     id: str
     starts_on: date
     entries: tuple[Entry, ...]
     closed: bool
-
-    @property
-    def number(self) -> int:
-        return week_number(self.starts_on)
+    # Empty, or "Week 50" for a session copied from a week.
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,26 +91,16 @@ class Policy:
 
 
 @dataclass(frozen=True)
-class Day:
-    """A daily mix that aired, with the verdicts its aircheck gave."""
-
-    day: date
-    entries: tuple[Entry, ...]
-
-
-@dataclass(frozen=True)
 class Desk:
     artists: dict[str, str]
     albums: dict[str, Album]
-    # Oldest first; the last week is the one on the desk.
-    weeks: tuple[Week, ...]
+    # Oldest first; the last session is the one on the desk.
+    sessions: tuple[SpinSession, ...]
     policy: Policy
-    # Daily mixes with verdicts. They count in history like a closed week.
-    days: tuple[Day, ...] = ()
 
     @property
-    def current(self) -> Week:
-        return self.weeks[-1]
+    def current(self) -> SpinSession:
+        return self.sessions[-1]
 
 
 @dataclass(frozen=True)
@@ -140,6 +131,11 @@ def short_date(day: date) -> str:
     return f"{day.day} {MONTHS[day.month - 1]}"
 
 
+def day_label(day: date) -> str:
+    """A session's date as reasons say it, such as "Mon 19 Oct"."""
+    return f"{WEEKDAYS[day.weekday()]} {short_date(day)}"
+
+
 def fmt_hm(seconds: int) -> str:
     minutes = round(seconds / 60)
     hours = minutes // 60
@@ -148,52 +144,38 @@ def fmt_hm(seconds: int) -> str:
 
 @dataclass(frozen=True)
 class Mark:
-    week: Week
+    session: SpinSession
     verdict: str | None
 
 
 @dataclass
 class History:
     album_last: dict[str, Mark] = field(default_factory=dict)
-    # Latest week any album by the artist was logged.
-    artist_week: dict[str, Week] = field(default_factory=dict)
+    # Latest session any album by the artist was logged in.
+    artist_session: dict[str, SpinSession] = field(default_factory=dict)
     # Latest verdict given to any album by the artist, Neutral aside.
     artist_verdict: dict[str, Mark] = field(default_factory=dict)
 
 
-def aired(desk: Desk) -> list[tuple[Week, tuple[Entry, ...]]]:
-    """Closed weeks and rated daily mixes in air order, oldest first.
-
-    A day stands for the week it falls in, so its verdicts read "in week N"
-    and Gold counts its cooldown from that week. Only rated albums of a day
-    count: an unrated daily album has not been heard as far as the engine knows.
-    """
-    found = [
-        (w.starts_on.toordinal() + 6, w, w.entries) for w in desk.weeks if w.closed
-    ]
-    for d in desk.days:
-        rated = tuple(e for e in d.entries if e.verdict)
-        if rated:
-            monday = date.fromordinal(d.day.toordinal() - d.day.weekday())
-            found.append((d.day.toordinal(), Week("", monday, (), True), rated))
-    found.sort(key=lambda x: x[0])
-    return [(w, entries) for _, w, entries in found]
+def aired(desk: Desk) -> list[SpinSession]:
+    """Closed sessions in air order, oldest first."""
+    return sorted((s for s in desk.sessions if s.closed), key=lambda s: s.starts_on)
 
 
 def history(desk: Desk) -> History:
     h = History()
-    for week, entries in aired(desk):
-        for entry in entries:
-            h.album_last[entry.album_id] = Mark(week, entry.verdict)
+    for session in aired(desk):
+        for entry in session.entries:
+            h.album_last[entry.album_id] = Mark(session, entry.verdict)
             album = desk.albums.get(entry.album_id)
             for artist in album.artist_ids if album else ():
-                h.artist_week[artist] = week
+                h.artist_session[artist] = session
                 if entry.verdict and entry.verdict != "neutral":
-                    h.artist_verdict[artist] = Mark(week, entry.verdict)
+                    h.artist_verdict[artist] = Mark(session, entry.verdict)
     return h
 
 
-def weeks_between(earlier: Week, later: Week) -> int:
+def weeks_between(earlier: SpinSession, later: SpinSession) -> int:
     return (later.starts_on - earlier.starts_on).days // 7
 
 
@@ -208,7 +190,7 @@ def library_albums(desk: Desk) -> dict[str, int]:
 def classify(
     desk: Desk, h: History, album: Album, in_library: dict[str, int]
 ) -> Candidate | None:
-    policy, week = desk.policy, desk.current
+    policy, session = desk.policy, desk.current
     if album.kicked:
         return None
 
@@ -219,7 +201,7 @@ def classify(
         return Candidate(album.id, lane, reason, rank)
 
     logged = h.album_last.get(album.id)
-    days = (week.starts_on - album.released).days
+    days = (session.starts_on - album.released).days
 
     # Currents: a new release by an artist with other albums in the Library.
     known = max(album.artist_ids, key=lambda a: in_library.get(a, 0), default=None)
@@ -227,14 +209,14 @@ def classify(
     if not logged and -6 <= days <= policy.current_window_days and others > 0:
         albums = "album" if others == 1 else "albums"
         return candidate(
-            "current",
+            "new_release",
             f"{others} more {albums} by {name(known or '')} in your Library. "
             f"Out {short_date(album.released)}.",
             -days,
         )
 
-    pulled = (logged and logged.verdict == "pulled") or any(
-        (m := h.artist_verdict.get(a)) and m.verdict == "pulled"
+    pulled = (logged and logged.verdict == "not_for_me") or any(
+        (m := h.artist_verdict.get(a)) and m.verdict == "not_for_me"
         for a in album.artist_ids
     )
     if pulled:
@@ -251,34 +233,35 @@ def classify(
     if not logged and kept:
         mark = h.artist_verdict[kept]
         return candidate(
-            "recurrent",
-            f"You kept {name(kept)} in rotation in week {mark.week.number}.",
-            mark.week.starts_on.toordinal(),
+            "kept_artist",
+            f"You kept {name(kept)} on {day_label(mark.session.starts_on)}.",
+            mark.session.starts_on.toordinal(),
         )
 
     # First plays: saved or playlisted, by an artist never logged.
-    if not logged and not any(a in h.artist_week for a in album.artist_ids):
+    if not logged and not any(a in h.artist_session for a in album.artist_ids):
         return candidate(
-            "first",
+            "first_play",
             f"Never logged. {genre_name(album.genre)}, {album.released.year}.",
             0,
         )
 
     # Gold: only albums the owner marked heavy rotation, past the cooldown.
-    if logged and logged.verdict == "heavy":
-        off = weeks_between(logged.week, week)
+    if logged and logged.verdict == "favourite":
+        off = weeks_between(logged.session, session)
         if off < policy.gold_cooldown_weeks:
             return None
         return candidate(
-            "gold",
-            f"Heavy rotation in week {logged.week.number}. Off the log {off} weeks.",
+            "favourite",
+            f"Favourite on {day_label(logged.session.starts_on)}. "
+            f"Off the log {off} weeks.",
             off,
         )
     return None
 
 
 def candidates(desk: Desk) -> list[Candidate]:
-    """Every album that belongs in a lane this week, best first within the list."""
+    """Every album that belongs in a lane this session, best first within the list."""
     h, in_library = history(desk), library_albums(desk)
     found = [c for a in desk.albums.values() if (c := classify(desk, h, a, in_library))]
     titles = {a.id: a.title for a in desk.albums.values()}
@@ -295,22 +278,22 @@ def entry_for(desk: Desk, album_id: str) -> Entry:
     return Entry(album_id, "manual", "Added from your library.")
 
 
-def week_seconds(desk: Desk, week: Week) -> int:
+def session_seconds(desk: Desk, session: SpinSession) -> int:
     return sum(
         desk.albums[e.album_id].seconds
-        for e in week.entries
+        for e in session.entries
         if e.album_id in desk.albums
     )
 
 
-def checks(desk: Desk, week: Week) -> list[Check]:
-    """The weekly rules, checked against a week's log."""
+def checks(desk: Desk, session: SpinSession) -> list[Check]:
+    """The rotation rules, checked against a session's lineup."""
     p = desk.policy
-    total = week_seconds(desk, week)
-    lanes = Counter(e.lane for e in week.entries)
+    total = session_seconds(desk, session)
+    lanes = Counter(e.lane for e in session.entries)
     genres: Counter[str] = Counter()
     artists: Counter[str] = Counter()
-    for entry in week.entries:
+    for entry in session.entries:
         album = desk.albums.get(entry.album_id)
         if not album:
             continue
@@ -333,24 +316,24 @@ def checks(desk: Desk, week: Week) -> list[Check]:
             fmt_hm(total),
         ),
         Check(
-            "current",
+            "new_release",
             f"At least {p.min_currents} "
-            + plural(p.min_currents, "current", "currents"),
-            lanes["current"] >= p.min_currents,
-            str(lanes["current"]),
+            + plural(p.min_currents, "new release", "new releases"),
+            lanes["new_release"] >= p.min_currents,
+            str(lanes["new_release"]),
         ),
         Check(
-            "first",
+            "first_play",
             f"At least {p.min_first_plays} first "
             + plural(p.min_first_plays, "play", "plays"),
-            lanes["first"] >= p.min_first_plays,
-            str(lanes["first"]),
+            lanes["first_play"] >= p.min_first_plays,
+            str(lanes["first_play"]),
         ),
         Check(
-            "gold",
-            f"At least {p.min_gold} from gold",
-            lanes["gold"] >= p.min_gold,
-            str(lanes["gold"]),
+            "favourite",
+            f"At least {p.min_gold} " + plural(p.min_gold, "favourite", "favourites"),
+            lanes["favourite"] >= p.min_gold,
+            str(lanes["favourite"]),
         ),
         Check(
             "genre",
@@ -369,9 +352,3 @@ def checks(desk: Desk, week: Week) -> list[Check]:
             )
         )
     return result
-
-
-def next_week_start(closed: Week, this_monday: date) -> date:
-    """The week after a closed one, or this week if the desk fell behind."""
-    following = date.fromordinal(closed.starts_on.toordinal() + 7)
-    return max(following, this_monday)

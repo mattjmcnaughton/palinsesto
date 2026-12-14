@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { type Album, type Desk, type Week, fmtClock, genreColor } from "../lib/desk";
+import { type Album, type Desk, type SpinSession, fmtClock, genreColor } from "../lib/desk";
 
 const arc = (r: number, a0: number, a1: number) => {
   const p = (d: number) => [r * Math.sin((d * Math.PI) / 180), -r * Math.cos((d * Math.PI) / 180)];
@@ -10,7 +10,7 @@ const arc = (r: number, a0: number, a1: number) => {
 
 interface Props {
   desk: Desk;
-  week: Week;
+  session: SpinSession;
   /** A candidate to preview where it would land. */
   ghost: Album | null;
   selected: string | null;
@@ -18,7 +18,7 @@ interface Props {
 }
 
 /** The program clock: one turn is the maximum length, each album an arc coloured by genre. */
-export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
+export function Clock({ desk, session, ghost, selected, onSelect }: Props) {
   const { policy } = desk;
   const max = policy.max_hours * 3600;
   const min = policy.min_hours * 3600;
@@ -58,7 +58,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
         />,
       );
   };
-  for (const e of week.entries) {
+  for (const e of session.entries) {
     const a = desk.albums[e.album_id];
     if (!a) continue;
     draw(a, cum, false);

@@ -1,4 +1,4 @@
-"""The show sheet: what a sent playlist says about its week or day.
+"""The show sheet: what a sent playlist says about its spin session.
 
 Pure: the albums in air order in; the playlist description and cover out.
 Spotify allows 300 characters on one line, so the least important sentences
@@ -14,16 +14,16 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from palinsesto.domains.rotation import fmt_hm, genre_name, short_date, week_number
+from palinsesto.domains.rotation import fmt_hm, genre_name, short_date
 
 DESCRIPTION_LIMIT = 300
 SIGNATURE = "Programmed in Palinsesto."
 # Lanes a listener would recognise; Search (`manual`) says nothing about the album.
 LANE_NAMES = {
-    "current": ("Current", "Currents"),
-    "first": ("First play", "First plays"),
-    "gold": ("Gold", "Gold"),
-    "recurrent": ("Recurrent", "Recurrents"),
+    "new_release": ("New release", "New releases"),
+    "first_play": ("First play", "First plays"),
+    "favourite": ("Favourite", "Favourites"),
+    "kept_artist": ("Kept artist", "Kept artists"),
     "pick": ("Pick", "Picks"),
 }
 
@@ -39,33 +39,23 @@ class Slot:
     lane: str | None = None
 
 
-def week_story(starts_on: date, slots: list[Slot], brief: str = "") -> str:
-    heading = f"Week {week_number(starts_on)}, {_dates(starts_on)}."
+def _heading(day: date, name: str) -> str:
+    """A session's name for its playlist: "Monday", or "Week 50" for one
+    copied from a week."""
+    return name or f"{day:%A}"
+
+
+def session_story(day: date, slots: list[Slot], brief: str = "", name: str = "") -> str:
+    heading = f"{name}, {_dates(day)}." if name else f"{day:%A} {short_date(day)}."
     return _fit(heading, sentence(brief), slots, lanes=True)
 
 
-def day_story(day: date, slots: list[Slot]) -> str:
-    return _fit(f"{day:%A} {short_date(day)}.", "", slots, lanes=False)
-
-
-def week_cover(starts_on: date, slots: list[Slot], min_hours, max_hours) -> bytes:
-    """One turn is the policy's maximum and the minimum is hatched, as on the desk."""
-    length = fmt_hm(sum(s.seconds for s in slots))
-    return cover(
-        slots,
-        round(max_hours * 3600),
-        round(min_hours * 3600),
-        f"Week {week_number(starts_on)}",
-        f"{_dates(starts_on)} · {length}",
-    )
-
-
-def day_cover(day: date, slots: list[Slot], hours) -> bytes:
-    """One turn is the mix's target length, or the whole mix when it runs longer."""
+def session_cover(day: date, slots: list[Slot], hours, name: str = "") -> bytes:
+    """One turn is the Tune target length, or the whole session when it runs longer."""
     seconds = sum(s.seconds for s in slots)
     turn = max(round(hours * 3600), seconds)
-    subtitle = f"{short_date(day)} · {fmt_hm(seconds)}"
-    return cover(slots, turn, None, f"{day:%A}", subtitle)
+    when = _dates(day) if name else short_date(day)
+    return cover(slots, turn, None, _heading(day, name), f"{when} · {fmt_hm(seconds)}")
 
 
 def _dates(starts_on: date) -> str:

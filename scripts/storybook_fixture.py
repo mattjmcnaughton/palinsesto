@@ -18,11 +18,12 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from palinsesto.copy_sessions import LANE, VERDICT
 from palinsesto.domains.rotation import Policy
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
-from palinsesto.models.weeks import log_entries, weeks
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.desk import load, view
 
@@ -98,12 +99,14 @@ async def build(seed: dict, url: str) -> dict:
         for w in seed["weeks"]:
             starts = date.fromisoformat(w["startsOn"])
             sent = w.get("sent")
-            week = await session.scalar(
-                insert(weeks)
+            # Closed weeks are named as the copy names them; the open one by its day.
+            spun = await session.scalar(
+                insert(spin_sessions)
                 .values(
                     workspace_id=workspace,
                     uuid=stable("week", w["id"]),
                     starts_on=starts,
+                    name=f"Week {starts.isocalendar().week}" if w["closed"] else "",
                     closed_at=datetime(
                         starts.year, starts.month, starts.day, tzinfo=UTC
                     )
@@ -124,17 +127,17 @@ async def build(seed: dict, url: str) -> dict:
                     if sent
                     else None,
                 )
-                .returning(weeks.c.id)
+                .returning(spin_sessions.c.id)
             )
             for position, e in enumerate(w["entries"]):
                 await session.execute(
-                    insert(log_entries).values(
-                        week_id=week,
+                    insert(spin_entries).values(
+                        session_id=spun,
                         album_id=album_ids[e["albumId"]],
                         position=position,
-                        lane=e["lane"],
+                        lane=LANE[e["lane"]],
                         reason=e["reason"],
-                        verdict=e.get("verdict"),
+                        verdict=VERDICT[e.get("verdict")],
                         note=e.get("note", ""),
                     )
                 )

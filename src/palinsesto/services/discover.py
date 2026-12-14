@@ -42,6 +42,7 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.discovery import discoveries
 from palinsesto.models.producer import picks
+from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.models.weeks import daily_mixes, log_entries
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
@@ -75,7 +76,7 @@ REQUEST_LIMIT = 3
 GUIDANCE_CHARS = 300
 PHASES = ("link", "web", "similar", "match")
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
-VERDICT_WORDS = {"heavy": "marked Heavy", "keep": "kept in rotation"}
+VERDICT_WORDS = {"favourite": "marked Favourite", "keep": "kept"}
 
 
 def full_date(first_release: str) -> str:
@@ -114,7 +115,12 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
     history = r.history(domain)
     liked = sorted(
         (
-            (mark.week.starts_on, album_id, mark.verdict, mark.week.number)
+            (
+                mark.session.starts_on,
+                album_id,
+                mark.verdict,
+                r.day_label(mark.session.starts_on),
+            )
             for album_id, mark in history.album_last.items()
             if mark.verdict in VERDICT_WORDS and album_id in data["albums"]
         ),
@@ -153,7 +159,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
     pulled = {
         domain.artists[a].casefold()
         for a, mark in history.artist_verdict.items()
-        if mark.verdict == "pulled" and a in domain.artists
+        if mark.verdict == "not_for_me" and a in domain.artists
     }
 
     def names(album_id: str) -> list[str]:
@@ -181,7 +187,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         + [(x["artists"][0][1], x["title"], x["genre"]) for x in interested[:10]],
         # (artist name, why) for the ListenBrainz seeds, newest first.
         "seeds": [
-            (names(a)[0], f"whom you {VERDICT_WORDS[v]} in week {n}")
+            (names(a)[0], f"whom you {VERDICT_WORDS[v]} on {n}")
             for _, a, v, n in liked
             if names(a)
         ],
@@ -523,7 +529,7 @@ class Discover:
         if not stub and (key is None or not self.config.producer_web_tools):
             return Step({}, False, self._next(cursor))
         data = taste["data"]
-        brief = next((w.get("brief", "") for w in data["weeks"] if not w["closed"]), "")
+        brief = data["spin_sessions"][-1]["brief"]
         prompt = render_discover(
             desk_repo.today_in(zone, datetime.now(UTC)).isoformat(),
             brief,
@@ -860,12 +866,16 @@ async def _artist_for(session, workspace_id: int, mbid: str, name: str) -> int:
 
 
 async def _used(session, album_id: int) -> bool:
-    """Whether an album is on any week's log or any daily mix."""
+    """Whether an album is in any session, or on a week's log or a daily mix
+    from before sessions."""
     uuid = await session.scalar(select(albums.c.uuid).where(albums.c.id == album_id))
     return bool(
         await session.scalar(
             select(
                 or_(
+                    select(spin_entries.c.id)
+                    .where(spin_entries.c.album_id == album_id)
+                    .exists(),
                     select(log_entries.c.id)
                     .where(log_entries.c.album_id == album_id)
                     .exists(),

@@ -1,0 +1,93 @@
+"""Spin sessions on the desk and in the log book, with their entries and verdicts.
+
+They replace weeks and daily mixes (models/weeks.py), which stay readable only
+for `palinsesto.copy_sessions` until a contract migration drops them.
+"""
+
+from sqlalchemy import (
+    ARRAY,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+from palinsesto.domains.rotation import LANES, VERDICTS
+from palinsesto.models.accounts import created_at, table
+from palinsesto.models.catalog import one_of
+
+spin_sessions = table(
+    "spin_session",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    # The day it airs, local to the Workspace.
+    Column("starts_on", Date, nullable=False),
+    # Empty for a session; "Week 50" for one copied from a week.
+    Column("name", String(40), nullable=False, server_default=""),
+    Column("closed_at", DateTime(timezone=True)),
+    # Finalized: the lineup is locked until the owner reopens it.
+    Column("finalized_at", DateTime(timezone=True)),
+    # The last send: {at, service, playlist_ref, album_ids, tracks}.
+    Column("sent", JSONB),
+    # Album UUIDs skipped for this session only.
+    Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
+    Column("brief", Text, nullable=False, server_default=""),
+    # The pinned opener and closer (album UUIDs); see domains/flow.py.
+    Column("opener_album_id", Uuid),
+    Column("closer_album_id", Uuid),
+    created_at(),
+)
+Index("spin_session_workspace", spin_sessions.c.workspace_id, spin_sessions.c.starts_on)
+# Exactly one session is on the desk at a time.
+Index(
+    "one_open_session",
+    spin_sessions.c.workspace_id,
+    unique=True,
+    postgresql_where=spin_sessions.c.closed_at.is_(None),
+)
+spin_entries = table(
+    "spin_entry",
+    Column(
+        "session_id", ForeignKey("spin_session.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("album_id", ForeignKey("album.id"), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("lane", String(20), nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("verdict", String(20)),
+    Column("note", Text, nullable=False, server_default=""),
+    # A Feature's title: adjacent entries with the same one air as a block.
+    Column("feature", String(80)),
+    one_of("lane", LANES),
+    one_of("verdict", VERDICTS),
+    UniqueConstraint("session_id", "album_id"),
+)
+# Refine: the owner's conversation with the Producer about a session's lineup,
+# kept so it survives a reload or another device. A Producer turn is written
+# pending and filled in by a job run (services/refine.py), so a reply still
+# coming finishes without the browser.
+refine_turns = table(
+    "refine_turn",
+    Column(
+        "session_id", ForeignKey("spin_session.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("position", Integer, nullable=False),
+    Column("role", String(10), nullable=False),
+    Column("text", Text, nullable=False, server_default=""),
+    # pending, done or failed; only Producer turns are ever pending.
+    Column("state", String(10), nullable=False, server_default="done"),
+    Column("error", String(40)),
+    # Producer turns: {base: {album_ids, opener, closer}} while pending, then
+    # also album_ids, opener, closer, changes, seconds and cost_usd. Album UUIDs.
+    Column("draft", JSONB),
+    created_at(),
+    one_of("role", ("owner", "producer")),
+    one_of("state", ("pending", "done", "failed")),
+    UniqueConstraint("session_id", "position"),
+)

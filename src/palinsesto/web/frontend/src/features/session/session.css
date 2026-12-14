@@ -1,11 +1,12 @@
-/* The daily mixes: a page of the date strip, the poster, the Lineup and the
-   Record crate, in the shared theme (src/index.css). */
-main.daily {
+/* The open spin session: the poster with its steps, the Lineup, and the
+   Record crate, Producer or show sheet beside it, in the shared theme (src/index.css). */
+main.spin {
   display: block;
+  padding-top: 21px;
   padding-bottom: 70px;
 }
-.daily button,
-.daily select {
+.spin button:where(:not(.btn)),
+.spin select {
   cursor: pointer;
   background: none;
   border: 0;
@@ -17,76 +18,27 @@ main.daily {
   font: inherit;
   color: inherit;
 }
-.daily button:disabled {
+.spin button:disabled {
   cursor: default;
   opacity: 0.45;
 }
-.daily button:where(:enabled:not([aria-pressed="true"])):hover,
-.daily select:hover {
+.spin button:where(:enabled:not([aria-pressed="true"])):hover,
+.spin select:hover {
   color: var(--accent);
 }
-.daily button > svg,
-.daily label > svg {
+.spin button > svg,
+.spin label > svg {
   width: 18px;
   height: 18px;
 }
-.calendar,
-.month,
 .totals,
 .tools,
 .tools h2,
 .tools > label,
 .mix-row,
-.filters,
-.poster .publish {
+.filters {
   display: flex;
   align-items: center;
-}
-.calendar {
-  justify-content: space-between;
-  padding: 21px 0;
-  gap: 5px;
-  font-weight: 650;
-}
-.calendar button {
-  height: 40px;
-  border-radius: 40px;
-}
-.month {
-  margin-right: 2vw;
-  gap: 8px;
-  font-size: 17px;
-  letter-spacing: -.5px;
-}
-.month button[aria-label] {
-  width: 32px;
-  border: 1px solid var(--rule);
-  height: 32px;
-}
-.calendar .date {
-  flex: 1;
-  max-width: 118px;
-  gap: 5px;
-  position: relative;
-}
-.date i {
-  height: 5px;
-  width: 5px;
-  background: var(--accent);
-  border-radius: 50%;
-  position: absolute;
-  bottom: 4px;
-}
-.calendar .date[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.calendar .date[aria-pressed="true"] i {
-  display: none;
-}
-.calendar button.date[aria-pressed="false"]:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 .poster {
   isolation: isolate;
@@ -110,28 +62,17 @@ main.daily {
   font-size: 16px;
   font-weight: 550;
 }
+.totals {
+  flex-wrap: wrap;
+}
+.totals span {
+  white-space: nowrap;
+}
 .totals b {
   width: 4px;
   height: 4px;
   background: currentColor;
   border-radius: 50%;
-}
-.poster .publish {
-  background: #fffef6;
-  color: #111427;
-  width: fit-content;
-  border-radius: 30px;
-  gap: 9px;
-  padding: 12px 20px;
-  font-weight: 750;
-  letter-spacing: -.3px;
-}
-.poster .publish svg {
-  width: 21px;
-  height: 21px;
-}
-.poster .publish:hover {
-  color: var(--accent);
 }
 .mix-switch {
   display: none;
@@ -166,7 +107,7 @@ main.daily {
   height: 25px;
   stroke-width: 2.25;
 }
-.daily .fill,
+.spin .fill,
 .tools > label,
 .tools .sort,
 .tools .shuffle,
@@ -179,12 +120,12 @@ main.daily {
   font-weight: 650;
   letter-spacing: -.3px;
 }
-.daily .fill {
+.spin .fill {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   background: var(--accent-soft);
 }
-.daily .fill:hover:not(:disabled),
+.spin .fill:hover:not(:disabled),
 .sleeves button:hover .plus {
   background: var(--accent);
   color: var(--on-accent);
@@ -324,7 +265,7 @@ main.daily {
   width: 15px;
   height: 15px;
 }
-.daily .sleeves .kick-out:hover:not(:disabled) {
+.spin .sleeves .kick-out:hover:not(:disabled) {
   background: var(--error);
   color: var(--surface);
 }
@@ -393,9 +334,6 @@ main.daily {
   .duration {
     margin-right: 4px;
   }
-  .month {
-    margin-right: 0;
-  }
 }
 @media (max-width: 900px) {
   .mix-switch {
@@ -418,8 +356,8 @@ main.daily {
     color: var(--accent);
     border-color: var(--accent);
   }
-  .workbench[data-browsing="true"] section:first-child,
-  .workbench[data-browsing="false"] section:last-child {
+  .workbench[data-final="false"][data-browsing="true"] section:first-child,
+  .workbench[data-final="false"][data-browsing="false"] section:last-child {
     display: none;
   }
   .workbench .tools > h2 {
@@ -438,7 +376,8 @@ main.daily {
   .filters button,
   .filters select,
   .mix-row button,
-  .month button[aria-label] {
+  .steps button,
+  .steps a {
     min-width: 44px;
     min-height: 44px;
   }
@@ -452,28 +391,20 @@ main.daily {
   .tools .tune {
     margin-right: auto;
   }
-  .daily .clear-crate {
+  .spin .clear-crate {
     display: flex;
     max-width: 100%;
     min-height: 44px;
     color: var(--accent);
     overflow-wrap: anywhere;
   }
-  .daily button,
-  .daily input,
-  .daily textarea,
-  .daily select {
+  .spin button,
+  .spin input,
+  .spin textarea,
+  .spin select {
     scroll-margin-block: 76px;
   }
 
-  .calendar {
-    flex-wrap: wrap;
-    padding: 12px 0;
-  }
-  .calendar .month {
-    width: 100%;
-    justify-content: center;
-  }
   .workbench {
     display: block;
     scroll-margin-top: 72px;
@@ -487,6 +418,12 @@ main.daily {
     padding: 0;
     margin-top: 0;
   }
+  .workbench[data-final="true"] section + section {
+    margin-top: 28px;
+  }
+  .panel-tabs {
+    display: none;
+  }
   .sleeves {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -495,15 +432,6 @@ main.daily {
   }
 }
 @media (max-width: 620px) {
-  .calendar .date {
-    flex-direction: column;
-    gap: 0;
-    height: 54px;
-    border-radius: 12px;
-  }
-  .calendar .date span {
-    font-size: 12px;
-  }
   .poster {
     padding: clamp(112px, 31vw, 170px) 18px 20px;
     border-radius: 12px;
@@ -514,10 +442,6 @@ main.daily {
   .totals {
     font-size: 14px;
     margin: 5px 0 14px;
-  }
-  .poster .publish {
-    font-size: 14px;
-    padding: 10px 14px;
   }
   .sleeves {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -563,11 +487,255 @@ main.daily {
   .mix-row .duration {
     display: none;
   }
-
-  .calendar {
-    gap: 1px;
-  }
 }
 .workbench .refine {
   margin: 14px 0 4px;
+}
+
+/* The four steps on the poster: done, current, and the ones still ahead. */
+.poster .brief {
+  max-width: 420px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.poster .brief label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.poster .brief input,
+.poster .brief input:hover,
+.poster .brief input:focus {
+  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font: inherit;
+  font-style: italic;
+  color: inherit;
+  background: color-mix(in srgb, #111427 45%, transparent);
+  border: 1px solid color-mix(in srgb, #fffef3 35%, transparent);
+  border-radius: 10px;
+}
+.poster .brief input::placeholder {
+  color: color-mix(in srgb, #fffef3 70%, transparent);
+}
+.on-air {
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #fffef3;
+  background: #c8243c;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spin .steps button,
+.steps a {
+  gap: 8px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 30px;
+  font-weight: 750;
+  color: #fffef3;
+  text-decoration: none;
+  background: color-mix(in srgb, #111427 45%, transparent);
+  border: 1px solid color-mix(in srgb, #fffef3 40%, transparent);
+  display: inline-flex;
+  align-items: center;
+}
+.steps b {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 13px;
+  background: color-mix(in srgb, #fffef3 25%, transparent);
+}
+.steps b svg {
+  width: 15px;
+  height: 15px;
+}
+.spin .steps button[aria-current="step"] {
+  background: #fffef6;
+  color: #111427;
+  border-color: #fffef6;
+}
+.steps button[aria-current="step"] b {
+  background: #111427;
+  color: #fffef6;
+}
+.steps button.done b {
+  background: var(--ok);
+  color: var(--paper);
+}
+.spin .steps button:where(:enabled:not([aria-current="step"])):hover {
+  color: #fffef3;
+  border-color: #fffef3;
+}
+
+/* Lineup rows: the engine's reason under the credit, the lane code, Why? */
+.lineup-item .mix-row {
+  align-items: flex-start;
+}
+.credit .reason {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: normal;
+}
+.lane-code {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .04em;
+  color: var(--muted);
+  margin: 0 10px;
+  padding-top: 3px;
+}
+.spin .mix-row .why {
+  width: auto;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.mix-row.feat {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+.feat-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+  font-size: 14px;
+}
+.feat-tag {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.feat-h .link {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The rotation checks under the lineup. */
+.checks {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.checks .v {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.checks .miss {
+  color: var(--warn);
+}
+
+/* Record crate or Producer beside the lineup. */
+.panel-tabs {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.spin .panel-tabs button {
+  padding: 10px 0;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.5px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.spin .panel-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.spin .panel-tabs svg {
+  width: 20px;
+  height: 20px;
+}
+.producer-pane .refine {
+  margin: 4px 0 0;
+}
+
+/* The show sheet of a finalized session. */
+.sheet-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+.sheet-body .clock {
+  width: 100%;
+  height: auto;
+}
+.sheet-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 750;
+}
+.sheet-brief {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-style: italic;
+}
+.sheet-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.sheet-acts .grow {
+  flex: 1;
+}
+.sheet-acts svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 620px) {
+  .sheet-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .spin .steps button,
+  .steps a {
+    padding: 4px 12px 4px 4px;
+    font-size: 14px;
+  }
+  .lane-code {
+    display: none;
+  }
 }

@@ -7,13 +7,14 @@ import {
   SERVICE_ORDER,
   VERDICTS,
   artistNames,
-  currentWeek,
+  dayLabel,
   fmtClock,
   fmtDur,
   genreName,
   genresOf,
   laneName,
-  weekNumber,
+  openSession,
+  sessionTitle,
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
@@ -102,9 +103,9 @@ export function AlbumRecord({ album: a }: { album: Album }) {
   const { desk, act, busy } = useStore();
   const [kicking, setKicking] = useState(false);
   const bringBack = useBringBack();
-  const wk = currentWeek(desk);
+  const wk = openSession(desk);
   const onLog = wk.entries.some((e) => e.album_id === a.id);
-  const logs = desk.weeks.flatMap((w) =>
+  const logs = desk.spin_sessions.flatMap((w) =>
     w.entries.filter((e) => e.album_id === a.id).map((e) => ({ w, e })),
   );
   const H = SERVICE_ORDER.length * ROW;
@@ -154,21 +155,22 @@ export function AlbumRecord({ album: a }: { album: Album }) {
           </dl>
           <div className="rec-acts">
             {onLog ? (
-              <span className="dim">On this week's log</span>
+              <span className="dim">In the open session</span>
             ) : (
               <button
                 type="button"
                 className="btn primary"
+                disabled={busy || wk.finalized}
                 onClick={() =>
                   act(
                     "POST",
-                    "/log/entries",
+                    "/spin-session/entries",
                     { album_id: a.id },
-                    `Added ${a.title} to week ${weekNumber(desk, wk)}.`,
+                    `Added ${a.title} to ${sessionTitle(wk)}.`,
                   )
                 }
               >
-                Add to week {weekNumber(desk, wk)}
+                Add to {sessionTitle(wk)}
               </button>
             )}
             {a.kicked ? (
@@ -265,13 +267,13 @@ export function AlbumRecord({ album: a }: { album: Album }) {
 
       <div className="rec-grid">
         <div>
-          <h3 className="sub-h">On logs</h3>
+          <h3 className="sub-h">Sessions</h3>
           {logs.length ? (
             logs.map(({ w, e }) => (
               <div key={w.id} className="ra">
                 <span>
-                  <a className="link" href={w.closed ? "#/book" : "#/log"}>
-                    Week {weekNumber(desk, w)}
+                  <a className="link" href={w.closed ? "#/book" : "#/"}>
+                    {w.name || dayLabel(w.starts_on)}
                   </a>{" "}
                   as {laneName(e.lane)}
                 </span>
@@ -280,7 +282,7 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                     ? VERDICTS.find((v) => v[0] === e.verdict)?.[1]
                     : w.closed
                       ? "Unrated"
-                      : "This week"}
+                      : "Open"}
                 </span>
               </div>
             ))

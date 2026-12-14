@@ -1,4 +1,4 @@
-"""The candidate engine and weekly rules, on small hand-built desks."""
+"""The candidate engine and rotation rules, on small hand-built desks."""
 
 from datetime import date, timedelta
 
@@ -16,8 +16,16 @@ def album(id_, artist, *, released=date(2000, 1, 1), seconds=2700, genre="jazz")
 
 
 def week(offset, entries, *, closed=True):
+    """A session `offset` weeks before the one on the desk."""
     starts = MONDAY - timedelta(weeks=offset)
-    return r.Week(f"w{offset}", starts, tuple(entries), closed)
+    return r.SpinSession(f"w{offset}", starts, tuple(entries), closed)
+
+
+def on(days_ago, *entries):
+    """A closed session `days_ago` days before the one on the desk."""
+    return r.SpinSession(
+        f"d{days_ago}", MONDAY - timedelta(days=days_ago), entries, True
+    )
 
 
 DEFAULT_POLICY = r.Policy()
@@ -27,7 +35,7 @@ def desk(albums, past=(), current=(), policy=DEFAULT_POLICY):
     return r.Desk(
         artists={a.artist_ids[0]: a.artist_ids[0].upper() for a in albums},
         albums={a.id: a for a in albums},
-        weeks=(*past, week(0, current, closed=False)),
+        sessions=(*past, week(0, current, closed=False)),
         policy=policy,
     )
 
@@ -46,12 +54,15 @@ def test_genre_is_any_lowercase_slug():
 
 
 def test_gold_returns_exactly_at_cooldown():
-    heavy = album("heavy", "a")
-    for off, expected in ((5, None), (6, "gold")):
-        d = desk([heavy], past=[week(off, [r.Entry("heavy", "gold", "", "heavy")])])
-        assert lanes(d).get("heavy") == expected, off
+    heavy = album("favourite", "a")
+    for off, expected in ((5, None), (6, "favourite")):
+        d = desk(
+            [heavy],
+            past=[week(off, [r.Entry("favourite", "favourite", "", "favourite")])],
+        )
+        assert lanes(d).get("favourite") == expected, off
     reason = r.candidates(d)[0].reason
-    assert reason == "Heavy rotation in week 41. Off the log 6 weeks."
+    assert reason == "Favourite on Mon 5 Oct. Off the log 6 weeks."
 
 
 def test_current_window_edges():
@@ -64,12 +75,12 @@ def test_current_window_edges():
     lone = album("lone", "b", released=MONDAY - timedelta(days=2))
     d = desk([back, inside, outside, early, lone], policy=policy)
     found = lanes(d)
-    assert found["inside"] == "current"
-    assert found["early"] == "current"
+    assert found["inside"] == "new_release"
+    assert found["early"] == "new_release"
     # Outside the window, or by an artist with no other Library album, it is a
     # first play: saved or playlisted and never logged.
-    assert found["outside"] == "first"
-    assert found["lone"] == "first"
+    assert found["outside"] == "first_play"
+    assert found["lone"] == "first_play"
     reason = next(c.reason for c in r.candidates(d) if c.album_id == "inside")
     assert reason == "3 more albums by A in your Library. Out 26 Oct."
 
@@ -78,71 +89,73 @@ def test_pulled_artist_hides_every_album_but_not_currents():
     old = album("old", "a")
     other = album("other", "a")
     new = album("new", "a", released=MONDAY - timedelta(days=2))
-    d = desk([old, other, new], past=[week(3, [r.Entry("old", "first", "", "pulled")])])
-    assert lanes(d) == {"new": "current"}
+    d = desk(
+        [old, other, new],
+        past=[week(3, [r.Entry("old", "first_play", "", "not_for_me")])],
+    )
+    assert lanes(d) == {"new": "new_release"}
 
 
 def test_keep_fills_recurrents_with_unlogged_albums_only():
     kept, more = album("kept", "a"), album("more", "a")
-    d = desk([kept, more], past=[week(2, [r.Entry("kept", "first", "", "keep")])])
-    assert lanes(d) == {"more": "recurrent"}
-    assert r.candidates(d)[0].reason == "You kept A in rotation in week 45."
+    d = desk([kept, more], past=[week(2, [r.Entry("kept", "first_play", "", "keep")])])
+    assert lanes(d) == {"more": "kept_artist"}
+    assert r.candidates(d)[0].reason == "You kept A on Mon 2 Nov."
 
 
 def test_gold_comes_only_from_heavy_rotation():
     # Logged without a verdict, kept, or never logged: none of these is Gold.
     plain, kept, fresh = album("plain", "a"), album("kept", "b"), album("fresh", "c")
     past = [
-        week(10, [r.Entry("plain", "first", ""), r.Entry("kept", "first", "", "keep")])
+        week(
+            10,
+            [
+                r.Entry("plain", "first_play", ""),
+                r.Entry("kept", "first_play", "", "keep"),
+            ],
+        )
     ]
-    assert "gold" not in lanes(desk([plain, kept, fresh], past=past)).values()
+    assert "favourite" not in lanes(desk([plain, kept, fresh], past=past)).values()
 
 
-def test_daily_verdicts_feed_gold_recurrents_and_pulled():
+def test_sessions_on_any_day_feed_gold_recurrents_and_pulled():
     heavy, kept, more, pulled, other = (
-        album("heavy", "a"),
+        album("favourite", "a"),
         album("kept", "b"),
         album("more", "b"),
-        album("pulled", "c"),
+        album("not_for_me", "c"),
         album("other", "c"),
     )
-    unrated = album("unrated", "d")
-
-    def on(days_ago, *entries):
-        return r.Day(MONDAY - timedelta(days=days_ago), tuple(entries))
-
-    d = r.Desk(
-        artists={x: x.upper() for x in "abcd"},
-        albums={a.id: a for a in (heavy, kept, more, pulled, other, unrated)},
-        weeks=(week(0, (), closed=False),),
-        policy=DEFAULT_POLICY,
-        days=(
-            # Sunday of week 41, so six weeks off the log by week 47.
-            on(36, r.Entry("heavy", "manual", "", "heavy")),
-            on(1, r.Entry("kept", "manual", "", "keep"), r.Entry("unrated", "m", "")),
-            on(3, r.Entry("pulled", "manual", "", "pulled")),
-        ),
+    aired, fresh = album("aired", "d"), album("fresh", "e")
+    d = desk(
+        [heavy, kept, more, pulled, other, aired, fresh],
+        past=[
+            # A Friday six weeks and three days back: past the cooldown.
+            on(45, r.Entry("favourite", "manual", "", "favourite")),
+            on(1, r.Entry("kept", "manual", "", "keep"), r.Entry("aired", "m", "")),
+            on(3, r.Entry("not_for_me", "manual", "", "not_for_me")),
+        ],
     )
-    # An unrated daily album is still a first play; the rated ones feed lanes.
-    assert lanes(d) == {"heavy": "gold", "more": "recurrent", "unrated": "first"}
+    # An aired album without a verdict has still been heard: no First play.
+    assert lanes(d) == {
+        "favourite": "favourite",
+        "more": "kept_artist",
+        "fresh": "first_play",
+    }
     reasons = {c.album_id: c.reason for c in r.candidates(d)}
-    assert reasons["heavy"] == "Heavy rotation in week 41. Off the log 6 weeks."
-    assert reasons["more"] == "You kept B in rotation in week 46."
+    assert reasons["favourite"] == "Favourite on Fri 2 Oct. Off the log 6 weeks."
+    assert reasons["more"] == "You kept B on Sun 15 Nov."
 
 
-def test_a_later_daily_verdict_overrides_an_earlier_week():
+def test_a_later_session_verdict_overrides_an_earlier_one():
     kept, more = album("kept", "a"), album("more", "a")
-    d = r.Desk(
-        artists={"a": "A"},
-        albums={"kept": kept, "more": more},
-        weeks=(
-            week(3, [r.Entry("kept", "first", "", "keep")]),
-            week(0, (), closed=False),
-        ),
-        policy=DEFAULT_POLICY,
-        days=(
-            r.Day(MONDAY - timedelta(days=2), (r.Entry("kept", "m", "", "pulled"),)),
-        ),
+    # Listed out of order: air order follows the dates.
+    d = desk(
+        [kept, more],
+        past=[
+            on(2, r.Entry("kept", "m", "", "not_for_me")),
+            week(3, [r.Entry("kept", "first_play", "", "keep")]),
+        ],
     )
     assert lanes(d) == {}
 
@@ -152,10 +165,10 @@ def test_neutral_counts_as_heard_and_leaves_the_artist_standing():
     # B's Heavy album would be Gold if a later Neutral lifted the Pulled.
     loved, pulled, pulled_n = (
         album("loved", "b"),
-        album("pulled", "b"),
+        album("not_for_me", "b"),
         album("pulled_n", "b"),
     )
-    heavy = album("heavy", "c")
+    heavy = album("favourite", "c")
     unheard, heard = album("unheard", "d"), album("heard", "e")
     d = r.Desk(
         artists={x: x.upper() for x in "abcde"},
@@ -173,22 +186,22 @@ def test_neutral_counts_as_heard_and_leaves_the_artist_standing():
                 heard,
             )
         },
-        weeks=(
+        sessions=(
             week(
                 20,
                 [
-                    r.Entry("kept", "first", "", "keep"),
-                    r.Entry("loved", "first", "", "heavy"),
+                    r.Entry("kept", "first_play", "", "keep"),
+                    r.Entry("loved", "first_play", "", "favourite"),
                 ],
             ),
             week(
                 19,
                 [
-                    r.Entry("pulled", "first", "", "pulled"),
-                    r.Entry("heavy", "first", "", "heavy"),
+                    r.Entry("not_for_me", "first_play", "", "not_for_me"),
+                    r.Entry("favourite", "first_play", "", "favourite"),
                 ],
             ),
-            week(8, [r.Entry("heavy", "gold", "", "neutral")]),
+            week(8, [r.Entry("favourite", "favourite", "", "neutral")]),
             week(
                 3,
                 [
@@ -196,22 +209,20 @@ def test_neutral_counts_as_heard_and_leaves_the_artist_standing():
                     r.Entry("pulled_n", "m", "", "neutral"),
                 ],
             ),
+            on(2, r.Entry("heard", "m", "", "neutral")),
             week(0, (), closed=False),
         ),
         policy=DEFAULT_POLICY,
-        days=(
-            r.Day(MONDAY - timedelta(days=2), (r.Entry("heard", "m", "", "neutral"),)),
-        ),
     )
     # Keep still fills Recurrents and Pulled still hides. A Neutral album is
     # heard, so it is no First play, and a Neutral after Heavy ends its Gold.
-    assert lanes(d) == {"more": "recurrent", "unheard": "first"}
-    assert r.candidates(d)[0].reason == "You kept A in rotation in week 27."
+    assert lanes(d) == {"more": "kept_artist", "unheard": "first_play"}
+    assert r.candidates(d)[0].reason == "You kept A on Mon 29 Jun."
 
 
 def test_entry_for_falls_back_to_manual():
     logged = album("logged", "a")
-    d = desk([logged], past=[week(1, [r.Entry("logged", "gold", "", None)])])
+    d = desk([logged], past=[week(1, [r.Entry("logged", "favourite", "", None)])])
     assert r.entry_for(d, "logged") == r.Entry(
         "logged", "manual", "Added from your library."
     )
@@ -222,15 +233,15 @@ def test_checks_count_lanes_length_and_repeat_artist():
     b = album("b", "x", seconds=3600, genre="rock")
     c = album("c", "y", seconds=3600, genre="unsorted")
     entries = [
-        r.Entry("a", "current", ""),
-        r.Entry("b", "gold", ""),
-        r.Entry("c", "first", ""),
+        r.Entry("a", "new_release", ""),
+        r.Entry("b", "favourite", ""),
+        r.Entry("c", "first_play", ""),
     ]
     d = desk([a, b, c], current=entries)
     checks = {c.id: c for c in r.checks(d, d.current)}
     assert checks["len"].ok and checks["len"].value == "5 h 00 min"
-    assert not checks["current"].ok and checks["current"].value == "1"
-    assert checks["gold"].ok and checks["first"].ok
+    assert not checks["new_release"].ok and checks["new_release"].value == "1"
+    assert checks["favourite"].ok and checks["first_play"].ok
     # Jazz is 3 of 5 hours: 60%, over the 40% cap. Unsorted never counts as a genre.
     assert not checks["genre"].ok and checks["genre"].value == "Jazz 60%"
     assert not checks["artist"].ok and checks["artist"].value == "X"
@@ -249,11 +260,3 @@ def test_unsorted_alone_never_breaks_the_genre_rule():
     d = desk([a], current=[r.Entry("a", "manual", "")])
     genre = next(c for c in r.checks(d, d.current) if c.id == "genre")
     assert genre.ok and genre.value == "None"
-
-
-def test_next_week_catches_up_to_this_monday():
-    closed = r.Week("w", MONDAY - timedelta(weeks=3), (), True)
-    assert r.next_week_start(closed, MONDAY) == MONDAY
-    assert r.next_week_start(
-        r.Week("w", MONDAY, (), True), MONDAY
-    ) == MONDAY + timedelta(days=7)

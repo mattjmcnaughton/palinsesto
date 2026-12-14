@@ -3,10 +3,13 @@ from datetime import date
 import pytest
 
 from palinsesto.domains.playlist_names import (
-    DEFAULTS,
+    DEFAULT,
+    LEGACY,
+    every_template,
     has_token,
     name_pattern,
     playlist_name,
+    session_template,
 )
 
 # A Monday in ISO week 2 with a one-digit month and day.
@@ -17,8 +20,8 @@ MONDAY = date(2027, 1, 4)
     ("template", "name"),
     [
         # The defaults give the names Palinsesto sent before templates.
-        (DEFAULTS["weekly"], "Palinsesto, week 1 (from 4 Jan)"),
-        (DEFAULTS["daily"], "Palinsesto, Monday 04 Jan 2027"),
+        (LEGACY["weekly"], "Palinsesto, week 1 (from 4 Jan)"),
+        (DEFAULT, "Palinsesto, Monday 04 Jan 2027"),
         ("YYYY-MM-DD-weekly", "2027-01-04-weekly"),
         ("YYYY MM DD Palinsesto Mix", "2027 01 04 Palinsesto Mix"),
         ("YYYYMMDD", "20270104"),
@@ -47,10 +50,21 @@ def test_patterns_match_every_date_and_nothing_else():
     assert weekly.fullmatch(playlist_name("YYYY-MM-DD-weekly", date(2026, 9, 28)))
     assert not weekly.fullmatch("2026-09-28-weekly mix")
     assert not weekly.fullmatch("Road trip")
-    daily = name_pattern(DEFAULTS["daily"])
+    daily = name_pattern(DEFAULT)
     for day in (MONDAY, date(2026, 9, 30)):
-        assert daily.fullmatch(playlist_name(DEFAULTS["daily"], day))
+        assert daily.fullmatch(playlist_name(DEFAULT, day))
     # Text with regex characters is matched literally.
     dotted = name_pattern("D.M (mix)")
     assert dotted.fullmatch("4.1 (mix)")
     assert not dotted.fullmatch("4x1 (mix)")
+
+
+def test_a_daily_template_carries_over_and_old_names_stay_skipped():
+    stored = {"weekly": "YYYY-MM-DD-weekly", "daily": "Mix DD MMM"}
+    assert session_template(stored) == "Mix DD MMM"
+    assert session_template({**stored, "session": "S YYYYMMDD"}) == "S YYYYMMDD"
+    assert session_template({}) == DEFAULT
+    # Library sync still skips playlists named by any earlier template.
+    names = [name_pattern(t) for t in every_template({"session": "S YYYYMMDD"})]
+    for sent in ("Palinsesto, week 1 (from 4 Jan)", "S 20270104"):
+        assert any(n.fullmatch(sent) for n in names)

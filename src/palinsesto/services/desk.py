@@ -1,4 +1,4 @@
-"""The desk: the catalog, weeks, log entries, verdicts and policy of one Workspace.
+"""The desk: the catalog, spin sessions, entries, verdicts and policy of one Workspace.
 
 Every write locks the Workspace row, applies one change, and returns the whole
 desk again, so the browser never reconciles partial state.
@@ -21,20 +21,21 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
+from palinsesto.domains import auto_mix, flow, ratings
 from palinsesto.domains import features as f
-from palinsesto.domains import flow, ratings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
-from palinsesto.domains.playlist_names import playlist_name
-from palinsesto.domains.show_sheet import Slot, day_cover, day_story
+from palinsesto.domains import schedules as cadence
+from palinsesto.domains.playlist_names import playlist_name, session_template
+from palinsesto.domains.show_sheet import Slot, session_cover, session_story
 from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks, proposals
-from palinsesto.models.weeks import daily_mixes, log_entries, weeks
+from palinsesto.models.schedules import schedules
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories import producer as producer_repo
@@ -67,8 +68,8 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
             )
             for k, a in data["albums"].items()
         },
-        weeks=tuple(
-            r.Week(
+        sessions=tuple(
+            r.SpinSession(
                 w["id"],
                 date.fromisoformat(w["starts_on"]),
                 tuple(
@@ -76,44 +77,48 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
                     for e in w["entries"]
                 ),
                 w["closed"],
+                w["name"],
             )
-            for w in data["weeks"]
+            for w in data["spin_sessions"]
         ),
         policy=policy,
-        days=tuple(
-            r.Day(date.fromisoformat(day), daily_entries(mix, data["albums"]))
-            for day, mix in sorted(data["daily"].items())
-            if mix["sent"] or mix["marks"]
-        ),
     )
 
 
-def daily_entries(mix: dict, albums: dict) -> tuple[r.Entry, ...]:
-    """What a day aired, with its aircheck verdicts. Unrated albums count only
-    in the ratings book; the engine reads verdicts."""
-    aired = [*(mix["sent"] or {}).get("album_ids", ()), *mix["marks"]]
-    return tuple(
-        r.Entry(a, "manual", "", mix["marks"].get(a, {}).get("verdict"))
-        for a in dict.fromkeys(aired)
-        if a in albums
-    )
+def today_of(workspace) -> date:
+    return repo.today_in(workspace["time_zone"], datetime.now(UTC))
 
 
-async def ensure_open_week(session, workspace) -> None:
-    """A Workspace always has one week on the desk, starting this Monday at first."""
-    if await repo.open_week(session, workspace["id"]):
-        return
-    monday = repo.monday_of(repo.today_in(workspace["time_zone"], datetime.now(UTC)))
-    last = await session.scalar(
-        select(func.max(weeks.c.starts_on)).where(
-            weeks.c.workspace_id == workspace["id"]
+async def next_day(session, workspace, after: date | None) -> date:
+    """The day a new session airs: the first day of the New session schedule
+    from today on, after the session before it; today with no schedule."""
+    start = today_of(workspace)
+    if after is not None:
+        start = max(start, date.fromordinal(after.toordinal() + 1))
+    weekdays = await session.scalar(
+        select(schedules.c.weekdays).where(
+            schedules.c.workspace_id == workspace["id"],
+            schedules.c.kind == cadence.NEW_SESSION,
+            schedules.c.enabled,
         )
     )
-    starts = (
-        monday if last is None else max(monday, date.fromordinal(last.toordinal() + 7))
+    return cadence.next_day(weekdays or 0, start)
+
+
+async def ensure_open_session(session, workspace) -> None:
+    """A Workspace always has one session on the desk, today's at first."""
+    if await repo.open_session(session, workspace["id"]):
+        return
+    last = await session.scalar(
+        select(func.max(spin_sessions.c.starts_on)).where(
+            spin_sessions.c.workspace_id == workspace["id"]
+        )
     )
     await session.execute(
-        insert(weeks).values(workspace_id=workspace["id"], starts_on=starts)
+        insert(spin_sessions).values(
+            workspace_id=workspace["id"],
+            starts_on=await next_day(session, workspace, last),
+        )
     )
 
 
@@ -135,17 +140,12 @@ def view(data: dict, policy: r.Policy) -> dict:
     desk = domain(data, policy)
     current = desk.current
     connection = data.pop("connection")
-    on_desk = data["weeks"][-1]
+    on_desk = data["spin_sessions"][-1]
     return {
         **data,
-        "daily": {
-            day: {**mix, "flow": flow_of(desk, mix["album_ids"], mix)}
-            for day, mix in data["daily"].items()
-        },
         "flow": flow_of(desk, [e["album_id"] for e in on_desk["entries"]], on_desk),
         "policy": asdict(policy),
-        "current_week_id": current.id,
-        "week_numbers": {w.id: w.number for w in desk.weeks},
+        "open_spin_session_id": current.id,
         "candidates": [asdict(c) for c in p.candidates(desk, picks_of(data))],
         "checks": [asdict(c) for c in r.checks(desk, current)],
         "ratings": asdict(ratings.book(desk)),
@@ -231,7 +231,7 @@ async def load(session, workspace_id: int) -> dict:
     # Up next, oldest first: Picks marked for the next lineup whose album is
     # held and on no lineup yet. Removed from a lineup before it airs, an album
     # comes back.
-    placed = {i for mix in data["daily"].values() for i in mix["album_ids"]}
+    placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
     data["up_next"] = [
         x["album_id"]
         for x in reversed(data["picks"])
@@ -253,7 +253,7 @@ async def load(session, workspace_id: int) -> dict:
 async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
-        await ensure_open_week(session, workspace)
+        await ensure_open_session(session, workspace)
         data = await load(session, workspace["id"])
     return view(data, policy_of(workspace["policy"]))
 
@@ -262,7 +262,7 @@ async def write(session, actor, workspace_uuid, change) -> dict:
     """Run one change under the Workspace lock, then return the new desk."""
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
-        await ensure_open_week(session, workspace)
+        await ensure_open_session(session, workspace)
         await change(session, workspace)
         # The lock still holds, so only the policy can have changed.
         policy = await session.scalar(
@@ -283,12 +283,13 @@ async def album_or_404(session, workspace_id, album_uuid) -> int:
     return found
 
 
-async def week_or_404(session, workspace_id, week_uuid):
+async def session_or_404(session, workspace_id, session_uuid):
     row = (
         (
             await session.execute(
-                select(weeks).where(
-                    weeks.c.workspace_id == workspace_id, weeks.c.uuid == week_uuid
+                select(spin_sessions).where(
+                    spin_sessions.c.workspace_id == workspace_id,
+                    spin_sessions.c.uuid == session_uuid,
                 )
             )
         )
@@ -296,29 +297,37 @@ async def week_or_404(session, workspace_id, week_uuid):
         .first()
     )
     if row is None:
-        raise not_found("week")
+        raise not_found("session")
     return row
 
 
-async def entries_of(session, week_id):
+async def unlocked(session, workspace_id):
+    """The session on the desk, while its lineup can still change."""
+    found = await repo.open_session(session, workspace_id)
+    if found["finalized_at"] is not None:
+        raise RejectionError("finalized", "Reopen the session to change it.", 409)
+    return found
+
+
+async def entries_of(session, session_id):
     return await repo.rows(
         session,
-        select(log_entries)
-        .where(log_entries.c.week_id == week_id)
-        .order_by(log_entries.c.position),
+        select(spin_entries)
+        .where(spin_entries.c.session_id == session_id)
+        .order_by(spin_entries.c.position),
     )
 
 
 async def renumber(session, ordered_ids: list[int]) -> None:
-    """Number the entries in order with one statement, at any length of week."""
+    """Number the entries in order with one statement, at any length."""
     if not ordered_ids:
         return
     order = values(
         column("id", BigInteger), column("position", Integer), name="ordered"
     ).data([(entry_id, position) for position, entry_id in enumerate(ordered_ids)])
     await session.execute(
-        update(log_entries)
-        .where(log_entries.c.id == order.c.id)
+        update(spin_entries)
+        .where(spin_entries.c.id == order.c.id)
         .values(position=order.c.position)
     )
 
@@ -326,27 +335,28 @@ async def renumber(session, ordered_ids: list[int]) -> None:
 # Changes. Each takes (session, workspace) once bound to its arguments.
 
 
-async def send_daily(session, actor, workspace_uuid, day: date, spotify):
+async def send(session, actor, workspace_uuid, spotify):
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid)
 
-        async def send(*args):
+        async def to_spotify(*args):
             return await spotify.send(actor, workspace_uuid, *args)
 
-        await deliver_daily(session, workspace, day, send)
+        await deliver(session, workspace, to_spotify)
 
 
-async def deliver_daily(session, workspace, day: date, send) -> int:
-    """Send a day's mix with `send(name, story, cover, refs, previous)`, and
-    record it. Caller owns the transaction. Returns the track count."""
-    # Serialize resends for this date without blocking the whole Workspace.
-    mix = (
+async def deliver(session, workspace, send) -> int:
+    """Finalize the session on the desk and send it with
+    `send(name, story, cover, refs, previous)`, then record it. Caller owns
+    the transaction. Returns the track count."""
+    # Serialize resends without blocking the whole Workspace.
+    on_desk = (
         (
             await session.execute(
-                select(daily_mixes)
+                select(spin_sessions)
                 .where(
-                    daily_mixes.c.workspace_id == workspace["id"],
-                    daily_mixes.c.day == day,
+                    spin_sessions.c.workspace_id == workspace["id"],
+                    spin_sessions.c.closed_at.is_(None),
                 )
                 .with_for_update()
             )
@@ -354,11 +364,12 @@ async def deliver_daily(session, workspace, day: date, send) -> int:
         .mappings()
         .first()
     )
-    if not mix or not mix["album_ids"]:
-        raise RejectionError("empty_mix", "Add an album first.", 409)
-    ids = mix["album_ids"]
+    entries = await entries_of(session, on_desk["id"]) if on_desk else []
+    if not entries:
+        raise RejectionError("empty_session", "Add an album first.", 409)
+    ids = [e["album_id"] for e in entries]
     linked = {
-        r["uuid"]: r
+        r["id"]: r
         for r in (
             await session.execute(
                 select(
@@ -370,11 +381,7 @@ async def deliver_daily(session, workspace, day: date, send) -> int:
                     service_links.c.ref,
                 )
                 .join(service_links, service_links.c.album_id == albums.c.id)
-                .where(
-                    albums.c.workspace_id == workspace["id"],
-                    albums.c.uuid.in_(ids),
-                    service_links.c.service == "spotify",
-                )
+                .where(albums.c.id.in_(ids), service_links.c.service == "spotify")
             )
         ).mappings()
     }
@@ -386,42 +393,45 @@ async def deliver_daily(session, workspace, day: date, send) -> int:
     for album_id, name in await session.execute(
         select(album_artists.c.album_id, artists.c.name)
         .join(artists, artists.c.id == album_artists.c.artist_id)
-        .where(album_artists.c.album_id.in_([row["id"] for row in linked.values()]))
+        .where(album_artists.c.album_id.in_(ids))
         .order_by(album_artists.c.position)
     ):
         credited.setdefault(album_id, []).append(name)
     slots = [
         Slot(
-            linked[i]["title"],
-            ", ".join(credited.get(linked[i]["id"], [])),
-            linked[i]["genre"],
-            linked[i]["seconds"],
+            linked[e["album_id"]]["title"],
+            ", ".join(credited.get(e["album_id"], [])),
+            linked[e["album_id"]]["genre"],
+            linked[e["album_id"]]["seconds"],
+            e["lane"],
         )
-        for i in ids
+        for e in entries
     ]
-    hours = (await repo.mix_settings(session, workspace["id"]))["hours"]
-    cover = await asyncio.to_thread(day_cover, day, slots, hours)
-    previous = (mix["sent"] or {}).get("playlist_ref")
-    template = (await repo.playlist_names(session, workspace["id"]))["daily"]
+    day, name = on_desk["starts_on"], on_desk["name"]
+    mix, stored, _ = await repo.settings(session, workspace["id"])
+    cover = await asyncio.to_thread(session_cover, day, slots, mix["hours"], name)
+    previous = (on_desk["sent"] or {}).get("playlist_ref")
     playlist, tracks = await send(
-        playlist_name(template, day),
-        day_story(day, slots),
+        playlist_name(session_template(stored), day),
+        session_story(day, slots, on_desk["brief"], name),
         cover,
         [linked[i]["ref"] for i in ids],
         previous,
     )
+    now = datetime.now(UTC)
     await session.execute(
-        update(daily_mixes)
-        .where(daily_mixes.c.id == mix["id"])
+        update(spin_sessions)
+        .where(spin_sessions.c.id == on_desk["id"])
         .values(
+            finalized_at=on_desk["finalized_at"] or now,
             sent={
-                "at": datetime.now(UTC).isoformat(),
+                "at": now.isoformat(),
                 "service": "spotify",
                 "playlist_ref": playlist,
-                "album_ids": [str(i) for i in ids],
+                "album_ids": [str(linked[i]["uuid"]) for i in ids],
                 "tracks": tracks,
                 "left_out": 0,
-            }
+            },
         )
     )
     return tracks
@@ -439,11 +449,14 @@ def save_mix_settings(settings: dict):
 
 
 def save_playlist_names(templates: dict):
+    """Save the session template, keeping older ones that sync still skips."""
+
     async def change(session, workspace):
+        stored = await repo.playlist_names(session, workspace["id"])
         await session.execute(
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])
-            .values(playlist_names=templates)
+            .values(playlist_names={**stored, **templates})
         )
 
     return change
@@ -476,60 +489,110 @@ def slot_values(album_ids: list[UUID], slots: dict | None, stored) -> dict:
     }
 
 
-def save_daily(day: date, album_ids: list[UUID], slots: dict | None = None):
-    """Save a day's order; `slots` sets its opener and closer, None keeps them."""
-
-    async def change(session, workspace):
-        valid = await session.scalars(
-            select(albums.c.uuid).where(
-                albums.c.workspace_id == workspace["id"], albums.c.uuid.in_(album_ids)
-            )
-        )
-        if len(valid.all()) != len(album_ids):
-            raise RejectionError(
-                "invalid_mix", "Choose distinct albums from your Library.", 422
-            )
-        stored = (
-            (
-                await session.execute(
-                    select(
-                        daily_mixes.c.opener_album_id, daily_mixes.c.closer_album_id
-                    ).where(
-                        daily_mixes.c.workspace_id == workspace["id"],
-                        daily_mixes.c.day == day,
-                    )
+async def put_lineup(session, workspace, album_ids: list[UUID], slots) -> None:
+    """Make the session's lineup these albums in this order. Albums already on
+    it keep their lane, reason and Feature; new ones get theirs from the engine."""
+    on_desk = await unlocked(session, workspace["id"])
+    found = dict(
+        (
+            await session.execute(
+                select(albums.c.uuid, albums.c.id).where(
+                    albums.c.workspace_id == workspace["id"],
+                    albums.c.uuid.in_(album_ids),
                 )
             )
-            .mappings()
-            .first()
-            if slots is None
-            else None
+        ).all()
+    )
+    if len(set(album_ids)) != len(album_ids) or len(found) != len(album_ids):
+        raise RejectionError(
+            "invalid_lineup", "Choose distinct albums from your Library.", 422
         )
-        row = {"album_ids": album_ids, **slot_values(album_ids, slots, stored)}
-        await session.execute(
-            pg_insert(daily_mixes)
-            .values(workspace_id=workspace["id"], day=day, **row)
-            .on_conflict_do_update(index_elements=["workspace_id", "day"], set_=row)
+    entries = await entries_of(session, on_desk["id"])
+    kept = {e["album_id"]: e for e in entries}
+    gone = [e["id"] for e in entries if e["album_id"] not in found.values()]
+    if gone:
+        await session.execute(delete(spin_entries).where(spin_entries.c.id.in_(gone)))
+    new = [a for a in album_ids if found[a] not in kept]
+    if new:
+        data = await load(session, workspace["id"])
+        desk = domain(data, policy_of(workspace["policy"]))
+        chosen = picks_of(data)
+        for album_uuid in new:
+            entry = p.entry_for(desk, chosen, str(album_uuid))
+            kept[found[album_uuid]] = (
+                (
+                    await session.execute(
+                        insert(spin_entries)
+                        .values(
+                            session_id=on_desk["id"],
+                            album_id=found[album_uuid],
+                            position=len(entries) + len(kept),
+                            lane=entry.lane,
+                            reason=entry.reason,
+                        )
+                        .returning(spin_entries.c.id, spin_entries.c.feature)
+                    )
+                )
+                .mappings()
+                .one()
+            )
+    left = await entries_of(session, on_desk["id"])
+    await dissolve(session, left)
+    feature = {e["id"]: e["feature"] for e in await entries_of(session, on_desk["id"])}
+    await renumber(
+        session, f.keep_blocks([kept[found[a]]["id"] for a in album_ids], feature)
+    )
+    await session.execute(
+        update(spin_sessions)
+        .where(spin_sessions.c.id == on_desk["id"])
+        .values(
+            skipped=[s for s in on_desk["skipped"] if s not in album_ids],
+            **slot_values(album_ids, slots, on_desk),
         )
+    )
+
+
+def set_lineup(album_ids: list[UUID], slots: dict | None = None):
+    """Replace the lineup, from Refine, undo or the crate; `slots` sets the
+    opener and closer, None keeps them."""
+
+    async def change(session, workspace):
+        await put_lineup(session, workspace, album_ids, slots)
+
+    return change
+
+
+async def fill(session, workspace, rng=None) -> list[UUID]:
+    """Generate: the lineup filled to Tune's target length with Tune's sliders."""
+    data = await load(session, workspace["id"])
+    mix = await repo.mix_settings(session, workspace["id"])
+    ids = [UUID(i) for i in auto_mix.auto_fill(data, mix, rng)]
+    await put_lineup(session, workspace, ids, None)
+    return ids
+
+
+def generate():
+    async def change(session, workspace):
+        await fill(session, workspace)
 
     return change
 
 
 def set_order(album_ids: list[UUID], slots: dict):
-    """Put the open week's log in this order, with its opener and closer."""
+    """Put the lineup in this order, with its opener and closer."""
 
     async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
+        on_desk = await unlocked(session, workspace["id"])
         entries = await repo.rows(
             session,
-            select(log_entries.c.id, log_entries.c.feature, albums.c.uuid)
-            .join(albums, albums.c.id == log_entries.c.album_id)
-            .where(log_entries.c.week_id == week["id"]),
+            select(spin_entries.c.id, spin_entries.c.feature, albums.c.uuid)
+            .join(albums, albums.c.id == spin_entries.c.album_id)
+            .where(spin_entries.c.session_id == on_desk["id"]),
         )
         by_album = {e["uuid"]: e["id"] for e in entries}
         if len(album_ids) != len(by_album) or set(album_ids) != set(by_album):
             raise RejectionError(
-                "stale_order", "The log changed. Sequence it again.", 409
+                "stale_order", "The lineup changed. Sequence it again.", 409
             )
         # A Feature's albums stay together where its first one lands.
         feature = {e["id"]: e["feature"] for e in entries}
@@ -537,8 +600,8 @@ def set_order(album_ids: list[UUID], slots: dict):
             session, f.keep_blocks([by_album[a] for a in album_ids], feature)
         )
         await session.execute(
-            update(weeks)
-            .where(weeks.c.id == week["id"])
+            update(spin_sessions)
+            .where(spin_sessions.c.id == on_desk["id"])
             .values(**slot_values(album_ids, slots, None))
         )
 
@@ -546,20 +609,20 @@ def set_order(album_ids: list[UUID], slots: dict):
 
 
 def add_entry(album_uuid: UUID):
-    """Add an album to the open week; its lane and reason come from the engine."""
+    """Add an album to the lineup; its lane and reason come from the engine."""
 
     async def change(session, workspace):
         album = await album_or_404(session, workspace["id"], album_uuid)
-        week = await repo.open_week(session, workspace["id"])
-        existing = await entries_of(session, week["id"])
+        on_desk = await unlocked(session, workspace["id"])
+        existing = await entries_of(session, on_desk["id"])
         if any(e["album_id"] == album for e in existing):
             return
         data = await load(session, workspace["id"])
         desk = domain(data, policy_of(workspace["policy"]))
         entry = p.entry_for(desk, picks_of(data), str(album_uuid))
         await session.execute(
-            insert(log_entries).values(
-                week_id=week["id"],
+            insert(spin_entries).values(
+                session_id=on_desk["id"],
                 album_id=album,
                 position=len(existing),
                 lane=entry.lane,
@@ -567,9 +630,9 @@ def add_entry(album_uuid: UUID):
             )
         )
         await session.execute(
-            update(weeks)
-            .where(weeks.c.id == week["id"])
-            .values(skipped=[s for s in week["skipped"] if s != album_uuid])
+            update(spin_sessions)
+            .where(spin_sessions.c.id == on_desk["id"])
+            .values(skipped=[s for s in on_desk["skipped"] if s != album_uuid])
         )
 
     return change
@@ -578,19 +641,22 @@ def add_entry(album_uuid: UUID):
 def remove_entry(album_uuid: UUID):
     async def change(session, workspace):
         album = await album_or_404(session, workspace["id"], album_uuid)
-        week = await repo.open_week(session, workspace["id"])
+        on_desk = await unlocked(session, workspace["id"])
         await session.execute(
-            delete(log_entries).where(
-                log_entries.c.week_id == week["id"], log_entries.c.album_id == album
+            delete(spin_entries).where(
+                spin_entries.c.session_id == on_desk["id"],
+                spin_entries.c.album_id == album,
             )
         )
         # A pulled album is no longer the opener or closer.
         for slot in ("opener_album_id", "closer_album_id"):
-            if week[slot] == album_uuid:
+            if on_desk[slot] == album_uuid:
                 await session.execute(
-                    update(weeks).where(weeks.c.id == week["id"]).values({slot: None})
+                    update(spin_sessions)
+                    .where(spin_sessions.c.id == on_desk["id"])
+                    .values({slot: None})
                 )
-        left = await entries_of(session, week["id"])
+        left = await entries_of(session, on_desk["id"])
         await dissolve(session, left)
         await renumber(session, [e["id"] for e in left])
 
@@ -602,15 +668,17 @@ async def dissolve(session, entries) -> None:
     alone = f.orphans({e["id"]: e["feature"] for e in entries})
     if alone:
         await session.execute(
-            update(log_entries).where(log_entries.c.id.in_(alone)).values(feature=None)
+            update(spin_entries)
+            .where(spin_entries.c.id.in_(alone))
+            .values(feature=None)
         )
 
 
 def move_entry(album_uuid: UUID, to: int):
     async def change(session, workspace):
         album = await album_or_404(session, workspace["id"], album_uuid)
-        week = await repo.open_week(session, workspace["id"])
-        entries = await entries_of(session, week["id"])
+        on_desk = await unlocked(session, workspace["id"])
+        entries = await entries_of(session, on_desk["id"])
         moving = next((e["id"] for e in entries if e["album_id"] == album), None)
         if moving is None:
             raise not_found("entry")
@@ -621,7 +689,7 @@ def move_entry(album_uuid: UUID, to: int):
 
 
 def add_feature(title: str, album_uuids: list[UUID], reason: str):
-    """Make a Feature on the open week: its albums go on the log (at the end,
+    """Make a Feature on the session: its albums join the lineup (at the end,
     unless some are there already) and air together under one title."""
 
     async def change(session, workspace):
@@ -630,12 +698,12 @@ def add_feature(title: str, album_uuids: list[UUID], reason: str):
                 "invalid_feature", "A Feature has two or three albums.", 422
             )
         ids = [await album_or_404(session, workspace["id"], a) for a in album_uuids]
-        week = await repo.open_week(session, workspace["id"])
-        entries = await entries_of(session, week["id"])
+        on_desk = await unlocked(session, workspace["id"])
+        entries = await entries_of(session, on_desk["id"])
         taken = {e["feature"] for e in entries if e["feature"]}
         if title in taken:
             raise RejectionError(
-                "feature_exists", "This week already has a Feature by that name.", 409
+                "feature_exists", "This session has a Feature by that name.", 409
             )
         if any(e["album_id"] in ids and e["feature"] for e in entries):
             raise RejectionError(
@@ -653,8 +721,8 @@ def add_feature(title: str, album_uuids: list[UUID], reason: str):
             if entry.lane == "manual":
                 entry = r.Entry(entry.album_id, "pick", reason)
             await session.execute(
-                insert(log_entries).values(
-                    week_id=week["id"],
+                insert(spin_entries).values(
+                    session_id=on_desk["id"],
                     album_id=album,
                     position=position,
                     lane=entry.lane,
@@ -663,11 +731,14 @@ def add_feature(title: str, album_uuids: list[UUID], reason: str):
                 )
             )
         await session.execute(
-            update(log_entries)
-            .where(log_entries.c.week_id == week["id"], log_entries.c.album_id.in_(ids))
+            update(spin_entries)
+            .where(
+                spin_entries.c.session_id == on_desk["id"],
+                spin_entries.c.album_id.in_(ids),
+            )
             .values(feature=title)
         )
-        now = await entries_of(session, week["id"])
+        now = await entries_of(session, on_desk["id"])
         await renumber(
             session,
             f.keep_blocks([e["id"] for e in now], {e["id"]: e["feature"] for e in now}),
@@ -677,13 +748,16 @@ def add_feature(title: str, album_uuids: list[UUID], reason: str):
 
 
 def clear_feature(title: str):
-    """Break a Feature up: its albums stay on the log, no longer a block."""
+    """Break a Feature up: its albums stay on the lineup, no longer a block."""
 
     async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
+        on_desk = await unlocked(session, workspace["id"])
         await session.execute(
-            update(log_entries)
-            .where(log_entries.c.week_id == week["id"], log_entries.c.feature == title)
+            update(spin_entries)
+            .where(
+                spin_entries.c.session_id == on_desk["id"],
+                spin_entries.c.feature == title,
+            )
             .values(feature=None)
         )
 
@@ -691,47 +765,54 @@ def clear_feature(title: str):
 
 
 def skip(album_uuid: UUID | None):
-    """Skip an album for this week, or bring every skipped album back (None)."""
+    """Skip an album for this session, or bring every skipped album back (None)."""
 
     async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
+        on_desk = await repo.open_session(session, workspace["id"])
         if album_uuid is None:
             skipped = []
         else:
             await album_or_404(session, workspace["id"], album_uuid)
-            skipped = list(dict.fromkeys([*week["skipped"], album_uuid]))
+            skipped = list(dict.fromkeys([*on_desk["skipped"], album_uuid]))
         await session.execute(
-            update(weeks).where(weeks.c.id == week["id"]).values(skipped=skipped)
+            update(spin_sessions)
+            .where(spin_sessions.c.id == on_desk["id"])
+            .values(skipped=skipped)
         )
 
     return change
 
 
 def set_brief(brief: str):
-    """Set the open week's brief: one line of mood the Producer reads."""
+    """Set the session's brief: one line of mood the Producer reads."""
 
     async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
+        on_desk = await repo.open_session(session, workspace["id"])
         await session.execute(
-            update(weeks).where(weeks.c.id == week["id"]).values(brief=brief)
+            update(spin_sessions)
+            .where(spin_sessions.c.id == on_desk["id"])
+            .values(brief=brief)
         )
 
     return change
 
 
-def mark_entry(week_uuid: UUID, album_uuid: UUID, values: dict):
-    """Set a verdict or note on a log entry in any week."""
+def mark_entry(session_uuid: UUID, album_uuid: UUID, values: dict):
+    """Set a verdict or note on an entry in any session."""
 
     async def change(session, workspace):
-        week = await week_or_404(session, workspace["id"], week_uuid)
+        found = await session_or_404(session, workspace["id"], session_uuid)
         album = await album_or_404(session, workspace["id"], album_uuid)
-        if "verdict" in values and week["closed_at"] is None:
+        if "verdict" in values and found["closed_at"] is None:
             raise RejectionError(
-                "week_open", "Verdicts go on closed weeks in the log book.", 409
+                "session_open", "Verdicts go on sessions once they close.", 409
             )
         result = await session.execute(
-            update(log_entries)
-            .where(log_entries.c.week_id == week["id"], log_entries.c.album_id == album)
+            update(spin_entries)
+            .where(
+                spin_entries.c.session_id == found["id"],
+                spin_entries.c.album_id == album,
+            )
             .values(**values)
         )
         if not result.rowcount:
@@ -740,62 +821,44 @@ def mark_entry(week_uuid: UUID, album_uuid: UUID, values: dict):
     return change
 
 
-def mark_daily(day: date, album_uuid: UUID, values: dict):
-    """Set a verdict or note on an album of a daily mix once its day has aired."""
+def finalize(final: bool):
+    """Lock the lineup for sending, or reopen it to refine."""
 
     async def change(session, workspace):
-        today = repo.today_in(workspace["time_zone"], datetime.now(UTC))
-        if "verdict" in values and day >= today:
-            raise RejectionError(
-                "not_aired", "Verdicts go on a day's mix once the day is over.", 409
-            )
-        mix = (
-            (
-                await session.execute(
-                    select(daily_mixes).where(
-                        daily_mixes.c.workspace_id == workspace["id"],
-                        daily_mixes.c.day == day,
-                    )
-                )
-            )
-            .mappings()
-            .first()
-        )
-        aired = {*(mix["album_ids"] if mix else ())}
-        aired |= {UUID(a) for a in ((mix and mix["sent"]) or {}).get("album_ids", ())}
-        if album_uuid not in aired:
-            raise not_found("entry")
-        key = str(album_uuid)
-        mark = {**mix["marks"].get(key, {"verdict": None, "note": ""}), **values}
-        marks = {**mix["marks"], key: mark}
-        if not (mark.get("verdict") or mark.get("note")):
-            del marks[key]
+        on_desk = await repo.open_session(session, workspace["id"])
+        if final and not await entries_of(session, on_desk["id"]):
+            raise RejectionError("empty_session", "Add an album first.", 409)
         await session.execute(
-            update(daily_mixes).where(daily_mixes.c.id == mix["id"]).values(marks=marks)
+            update(spin_sessions)
+            .where(spin_sessions.c.id == on_desk["id"])
+            .values(finalized_at=datetime.now(UTC) if final else None)
         )
 
     return change
 
 
-def close_week():
-    """Move the open week to the log book and put the next one on the desk."""
+async def close_and_start(session, workspace, on: date | None = None) -> None:
+    """Move the session on the desk to the log book and start the next, dated
+    `on` or the next scheduled day."""
+    on_desk = await repo.open_session(session, workspace["id"])
+    if not await entries_of(session, on_desk["id"]):
+        raise RejectionError("session_empty", "Add an album before closing.", 409)
+    await session.execute(
+        update(spin_sessions)
+        .where(spin_sessions.c.id == on_desk["id"])
+        .values(closed_at=datetime.now(UTC))
+    )
+    starts = on or await next_day(session, workspace, on_desk["starts_on"])
+    await session.execute(
+        insert(spin_sessions).values(workspace_id=workspace["id"], starts_on=starts)
+    )
+
+
+def start_next():
+    """Close the session on the desk and start the next one."""
 
     async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
-        if not await entries_of(session, week["id"]):
-            raise RejectionError("week_empty", "Add an album before closing.", 409)
-        await session.execute(
-            update(weeks)
-            .where(weeks.c.id == week["id"])
-            .values(closed_at=datetime.now(UTC))
-        )
-        monday = repo.monday_of(
-            repo.today_in(workspace["time_zone"], datetime.now(UTC))
-        )
-        starts = r.next_week_start(r.Week("", week["starts_on"], (), True), monday)
-        await session.execute(
-            insert(weeks).values(workspace_id=workspace["id"], starts_on=starts)
-        )
+        await close_and_start(session, workspace)
 
     return change
 
@@ -892,16 +955,6 @@ def set_policy(policy: r.Policy):
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])
             .values(policy=asdict(policy))
-        )
-
-    return change
-
-
-def record_sent(sent: dict):
-    async def change(session, workspace):
-        week = await repo.open_week(session, workspace["id"])
-        await session.execute(
-            update(weeks).where(weeks.c.id == week["id"]).values(sent=sent)
         )
 
     return change

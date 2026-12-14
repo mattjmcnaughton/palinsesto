@@ -123,17 +123,18 @@ class NoInput(ToolInput):
 
 async def read_desk(context: ToolContext, _: NoInput) -> dict:
     data = await _desk(context)
-    current = next(w for w in data["weeks"] if w["id"] == data["current_week_id"])
+    current = data["spin_sessions"][-1]
     by_lane: dict[str, list] = {}
     for c in data["candidates"]:
         if c["album_id"] in current["skipped"]:
             continue
         by_lane.setdefault(c["lane"], []).append(c)
     return {
-        "week": data["week_numbers"][current["id"]],
+        "session": current["name"] or current["starts_on"],
         "starts_on": current["starts_on"],
+        "finalized": current["finalized"],
         "brief": owner_text(current["brief"]),
-        "log": [
+        "lineup": [
             _album(data, e["album_id"], lane=e["lane"], reason=untrusted(e["reason"]))
             for e in current["entries"]
         ],
@@ -168,10 +169,10 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
     words = args.query.casefold().split()
     picked = {p["album_id"] for p in data["picks"]}
     logged: dict[str, list] = {}
-    for week in data["weeks"]:
-        for e in week["entries"]:
+    for session in data["spin_sessions"]:
+        for e in session["entries"]:
             logged.setdefault(e["album_id"], []).append(
-                {"week": data["week_numbers"][week["id"]], "verdict": e["verdict"]}
+                {"session": session["starts_on"], "verdict": e["verdict"]}
             )
     found = []
     for album_id, album in data["albums"].items():
@@ -207,28 +208,22 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
         kept = await repo.memories_of(session, context.actor.user_id, ("kept",))
     heavy, kept_artists, pulled_artists = [], Counter(), Counter()
     genres: Counter[str] = Counter()
-    closed = [w for w in data["weeks"] if w["closed"]]
+    closed = [w for w in data["spin_sessions"] if w["closed"]]
     logged_entries = [e for w in closed for e in w["entries"]]
-    # Daily mixes count through the verdicts their aircheck gave.
-    day_verdicts = [
-        {"album_id": album_id, "verdict": m.get("verdict")}
-        for day in data["daily"].values()
-        for album_id, m in day["marks"].items()
-    ]
     for e in logged_entries:
         if album := data["albums"].get(e["album_id"]):
             genres[album["genre"]] += 1
-    for e in [*logged_entries, *day_verdicts]:
+    for e in logged_entries:
         album = data["albums"].get(e["album_id"])
         if not album:
             continue
         names = [data["artists"][a]["name"] for a in album["artist_ids"]]
-        if e["verdict"] == "heavy":
+        if e["verdict"] == "favourite":
             heavy.append(_album(data, e["album_id"]))
         for name in names:
             if e["verdict"] == "keep":
                 kept_artists[name] += 1
-            if e["verdict"] == "pulled":
+            if e["verdict"] == "not_for_me":
                 pulled_artists[name] += 1
     logged = sum(genres.values())
     return {
@@ -236,7 +231,7 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
         "sliders": {k: v for k, v in mix.items() if k != "guidance"},
         "memories": [owner_text(m["text"]) for m in kept],
         "log_book": {
-            "closed_weeks": len(closed),
+            "closed_sessions": len(closed),
             "heavy_rotation": heavy[:30],
             "kept_artists": [untrusted(a) for a, _ in kept_artists.most_common(30)],
             "pulled_artists": [untrusted(a) for a, _ in pulled_artists.most_common(30)],
@@ -256,13 +251,12 @@ def _ratings_book(data: dict) -> dict:
     book = data["ratings"]
     return {
         "window_weeks": book["window_weeks"],
-        "closed_weeks": book["closed_weeks"],
+        "closed_sessions": book["closed_sessions"],
         "aired": book["aired"],
         "rated": book["rated"],
         "lane_verdicts": book["lanes"],
-        "daily_verdicts": book["daily"],
         "policy_held": [
-            {k: row[k] for k in ("label", "met", "weeks", "average")}
+            {k: row[k] for k in ("label", "met", "sessions", "average")}
             for row in book["policy"]
         ],
         "wearing_out_artists": [
@@ -279,7 +273,7 @@ def _ratings_book(data: dict) -> dict:
                 data,
                 g["album_id"],
                 due_in_weeks=g["due_in"],
-                heavy_week=g["heavy_week"],
+                heavy_on=g["heavy_on"],
             )
             for g in book["gold_due"]
         ],
@@ -287,18 +281,18 @@ def _ratings_book(data: dict) -> dict:
 
 
 class LogBookInput(ToolInput):
-    weeks: int = Field(
-        default=8, ge=1, le=52, description="Closed weeks, newest first."
+    sessions: int = Field(
+        default=12, ge=1, le=120, description="Closed sessions, newest first."
     )
 
 
 async def read_log_book(context: ToolContext, args: LogBookInput) -> dict:
     data = await _desk(context)
-    closed = [w for w in data["weeks"] if w["closed"]][-args.weeks :]
+    closed = [w for w in data["spin_sessions"] if w["closed"]][-args.sessions :]
     return {
-        "weeks": [
+        "spin_sessions": [
             {
-                "week": data["week_numbers"][w["id"]],
+                "session": w["name"] or w["starts_on"],
                 "starts_on": w["starts_on"],
                 "entries": [
                     _album(
@@ -854,30 +848,31 @@ async def propose_memory(context: ToolContext, args: MemoryInput) -> dict:
 TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "read_desk",
-        "This week's log in air order, the weekly checks, and the best candidates "
-        "in each lane (current, first, gold, recurrent, pick).",
+        "The session on the desk: its lineup in air order, the rotation checks, "
+        "and the best candidates "
+        "in each lane (new_release, first_play, favourite, kept_artist, pick).",
         NoInput,
         read_desk,
     ),
     CatalogTool(
         "search_library",
         "Albums in the owner's Library, by words in the title or artist and by "
-        "genre, with the weeks each was logged and its verdict.",
+        "genre, with the sessions each aired in and its verdict.",
         SearchLibraryInput,
         search_library,
     ),
     CatalogTool(
         "read_taste",
         "The owner's guidance and mix sliders, the memories they approved, and facts "
-        "computed from the log book: heavy rotation, kept and pulled artists, "
+        "computed from the log book: favourites, kept artists, not-for-me artists, "
         "genre mix, and the 12-week ratings book (verdicts by lane, how often "
-        "each policy rule held, artists and genres wearing out, Gold due back).",
+        "each policy rule held, artists and genres wearing out, favourites due back).",
         NoInput,
         read_taste,
     ),
     CatalogTool(
         "read_log_book",
-        "Closed weeks, newest first, with each album's verdict and note.",
+        "Closed sessions, newest first, with each album's verdict and note.",
         LogBookInput,
         read_log_book,
     ),
@@ -943,7 +938,7 @@ TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "propose_feature",
         "Draft a Feature for the owner to approve: a named block of two or three "
-        "albums that air together this week, such as a label hour, a year, a city "
+        "albums that air together in the session, such as a label hour, a year, a city "
         "or a producer, with one sourced reason. Nothing changes until the owner "
         "applies it in Palinsesto.",
         FeatureInput,

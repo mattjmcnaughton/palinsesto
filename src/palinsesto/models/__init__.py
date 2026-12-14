@@ -8,5 +8,6 @@ from palinsesto.models import (  # noqa: F401
     jobs,
     producer,
     schedules,
+    spin_sessions,
     weeks,
 )

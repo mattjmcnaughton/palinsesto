@@ -1,4 +1,4 @@
-"""Schedules on real Postgres: automatic daily mixes, syncs and tagging.
+"""Schedules on real Postgres: new spin sessions, syncs and tagging.
 
 The scheduler is driven with an explicit `now`, so no test waits for a clock.
 """
@@ -11,12 +11,19 @@ from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import run
 from tests.integration.test_sources import library
 
-# Monday 4 January 2027, 11:30 UTC: 6:30 a.m. in New York.
-MONDAY_630 = datetime(2027, 1, 4, 11, 30, tzinfo=UTC)
-MIX = {"enabled": True, "days": [0, 2, 4], "time": "06:00"}
+# A Monday at least a week ahead, at 11:30 UTC: 6:30 a.m. in New York.
+TODAY = datetime.now(UTC).date()
+MONDAY = TODAY + timedelta(days=7 - TODAY.weekday() + 7)
+MONDAY_630 = datetime(MONDAY.year, MONDAY.month, MONDAY.day, 11, 30, tzinfo=UTC)
+MIX = {"enabled": True, "days": [0, 2, 4], "time": "06:00", "send_time": "09:00"}
+HOURS = timedelta(hours=1)
 
 
-def test_a_scheduled_mix_is_built_sequenced_and_sent_once():
+def on(days: int) -> str:
+    return (MONDAY + timedelta(days=days)).isoformat()
+
+
+def test_a_scheduled_session_is_generated_then_sent_once():
     async def scenario(h):
         albums = await library(h)
         scheduler = schedules_for(h.app)
@@ -36,9 +43,14 @@ def test_a_scheduled_mix_is_built_sequenced_and_sent_once():
         saved = await h.call("PUT", "/schedules/daily_mix", json=MIX)
         mix = saved["schedules"][0]
         assert mix["days"] == [0, 2, 4] and mix["time"] == "06:00"
-        # Next run is the next Monday, Wednesday or Friday at 6 in New York.
+        assert mix["send_time"] == "09:00"
+        # Next runs are the next Monday, Wednesday or Friday at 6 and 9 in New York.
         upcoming = datetime.fromisoformat(mix["next_run"])
         assert (upcoming.weekday(), upcoming.hour) in {(0, 6), (2, 6), (4, 6)}
+        assert datetime.fromisoformat(mix["next_send"]).hour == 9
+
+        def last():
+            return h.call("GET", "/schedules")
 
         try:
             # 5:59 a.m. is not due; Tuesday never is.
@@ -50,35 +62,68 @@ def test_a_scheduled_mix_is_built_sequenced_and_sent_once():
             await scheduler.tick(MONDAY_630 + timedelta(minutes=5))
             before = len(h.spotify.playlists)
             desk = await h.run_jobs()
-            day = desk["daily"]["2027-01-04"]
-            assert day["sent"] and day["sent"]["album_ids"] == day["album_ids"]
-            assert len(day["album_ids"]) >= 2
-            assert len(h.spotify.playlists) == before + 1
-            # No artist twice in one mix.
-            leads = [desk["albums"][i]["artist_ids"][0] for i in day["album_ids"]]
-            assert len(leads) == len(set(leads))
-            last = (await h.call("GET", "/schedules"))["schedules"][0]["last"]
-            assert last["on"] == "2027-01-04" and last["outcome"] == "sent"
-            assert last["detail"]["sequenced_by"] == "rules"  # the stub has no key
-            assert last["detail"]["albums"] == len(day["album_ids"])
+            # At 6 the empty session on the desk became Monday's, generated.
+            assert len(desk["spin_sessions"]) == 1
+            monday = desk["spin_sessions"][-1]
+            ids = {e["album_id"] for e in monday["entries"]}
+            assert monday["starts_on"] == on(0) and len(ids) >= 2
+            assert not monday["finalized"] and monday["sent"] is None
+            assert len(h.spotify.playlists) == before
+            assert (await last())["schedules"][0]["last"]["outcome"] == "generated"
 
-            # Wednesday's mix never repeats an album from Monday's.
+            # At 9 it is sequenced, finalized and sent.
+            assert await scheduler.tick(MONDAY_630 + 3 * HOURS) == 1
+            desk = await h.run_jobs()
+            monday = desk["spin_sessions"][-1]
+            order = [e["album_id"] for e in monday["entries"]]
+            assert set(order) == ids and monday["finalized"]
+            assert monday["sent"]["album_ids"] == order
+            assert len(h.spotify.playlists) == before + 1
+            # No artist twice in one session.
+            leads = [desk["albums"][i]["artist_ids"][0] for i in order]
+            assert len(leads) == len(set(leads))
+            ran = (await last())["schedules"][0]["last"]
+            assert ran["on"] == on(0) and ran["outcome"] == "sent"
+            assert ran["detail"]["sequenced_by"] == "rules"  # the stub has no key
+            assert ran["detail"]["albums"] == len(order)
+
+            # Wednesday closes Monday's session and never repeats its albums.
             await scheduler.tick(MONDAY_630 + timedelta(days=2))
             desk = await h.run_jobs()
-            wednesday = desk["daily"]["2027-01-06"]["album_ids"]
-            assert not set(wednesday) & set(day["album_ids"])
+            assert [(s["starts_on"], s["closed"]) for s in desk["spin_sessions"]] == [
+                (on(0), True),
+                (on(2), False),
+            ]
+            wednesday = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+            assert wednesday and not set(wednesday) & ids
 
-            # A day the owner already sent by hand is kept as it is.
-            await h.call("PUT", "/daily/2027-01-08", json={"album_ids": [tidal]})
-            await h.call("POST", "/spotify/daily/2027-01-08")
-            await scheduler.tick(MONDAY_630 + timedelta(days=4))
+            # Started and sent by hand, Friday's session is kept at 6 and at 9.
+            desk = await h.call("POST", "/spin-session/next")
+            assert desk["spin_sessions"][-1]["starts_on"] == on(4)
+            await h.call("PUT", "/spin-session/lineup", json={"album_ids": [tidal]})
+            await h.call("POST", "/spotify/send")
+            for hours in (0, 3):
+                await scheduler.tick(MONDAY_630 + timedelta(days=4) + hours * HOURS)
+                desk = await h.run_jobs()
+                entries = desk["spin_sessions"][-1]["entries"]
+                assert [e["album_id"] for e in entries] == [tidal]
+                assert (await last())["schedules"][0]["last"]["outcome"] == "kept"
+
+            # Without a send time, the next Monday is generated and waits.
+            await h.call("PUT", "/schedules/daily_mix", json={**MIX, "send_time": None})
+            before = len(h.spotify.playlists)
+            await scheduler.tick(MONDAY_630 + timedelta(days=7))
+            assert await scheduler.tick(MONDAY_630 + timedelta(days=7) + 3 * HOURS) == 0
             desk = await h.run_jobs()
-            assert desk["daily"]["2027-01-08"]["album_ids"] == [tidal]
-            last = (await h.call("GET", "/schedules"))["schedules"][0]["last"]
-            assert last["outcome"] == "kept"
+            waiting = desk["spin_sessions"][-1]
+            assert waiting["starts_on"] == on(7) and waiting["entries"]
+            assert not waiting["finalized"] and waiting["sent"] is None
+            assert len(h.spotify.playlists) == before
 
-            # Opt-in sync and tagging queue their jobs; without Spotify, a mix
-            # and a sync are skipped with the reason, and tagging still runs.
+            # Opt-in sync and tagging queue their jobs. Without Spotify, Generate
+            # still runs at 6 and tagging starts; a sync and sending at 9 are
+            # skipped with the reason.
+            await h.call("PUT", "/schedules/daily_mix", json=MIX)
             for kind in ("library_sync", "genre_tagging"):
                 await h.call("PUT", f"/schedules/{kind}", json={**MIX, "days": [0]})
             async with h.sessions() as db, db.begin():
@@ -87,17 +132,18 @@ def test_a_scheduled_mix_is_built_sequenced_and_sent_once():
                     .where(connections.c.client_id == spotify.CLIENT_ID)
                     .values(state="error", error="invalid_grant")
                 )
-            await scheduler.tick(MONDAY_630 + timedelta(days=7))
-            listed = {
-                s["kind"]: s["last"]
-                for s in (await h.call("GET", "/schedules"))["schedules"]
-            }
-            assert listed["daily_mix"]["outcome"] == "skipped"
-            assert listed["daily_mix"]["error"] == "spotify_invalid_grant"
+            await scheduler.tick(MONDAY_630 + timedelta(days=14))
+            listed = {s["kind"]: s["last"] for s in (await last())["schedules"]}
+            assert listed["daily_mix"]["outcome"] == "queued"
             assert listed["library_sync"]["outcome"] == "skipped"
             assert listed["genre_tagging"]["outcome"] == "started"
             desk = await h.run_jobs()
             assert desk["tagging"]["state"] == "succeeded"
+            assert desk["spin_sessions"][-1]["starts_on"] == on(14)
+            await scheduler.tick(MONDAY_630 + timedelta(days=14) + 3 * HOURS)
+            listed = {s["kind"]: s["last"] for s in (await last())["schedules"]}
+            assert listed["daily_mix"]["outcome"] == "skipped"
+            assert listed["daily_mix"]["error"] == "spotify_invalid_grant"
         finally:
             # Other tests share the database and tick every Workspace.
             for kind in ("daily_mix", "library_sync", "genre_tagging"):

@@ -11,7 +11,8 @@ from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import update
 
 from palinsesto.models.catalog import albums as album_table
-from palinsesto.models.weeks import log_entries
+from palinsesto.models.jobs import runs as job_runs
+from palinsesto.models.spin_sessions import spin_entries
 from tests.integration.test_desk_api import run
 from tests.integration.test_sources import library
 
@@ -64,8 +65,10 @@ def test_flow_lamps_pins_and_a_sequenced_order():
         for title, genre in GENRES.items():
             await h.call("PATCH", f"/albums/{ids[title]}", json={"genre": genre})
         for title in GENRES:
-            desk = await h.call("POST", "/log/entries", json={"album_id": ids[title]})
-        log = [e["album_id"] for e in desk["weeks"][-1]["entries"]]
+            desk = await h.call(
+                "POST", "/spin-session/entries", json={"album_id": ids[title]}
+            )
+        log = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
         assert lamps(desk["flow"]) == {
             "run": (False, "Jazz, 1 to 3"),
             "opener": (False, "Not set"),
@@ -98,7 +101,7 @@ def test_flow_lamps_pins_and_a_sequenced_order():
         }
         # Nothing changed until the owner applies it.
         desk = await h.call("GET", "/desk")
-        assert [e["album_id"] for e in desk["weeks"][-1]["entries"]] == log
+        assert [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]] == log
 
         # A draft that moves a pinned album falls back to the rules.
         h.app.state.sequence_model, calls = model_answering(sorted)
@@ -118,51 +121,52 @@ def test_flow_lamps_pins_and_a_sequenced_order():
         # Apply: the order and its pins in one write.
         order = [s["album_id"] for s in drafted["steps"]]
         applied = {"album_ids": order, "opener": order[0], "closer": order[-1]}
-        desk = await h.call("PUT", "/log/order", json=applied)
-        week = desk["weeks"][-1]
+        desk = await h.call("PUT", "/spin-session/order", json=applied)
+        week = desk["spin_sessions"][-1]
         assert [e["album_id"] for e in week["entries"]] == order
         assert (week["opener"], week["closer"]) == (order[0], order[-1])
         assert all(ok for ok, _ in lamps(desk["flow"]).values())
 
         # A stale order and an opener that is also the closer are refused.
-        await h.call("PUT", "/log/order", json={"album_ids": order[1:]}, status=409)
+        await h.call(
+            "PUT", "/spin-session/order", json={"album_ids": order[1:]}, status=409
+        )
         same = {**applied, "closer": order[0]}
-        await h.call("PUT", "/log/order", json=same, status=422)
+        await h.call("PUT", "/spin-session/order", json=same, status=422)
 
         # Moving the opener down lights its lamp red; pulling it clears the pin.
-        desk = await h.call("POST", "/log/move", json={"album_id": order[0], "to": 2})
+        desk = await h.call(
+            "POST", "/spin-session/move", json={"album_id": order[0], "to": 2}
+        )
         assert lamps(desk["flow"])["opener"][0] is False
-        desk = await h.call("DELETE", f"/log/entries/{order[0]}")
-        assert desk["weeks"][-1]["opener"] is None
+        desk = await h.call("DELETE", f"/spin-session/entries/{order[0]}")
+        assert desk["spin_sessions"][-1]["opener"] is None
         assert lamps(desk["flow"])["opener"] == (False, "Not set")
 
     run(scenario)
 
 
-def test_daily_mixes_keep_their_own_pins_and_lamps():
+def test_a_lineup_keeps_its_pins_and_lamps():
     async def scenario(h):
         albums = await library(h)
         ids = {title: albums[title]["id"] for title in GENRES}
         for title, genre in GENRES.items():
             await h.call("PATCH", f"/albums/{ids[title]}", json={"genre": genre})
-        day = "2026-12-15"
         mix = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
         body = {"album_ids": mix, "opener": mix[0], "closer": mix[-1]}
-        desk = await h.call("PUT", f"/daily/{day}", json=body)
-        assert desk["daily"][day]["opener"] == mix[0]
-        assert all(ok for ok, _ in lamps(desk["daily"][day]["flow"]).values())
+        desk = await h.call("PUT", "/spin-session/lineup", json=body)
+        assert desk["spin_sessions"][-1]["opener"] == mix[0]
+        assert all(ok for ok, _ in lamps(desk["flow"]).values())
 
         # A save without pins keeps them; the closer leaving drops its pin.
-        desk = await h.call("PUT", f"/daily/{day}", json={"album_ids": mix[:2]})
-        assert desk["daily"][day]["opener"] == mix[0]
-        assert desk["daily"][day]["closer"] is None
-        assert lamps(desk["daily"][day]["flow"])["closer"] == (False, "Not set")
+        desk = await h.call("PUT", "/spin-session/lineup", json={"album_ids": mix[:2]})
+        assert desk["spin_sessions"][-1]["opener"] == mix[0]
+        assert desk["spin_sessions"][-1]["closer"] is None
+        assert lamps(desk["flow"])["closer"] == (False, "Not set")
 
         # A pin must be in the order.
         bad = {"album_ids": mix[:2], "closer": mix[2]}
-        await h.call("PUT", f"/daily/{day}", json=bad, status=422)
-        # The weekly log has its own, untouched.
-        assert (await h.call("GET", "/desk"))["flow"] == []
+        await h.call("PUT", "/spin-session/lineup", json=bad, status=422)
 
     run(scenario)
 
@@ -172,22 +176,24 @@ def test_sequence_keeps_a_feature_together_in_its_order():
         albums = await library(h)
         ids = {title: albums[title]["id"] for title in GENRES}
         for title in GENRES:
-            desk = await h.call("POST", "/log/entries", json={"album_id": ids[title]})
-        log = [e["album_id"] for e in desk["weeks"][-1]["entries"]]
+            desk = await h.call(
+                "POST", "/spin-session/entries", json={"album_id": ids[title]}
+            )
+        log = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
         harbour = {ids["Paper Harbour"], ids["Tidal Lamps"]}
         block = [a for a in log if a in harbour]
         async with h.sessions() as db, db.begin():
             await db.execute(
-                update(log_entries)
+                update(spin_entries)
                 .where(
-                    log_entries.c.album_id == album_table.c.id,
+                    spin_entries.c.album_id == album_table.c.id,
                     album_table.c.uuid.in_(harbour),
                 )
                 .values(feature="Harbour hour")
             )
-        desk = await h.call("PUT", "/log/order", json={"album_ids": log})
-        log = [e["album_id"] for e in desk["weeks"][-1]["entries"]]
-        assert [e["feature"] for e in desk["weeks"][-1]["entries"]].count(
+        desk = await h.call("PUT", "/spin-session/order", json={"album_ids": log})
+        log = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+        assert [e["feature"] for e in desk["spin_sessions"][-1]["entries"]].count(
             "Harbour hour"
         ) == 2
 
@@ -196,7 +202,7 @@ def test_sequence_keeps_a_feature_together_in_its_order():
             return order[at : at + 2] == block
 
         # The rules keep the block whole.
-        body = {"album_ids": log, "log": True}
+        body = {"album_ids": log}
         drafted = await h.call("POST", "/sequence", json=body)
         assert drafted["source"] == "rules"
         assert together([s["album_id"] for s in drafted["steps"]])
@@ -239,10 +245,9 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
     async def scenario(h):
         albums = await library(h)
         ids = {title: albums[title]["id"] for title in [*GENRES, "Saltmarsh"]}
-        day = "2026-12-15"
         mix = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
         pinned = {"opener": mix[0], "closer": mix[-1]}
-        await h.call("PUT", f"/daily/{day}", json={"album_ids": mix, **pinned})
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": mix, **pinned})
         tuned = {
             **dict.fromkeys(
                 ("discovery", "variety", "album_length", "track_length"), 50
@@ -252,10 +257,10 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         await h.call("PUT", "/mix-settings", json=tuned)
         # A kicked album is never offered.
         await h.call("PUT", f"/albums/{ids['Night Ferry']}/kick", json={})
-        body = {"album_ids": mix, **pinned, "message": "  less  jazz\n"}
+        refine = "/spin-session/refine"
 
         # The harness runs the stub model, which can't hold a conversation.
-        await h.call("POST", "/refine", json=body, status=409)
+        await h.call("POST", refine, json={"message": "less jazz"}, status=409)
 
         sent, refs_sent = [], []
 
@@ -273,17 +278,32 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         h.app.state.refine_model = FunctionModel(revise)
-        drafted = await h.call("POST", "/refine", json=body)
+        asked = await h.call(
+            "POST", refine, json={"message": "  less  jazz\n"}, status=202
+        )
+        # The reply is written pending and answered by a job run, so it
+        # finishes with no browser waiting on it.
+        assert [(t["role"], t["state"]) for t in asked["turns"]] == [
+            ("owner", "done"),
+            ("producer", "pending"),
+        ]
+        await h.call("POST", refine, json={"message": "more"}, status=409)
+        await h.run_jobs()
         # Tune and guidance reach the model, and the owner's words last.
         assert "Target length: 3 hours." in sent[0]
         assert "Release date: 20 of 100 (older; 0 older, 100 newer)." in sent[0]
         assert 'Guidance: "No vocals before noon."' in sent[0]
         assert sent[0][-1] == 'Owner: "less jazz"'
         assert "Night Ferry" not in refs_sent[0] and "Low Orbit" in refs_sent[0]
+        # Read again, as after a reload or on another device.
+        talk = await h.call("GET", refine)
+        owner, drafted = talk["turns"]
+        assert owner["text"] == "less jazz"
         new = [ids["Brass Weather"], ids["Saltmarsh"], ids["Paper Harbour"]]
-        assert drafted["album_ids"] == new
+        assert drafted["state"] == "done" and drafted["album_ids"] == new
+        assert drafted["base"]["album_ids"] == mix
         assert (drafted["opener"], drafted["closer"]) == (mix[0], mix[-1])
-        assert drafted["reply"] == "Less jazz."
+        assert drafted["text"] == "Less jazz."
         assert drafted["changes"] == [
             {
                 "album_id": ids["Saltmarsh"],
@@ -298,10 +318,10 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         ]
         # Nothing changed until the owner applies it.
         desk = await h.call("GET", "/desk")
-        assert desk["daily"][day]["album_ids"] == mix
+        assert [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]] == mix
 
-        # Asking why answers without touching the lineup; the earlier turns
-        # and each album's lane and reason go with it.
+        # Asking why talks about the unused revision, with the earlier turns
+        # and what they changed, and leaves it as it is.
         def explain(messages, info):
             refs, other, rows = sent_to(messages)
             sent.append((other, rows))
@@ -310,52 +330,67 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         h.app.state.refine_model = FunctionModel(explain)
-        turn = {
-            "album_ids": new,
-            **pinned,
-            "history": [
-                {"role": "owner", "text": "less jazz"},
-                {"role": "producer", "text": "Less jazz."},
-            ],
-            "message": "why Saltmarsh?",
-        }
-        answered = await h.call("POST", "/refine", json=turn)
+        await h.call("POST", refine, json={"message": "why Saltmarsh?"}, status=202)
+        await h.run_jobs()
         other, rows = sent[1]
         assert other[-3:] == [
             'Owner: "less jazz"',
-            'Producer: "Less jazz."',
+            'Producer: "Less jazz. added Saltmarsh: Folk to replace it.'
+            ' removed Tidal Lamps: Jazz, as asked."',
             'Owner: "why Saltmarsh?"',
         ]
         assert rows["Saltmarsh"]["ref"] == "L2"
         assert rows["Saltmarsh"]["lane"] and rows["Saltmarsh"]["reason"]
+        answered = (await h.call("GET", refine))["turns"][-1]
         assert answered["album_ids"] == new and answered["changes"] == []
-        assert answered["reply"] == "It breaks the jazz run."
+        assert answered["text"] == "It breaks the jazz run."
 
-        # One album pulled to the top moved; the others kept their order.
-        def top(messages, info):
-            refs, _, _ = sent_to(messages)
-            lineup = [refs["Paper Harbour"], refs["Brass Weather"], refs["Tidal Lamps"]]
-            tool = info.output_tools[0].name
-            args = {"reply": "Folk first.", "lineup": lineup}
-            return ModelResponse(parts=[ToolCallPart(tool, args)])
-
-        h.app.state.refine_model = FunctionModel(top)
-        free = {"album_ids": mix, "message": "open with folk"}
-        drafted = await h.call("POST", "/refine", json=free)
-        assert drafted["changes"] == [
-            {"album_id": ids["Paper Harbour"], "change": "moved", "why": None}
-        ]
-
-        # A pinned opener moved, or an album it wasn't given, is refused.
-        await h.call("POST", "/refine", json=body, status=502)
-
+        # A reply that doesn't hold up fails safely, and the talk goes on.
         def unknown(messages, info):
             tool = info.output_tools[0].name
             args = {"reply": "", "lineup": ["L1", "C99"]}
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         h.app.state.refine_model = FunctionModel(unknown)
-        await h.call("POST", "/refine", json=free, status=502)
-        await h.call("POST", "/refine", json={**free, "message": "  "}, status=422)
+        await h.call("POST", refine, json={"message": "swap one"}, status=202)
+        await h.run_jobs()
+        failed = (await h.call("GET", refine))["turns"][-1]
+        assert (failed["state"], failed["error"]) == ("failed", "refine_failed")
+
+        # A reply cut off by a restart is picked up again when it is read.
+        h.app.state.refine_model = FunctionModel(explain)
+        await h.call("POST", refine, json={"message": "and the closer?"}, status=202)
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(job_runs)
+                .where(job_runs.c.kind == "refine", job_runs.c.state == "queued")
+                .values(state="failed", error_code="interrupted")
+            )
+        assert (await h.call("GET", refine))["turns"][-1]["state"] == "pending"
+        await h.run_jobs()
+        assert (await h.call("GET", refine))["turns"][-1]["state"] == "done"
+
+        # Applied, the next turn starts from the lineup. One album pulled to
+        # the top moved; the others kept their order.
+        def top(messages, info):
+            refs, _, _ = sent_to(messages)
+            lineup = [refs["Paper Harbour"], refs["Brass Weather"], refs["Saltmarsh"]]
+            tool = info.output_tools[0].name
+            args = {"reply": "Folk first.", "lineup": lineup}
+            return ModelResponse(parts=[ToolCallPart(tool, args)])
+
+        unpinned = {"album_ids": new, "opener": None, "closer": None}
+        await h.call("PUT", "/spin-session/lineup", json=unpinned)
+        h.app.state.refine_model = FunctionModel(top)
+        await h.call("POST", refine, json={"message": "open with folk"}, status=202)
+        await h.run_jobs()
+        moved = (await h.call("GET", refine))["turns"][-1]
+        assert moved["base"]["album_ids"] == new
+        assert moved["changes"] == [
+            {"album_id": ids["Paper Harbour"], "change": "moved", "why": None}
+        ]
+        # Starting over clears the conversation.
+        assert (await h.call("DELETE", refine))["turns"] == []
+        await h.call("POST", refine, json={"message": "  "}, status=422)
 
     run(scenario)

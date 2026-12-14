@@ -19,7 +19,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from palinsesto.domains.playlist_names import name_pattern
+from palinsesto.domains.playlist_names import every_template, name_pattern
 from palinsesto.integrations.musicbrainz import (
     LinkedRelease,
     MusicBrainz,
@@ -47,6 +47,7 @@ from palinsesto.models.connections import (
     sync_imports,
 )
 from palinsesto.models.discovery import discoveries
+from palinsesto.models.spin_sessions import spin_sessions
 from palinsesto.models.weeks import daily_mixes, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
@@ -730,7 +731,7 @@ async def playlists_phase(connection, spotify, run: JobRun, cursor) -> Step:
     found, following = await api.playlists(cursor["offset"])
     async with connection.sessions() as session:
         sent = await sent_playlist_ids(session, run.workspace_id)
-        templates = (await repo.playlist_names(session, run.workspace_id)).values()
+        templates = every_template(await repo.playlist_names(session, run.workspace_id))
         known = dict(
             (
                 await session.execute(
@@ -1150,10 +1151,10 @@ async def imported_by(session, workspace_id: int, before: int | None, limit: int
 
 
 async def sent_playlist_ids(session, workspace_id) -> set[str]:
-    """IDs of every playlist Palinsesto created for this Workspace: weekly
-    and daily."""
+    """IDs of every playlist Palinsesto created for this Workspace: sessions,
+    and the weeks and daily mixes from before them until those tables go."""
     refs: set[str] = set()
-    for t in (weeks, daily_mixes):
+    for t in (spin_sessions, weeks, daily_mixes):
         sent = await session.scalars(
             select(t.c.sent["playlist_ref"].astext).where(
                 t.c.workspace_id == workspace_id, t.c.sent.is_not(None)

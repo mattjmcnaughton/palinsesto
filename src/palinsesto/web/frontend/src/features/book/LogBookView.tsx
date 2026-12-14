@@ -2,47 +2,38 @@ import { useState } from "react";
 import { Cover } from "../../components/Cover";
 import {
   type Desk,
+  type SpinSession,
   VERDICTS,
   type Verdict,
-  type Week,
-  addDays,
   artistNames,
-  currentWeek,
+  dayLabel,
   fmtClock,
   fmtDur,
   genreColor,
   genreName,
   laneName,
+  openSession,
+  sessionSeconds,
+  sessionTitle,
   shortDate,
-  weekNumber,
-  weekRange,
-  weekSeconds,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { RatingsBook } from "./RatingsBook";
 
-/** Artist standing from the latest verdict on any of their albums, in a closed
- *  week or on a daily mix's aircheck. Neutral says nothing about the artist. */
+/** Artist standing from the latest verdict on any of their albums in a closed
+ *  session. Neutral says nothing about the artist. */
 export function rotationGroups(desk: Desk) {
   const marks = [
-    ...desk.weeks
+    ...desk.spin_sessions
       .filter((w) => w.closed)
       .flatMap((w) =>
         w.entries.map((e) => ({
-          when: addDays(w.starts_on, 6),
+          when: w.starts_on,
           album: e.album_id,
           verdict: e.verdict,
-          label: `Week ${weekNumber(desk, w)}`,
+          label: w.name || dayLabel(w.starts_on),
         })),
       ),
-    ...Object.entries(desk.daily).flatMap(([day, mix]) =>
-      Object.entries(mix.marks).map(([album, m]) => ({
-        when: day,
-        album,
-        verdict: m.verdict,
-        label: shortDate(day),
-      })),
-    ),
   ].sort((a, b) => a.when.localeCompare(b.when));
   const latest: Record<string, { verdict: Verdict; when: string; label: string }> = {};
   for (const m of marks) {
@@ -62,14 +53,14 @@ export function rotationGroups(desk: Desk) {
 
 export function LogBookView() {
   const { desk, act } = useStore();
-  const wk = currentWeek(desk);
-  const closed = desk.weeks.filter((w) => w.closed).reverse();
+  const wk = openSession(desk);
+  const closed = desk.spin_sessions.filter((w) => w.closed).reverse();
   const [open, setOpen] = useState<string | null>(
     closed.find((w) => w.entries.some((e) => !e.verdict))?.id ?? closed[0]?.id ?? null,
   );
 
-  const strip = (w: Week) => {
-    const t = weekSeconds(desk, w) || 1;
+  const strip = (w: SpinSession) => {
+    const t = sessionSeconds(desk, w) || 1;
     return (
       <span className="strip">
         {w.entries.map((e) => {
@@ -82,7 +73,8 @@ export function LogBookView() {
     );
   };
 
-  const entryPath = (w: Week, albumId: string) => `/weeks/${w.id}/entries/${albumId}`;
+  const entryPath = (w: SpinSession, albumId: string) =>
+    `/spin-sessions/${w.id}/entries/${albumId}`;
 
   return (
     <main className="v-book">
@@ -90,16 +82,16 @@ export function LogBookView() {
         <div className="ph">
           <h2>Log book</h2>
         </div>
-        <a className="wk draft" href="#/log">
-          <span className="w">Week {weekNumber(desk, wk)}</span>
-          <span className="dim">{weekRange(wk.starts_on)}</span>
-          <span className="mono">{fmtClock(weekSeconds(desk, wk))}</span>
+        <a className="wk draft" href="#/">
+          <span className="w">{sessionTitle(wk)}</span>
+          <span className="dim">{dayLabel(wk.starts_on)}</span>
+          <span className="mono">{fmtClock(sessionSeconds(desk, wk))}</span>
           <span>{wk.entries.length} albums</span>
           {strip(wk)}
           <span className="vc">
             <span>
               <span className={`lamp ${wk.sent ? "air" : "amber"}`} />
-              {wk.sent ? "On air" : "On the desk"}
+              {wk.sent ? "On air" : "Open"}
             </span>
           </span>
           <span className="chev">›</span>
@@ -116,16 +108,26 @@ export function LogBookView() {
                 aria-expanded={isOpen}
                 onClick={() => setOpen(isOpen ? null : w.id)}
               >
-                <span className="w">Week {weekNumber(desk, w)}</span>
-                <span className="dim">{weekRange(w.starts_on)}</span>
-                <span className="mono">{fmtClock(weekSeconds(desk, w))}</span>
+                <span className="w">{sessionTitle(w)}</span>
+                <span className="dim">{dayLabel(w.starts_on)}</span>
+                <span className="mono">{fmtClock(sessionSeconds(desk, w))}</span>
                 <span>{w.entries.length} albums</span>
                 {strip(w)}
                 <span className="vc">
-                  <span>{c("heavy")} heavy</span>
-                  <span>{c("keep")} kept</span>
-                  <span>{c("neutral")} neutral</span>
-                  <span>{c("pulled")} pulled</span>
+                  {(
+                    [
+                      ["favourite", "favourite"],
+                      ["keep", "kept"],
+                      ["neutral", "neutral"],
+                      ["not_for_me", "not for me"],
+                    ] as const
+                  ).map(([v, word]) =>
+                    c(v) > 0 ? (
+                      <span key={v}>
+                        {c(v)} {word}
+                      </span>
+                    ) : null,
+                  )}
                   {un > 0 && <span className="unrated">{un} unrated</span>}
                 </span>
                 <span className="chev">›</span>
@@ -169,7 +171,7 @@ export function LogBookView() {
                             <button
                               type="button"
                               key={v}
-                              className={v === "pulled" ? "pulled" : ""}
+                              className={v === "not_for_me" ? "not_for_me" : ""}
                               aria-pressed={e.verdict === v}
                               onClick={() =>
                                 act(
@@ -191,7 +193,7 @@ export function LogBookView() {
             </div>
           );
         })}
-        {!closed.length && <p className="empty">No closed weeks yet. Close one from the log.</p>}
+        {!closed.length && <p className="empty">No sent sessions yet.</p>}
       </section>
 
       <section className="pane rot">

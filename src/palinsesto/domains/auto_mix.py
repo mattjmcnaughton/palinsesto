@@ -1,7 +1,6 @@
-"""Auto-fill on the server: a daily mix from the Library, for scheduled mixes.
+"""Generate: fill the session on the desk from the Library with Tune's sliders.
 
-A port of the browser's `features/daily/autoFill.ts`, so a scheduled mix
-follows the same six sliders the owner uses by hand. Pure: it reads the desk
+The Generate button and the New session schedule both run it. Pure: it reads the desk
 data (`repositories/desk.load`'s shape) and takes its randomness from the
 caller. A Neutral verdict says nothing about an artist, so it neither pulls
 nor un-pulls one.
@@ -13,10 +12,8 @@ from datetime import date, timedelta
 MAX_ALBUMS = 100
 
 
-def week_dates(day: date) -> list[str]:
-    """The Monday-to-Sunday dates around `day`, as ISO strings."""
-    monday = day - timedelta(days=day.weekday())
-    return [(monday + timedelta(days=i)).isoformat() for i in range(7)]
+# Albums aired in sessions this many days before don't come back yet.
+FRESH_DAYS = 6
 
 
 def _preference(pool: list[dict], setting: int, measure):
@@ -30,28 +27,22 @@ def _preference(pool: list[dict], setting: int, measure):
 
 
 def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
-    """(familiar, pulled): artists ever mixed or rated, and those whose latest
+    """(familiar, pulled): artists in any session, and those whose latest
     verdict is Pulled."""
     familiar: set[str] = set()
     albums = data["albums"]
-    for mix in data["daily"].values():
-        for album_id in mix["album_ids"]:
-            familiar.update(albums.get(album_id, {}).get("artist_ids", ()))
     verdicts: list[tuple[str, str, str | None]] = []
-    for week in data["weeks"]:
-        end = (date.fromisoformat(week["starts_on"]) + timedelta(days=6)).isoformat()
-        verdicts += [(end, e["album_id"], e["verdict"]) for e in week["entries"]]
-    for day, mix in data["daily"].items():
+    for session in data["spin_sessions"]:
         verdicts += [
-            (day, album_id, mark.get("verdict"))
-            for album_id, mark in (mix.get("marks") or {}).items()
+            (session["starts_on"], e["album_id"], e["verdict"])
+            for e in session["entries"]
         ]
     verdicts.sort(key=lambda v: v[0])
     pulled: set[str] = set()
     for _, album_id, verdict in verdicts:
         for artist in albums.get(album_id, {}).get("artist_ids", ()):
             familiar.add(artist)
-            if verdict == "pulled":
+            if verdict == "not_for_me":
                 pulled.add(artist)
             elif verdict and verdict != "neutral":
                 pulled.discard(artist)
@@ -59,21 +50,27 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
 
 
 def auto_fill(
-    data: dict, day: date, settings: dict, rng: _random.Random | None = None
+    data: dict, settings: dict, rng: _random.Random | None = None
 ) -> list[str]:
-    """Album IDs for `day`'s mix: its current albums, then Up next
-    (`data["up_next"]`, in order), then fresh ones until the mix reaches
-    `settings["hours"]`. Never repeats an album from that week's other mixes,
-    an artist within the mix, a pulled artist, or a kicked album."""
+    """Album IDs for the session on the desk: its current albums, then Up next
+    (`data["up_next"]`, in order), then fresh ones until it reaches
+    `settings["hours"]`. Never repeats an album from a session in the
+    FRESH_DAYS before it, an artist within the session, a pulled artist, or a
+    kicked album."""
     rng = rng or _random.Random()
     albums = data["albums"]
-    dates = week_dates(day)
+    current = data["spin_sessions"][-1]
+    day = date.fromisoformat(current["starts_on"])
+    since = (day - timedelta(days=FRESH_DAYS)).isoformat()
     queue = [
-        albums[i]
-        for i in data["daily"].get(day.isoformat(), {}).get("album_ids", [])
-        if i in albums
+        albums[e["album_id"]] for e in current["entries"] if e["album_id"] in albums
     ]
-    used = {i for d in dates for i in data["daily"].get(d, {}).get("album_ids", [])}
+    used = {
+        e["album_id"]
+        for s in data["spin_sessions"]
+        if since <= s["starts_on"]
+        for e in s["entries"]
+    }
     familiar, excluded = _excluded_artists(data)
     for a in queue:
         excluded.update(a["artist_ids"])

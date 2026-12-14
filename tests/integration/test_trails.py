@@ -6,13 +6,15 @@ Spotify but not in the Library, and Ode Kettle plays bass on it and leads
 Brass Weather, which is in the Library and never logged.
 """
 
+from datetime import date
+
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
 
 IN_LIBRARY = ["Tidal Lamps", "Low Orbit", "Paper Harbour", "Saltmarsh", "Brass Weather"]
 
 
-async def heavy_week(h):
+async def heavy_session(h):
     await h.provision()
     await h.sign_in()
     await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
@@ -21,20 +23,24 @@ async def heavy_week(h):
     await h.call("POST", "/spotify/sync", status=202)
     desk = await h.run_jobs()
     titles = {a["title"]: a["id"] for a in desk["albums"].values()}
-    week = desk["current_week_id"]
-    await h.call("POST", "/log/entries", json={"album_id": titles["Tidal Lamps"]})
-    await h.call("POST", "/log/close")
+    session_id = desk["open_spin_session_id"]
+    await h.call(
+        "POST", "/spin-session/entries", json={"album_id": titles["Tidal Lamps"]}
+    )
+    await h.call("POST", "/spin-session/next")
     desk = await h.call(
         "PATCH",
-        f"/weeks/{week}/entries/{titles['Tidal Lamps']}",
-        json={"verdict": "heavy"},
+        f"/spin-sessions/{session_id}/entries/{titles['Tidal Lamps']}",
+        json={"verdict": "favourite"},
     )
-    return titles, desk["week_numbers"][week]
+    aired = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+    day = date.fromisoformat(aired["starts_on"])
+    return titles, f"{day:%a} {day.day} {day:%b}"
 
 
 def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
     async def scenario(h):
-        titles, number = await heavy_week(h)
+        titles, marked = await heavy_session(h)
 
         queued = await h.call("POST", "/trails", status=202)
         assert queued["desk"]["trails"]["state"] == "queued"
@@ -57,8 +63,8 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
             ("Night Ferry", None, f"spotify:album:{spotify.sid('Night Ferry')}"),
         ]
         assert feature["reason"] == (
-            "A Harbour Sound block: Tidal Lamps, which you marked Heavy in week "
-            f"{number}, with Night Ferry (2020) from the same label in the same years."
+            "A Harbour Sound block: Tidal Lamps, which you marked Favourite on "
+            f"{marked}, with Night Ferry (2020) from the same label in the same years."
         )
         # The player trail drafts a Pick from the Library, never logged.
         assert (brass["tool"], brass["trail"], brass["album_id"]) == (
@@ -68,7 +74,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
         )
         assert brass["reason"] == (
             "Led by Ode Kettle, who played bass guitar on Tidal Lamps, "
-            f"which you marked Heavy in week {number}."
+            f"which you marked Favourite on {marked}."
         )
 
         # Following again never drafts an album already proposed: the player
@@ -84,9 +90,11 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
 
         # Applying the Feature imports Night Ferry and puts both albums on the
         # log together under the Feature's title.
-        await h.call("POST", "/log/entries", json={"album_id": titles["Low Orbit"]})
+        await h.call(
+            "POST", "/spin-session/entries", json={"album_id": titles["Low Orbit"]}
+        )
         desk = await h.call("POST", f"/producer/proposals/{feature['id']}/apply")
-        log = desk["weeks"][-1]["entries"]
+        log = desk["spin_sessions"][-1]["entries"]
         named = {a["id"]: a["title"] for a in desk["albums"].values()}
         assert [(named[e["album_id"]], e["feature"]) for e in log] == [
             ("Low Orbit", None),
@@ -95,17 +103,22 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
         ]
         # Moving Low Orbit down past the Feature moves past both its albums.
         await h.call(
-            "POST", "/log/move", json={"album_id": titles["Low Orbit"], "to": 1}
+            "POST",
+            "/spin-session/move",
+            json={"album_id": titles["Low Orbit"], "to": 1},
         )
         desk = await h.call("GET", "/desk")
-        assert [named[e["album_id"]] for e in desk["weeks"][-1]["entries"]] == [
+        assert [named[e["album_id"]] for e in desk["spin_sessions"][-1]["entries"]] == [
             "Tidal Lamps",
             "Night Ferry",
             "Low Orbit",
         ]
         # Pulling one album leaves no Feature behind.
-        desk = await h.call("DELETE", f"/log/entries/{titles['Tidal Lamps']}")
-        assert [e["feature"] for e in desk["weeks"][-1]["entries"]] == [None, None]
+        desk = await h.call("DELETE", f"/spin-session/entries/{titles['Tidal Lamps']}")
+        assert [e["feature"] for e in desk["spin_sessions"][-1]["entries"]] == [
+            None,
+            None,
+        ]
 
         # The owner dismisses a Pick; the other stays proposed.
         await h.call("POST", f"/producer/proposals/{brass['id']}/dismiss")

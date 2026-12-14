@@ -68,7 +68,11 @@ BUSY_STEPS = 6
 REQUEST_LIMIT = 3
 OPTIONS_PER_LANE = 4
 PHASES = ("artists", "scan", "match", "draft")
-LANE_NAMES = {"current": "Currents", "first": "First plays", "recurrent": "Recurrents"}
+LANE_NAMES = {
+    "new_release": "New releases",
+    "first_play": "First plays",
+    "kept_artist": "Kept artists",
+}
 
 
 def monday_of_now(time_zone: str, now: datetime) -> date:
@@ -487,14 +491,16 @@ class Prep:
         current = desk.current
         taken |= {p["album_id"] for p in data["picks"]}
         history = r.history(desk)
-        pulled = {a for a, m in history.artist_verdict.items() if m.verdict == "pulled"}
+        pulled = {
+            a for a, m in history.artist_verdict.items() if m.verdict == "not_for_me"
+        }
         pulled_names = {data["artists"][a]["name"].casefold() for a in pulled}
 
         gold: list[dict[str, Any]] = []
         for c in view["candidates"]:
-            if c["lane"] != "gold":
+            if c["lane"] != "favourite":
                 continue
-            off = r.weeks_between(history.album_last[c["album_id"]].week, current)
+            off = r.weeks_between(history.album_last[c["album_id"]].session, current)
             gold.append(
                 {
                     "album_id": c["album_id"],
@@ -554,7 +560,7 @@ class Prep:
                 }
             )
         for g in gold[:OPTIONS_PER_LANE]:
-            options.append(library_option(g["album_id"], "Gold: " + g["reason"]))
+            options.append(library_option(g["album_id"], "Favourite: " + g["reason"]))
         for a in anniversaries[:OPTIONS_PER_LANE]:
             options.append(
                 library_option(
@@ -563,7 +569,7 @@ class Prep:
                     f"(MusicBrainz), {a['years']} years on {a['day']}.",
                 )
             )
-        for lane in ("current", "first", "recurrent"):
+        for lane in ("new_release", "first_play", "kept_artist"):
             for c in [c for c in view["candidates"] if c["lane"] == lane][
                 :OPTIONS_PER_LANE
             ]:
@@ -577,13 +583,13 @@ class Prep:
         options = list(unique.values())
 
         facts = [
-            f"{len(currents)} new releases by Library artists in the currents window.",
-            f"{len(gold)} Gold albums are past the cooldown, "
+            f"{len(currents)} new releases by Library artists in the window.",
+            f"{len(gold)} Favourites are past the cooldown, "
             f"{sum(g['back_this_week'] for g in gold)} of them back this week.",
             f"{len(anniversaries)} Library albums have an anniversary this week.",
         ]
         prompt = render_prep(
-            current.number,
+            r.week_number(sheet["starts_on"]),
             current_brief(data),
             mix.get("guidance", ""),
             [
@@ -759,8 +765,7 @@ class Prep:
 
 
 def current_brief(data: dict) -> str:
-    week = next(w for w in data["weeks"] if not w["closed"])
-    return week.get("brief", "")
+    return data["spin_sessions"][-1]["brief"]
 
 
 def sheet_view(sheet, run, states: dict) -> dict | None:

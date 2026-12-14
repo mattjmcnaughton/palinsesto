@@ -61,7 +61,7 @@ export interface Message {
 
 /** What each tool line says while it runs. */
 export const TOOL_LABELS: Record<string, string> = {
-  read_desk: "Reading this week's desk",
+  read_desk: "Reading the session",
   search_library: "Searching your Library",
   read_taste: "Reading your guidance, memories and log book",
   read_log_book: "Reading the log book",

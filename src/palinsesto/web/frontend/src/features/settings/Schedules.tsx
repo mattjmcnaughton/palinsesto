@@ -12,9 +12,12 @@ export interface Schedule {
   /** HH:MM in the Workspace's time zone. */
   time: string;
   next_run: string | null;
+  /** New session only: when that day's session is finalized and sent, or null. */
+  send_time: string | null;
+  next_send: string | null;
   last: {
     on: string;
-    outcome: "queued" | "started" | "sent" | "kept" | "skipped" | "failed";
+    outcome: "queued" | "started" | "generated" | "sent" | "kept" | "skipped" | "failed";
     error: string | null;
     detail: { albums?: number; minutes?: number };
   } | null;
@@ -26,7 +29,7 @@ export interface Schedules {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TITLES: Record<ScheduleKind, string> = {
-  daily_mix: "New mix",
+  daily_mix: "New session",
   library_sync: "Library sync",
   genre_tagging: "Genre tagging",
 };
@@ -54,6 +57,10 @@ function lastLine(s: Schedule): string | null {
       const { albums = 0, minutes = 0 } = last.detail;
       return `${on}: sent ${albums} albums, ${Math.floor(minutes / 60)} h ${minutes % 60} min.`;
     }
+    case "generated": {
+      const { albums = 0, minutes = 0 } = last.detail;
+      return `${on}: generated ${albums} albums, ${Math.floor(minutes / 60)} h ${minutes % 60} min.`;
+    }
     case "kept":
       return `${on}: already sent, kept as it was.`;
     case "queued":
@@ -67,17 +74,20 @@ function lastLine(s: Schedule): string | null {
   }
 }
 
-function nextLine(s: Schedule, zone: string): string {
-  if (!s.enabled || !s.next_run) return "Off.";
-  const at = new Date(s.next_run);
-  return `Next: ${at.toLocaleString("en-US", {
+const when = (iso: string, zone: string) =>
+  new Date(iso).toLocaleString("en-US", {
     timeZone: zone,
     weekday: "long",
     day: "numeric",
     month: "short",
     hour: "numeric",
     minute: "2-digit",
-  })}.`;
+  });
+
+function nextLine(s: Schedule, zone: string): string {
+  if (!s.enabled || !s.next_run) return "Off.";
+  const next = `Next: ${when(s.next_run, zone)}`;
+  return s.next_send ? `${next}, sent ${when(s.next_send, zone)}.` : `${next}.`;
 }
 
 function Card({
@@ -95,8 +105,11 @@ function Card({
   const dirty =
     draft.enabled !== saved.enabled ||
     draft.time !== saved.time ||
+    draft.send_time !== saved.send_time ||
     draft.days.join() !== saved.days.join();
   const title = TITLES[saved.kind];
+  const session = saved.kind === "daily_mix";
+  const early = session && draft.send_time !== null && draft.send_time < draft.time;
   const toggleDay = (d: number) =>
     setDraft((now) => ({
       ...now,
@@ -140,7 +153,7 @@ function Card({
           ))}
         </div>
         <label className="sched-time">
-          <span>at</span>
+          <span>{session ? "Generate at" : "at"}</span>
           <input
             type="time"
             value={draft.time}
@@ -148,6 +161,27 @@ function Card({
             onChange={(e) => e.target.value && setDraft({ ...draft, time: e.target.value })}
           />
         </label>
+        {session && (
+          <div className="sched-time">
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.send_time !== null}
+                onChange={(e) =>
+                  setDraft({ ...draft, send_time: e.target.checked ? draft.time : null })
+                }
+              />
+              <span>Send at</span>
+            </label>
+            <input
+              type="time"
+              aria-label="Send at"
+              value={draft.send_time ?? ""}
+              disabled={draft.send_time === null}
+              onChange={(e) => e.target.value && setDraft({ ...draft, send_time: e.target.value })}
+            />
+          </div>
+        )}
       </fieldset>
       <p className="sched-status" aria-live="polite">
         {dirty ? "Not saved yet." : nextLine(saved, zone)}
@@ -158,7 +192,7 @@ function Card({
           <button
             type="button"
             className="btn primary"
-            disabled={busy || (draft.enabled && !draft.days.length)}
+            disabled={busy || early || (draft.enabled && !draft.days.length)}
             onClick={() => onSave(draft)}
           >
             Save
@@ -167,13 +201,14 @@ function Card({
             Discard
           </button>
           {draft.enabled && !draft.days.length && <span className="hint">Pick a day.</span>}
+          {early && <span className="hint">Send after it generates.</span>}
         </div>
       )}
     </section>
   );
 }
 
-/** Settings > Schedules: when new mixes, syncs and tagging run on their own. */
+/** Settings > Schedules: when new sessions, syncs and tagging run on their own. */
 export function SchedulesPanel() {
   const { workspaceId, call, say, busy } = useStore();
   const client = useQueryClient();
@@ -190,6 +225,7 @@ export function SchedulesPanel() {
       enabled: s.enabled,
       days: s.days,
       time: s.time,
+      ...(s.kind === "daily_mix" && { send_time: s.send_time }),
     });
     if (next) {
       client.setQueryData(key, next);
@@ -200,7 +236,7 @@ export function SchedulesPanel() {
     <div className="scheds">
       {query.data.schedules.map((s) => (
         <Card
-          key={`${s.kind}:${s.enabled}:${s.time}:${s.days.join()}:${s.last?.on}:${s.last?.outcome}`}
+          key={`${s.kind}:${s.enabled}:${s.time}:${s.send_time}:${s.days.join()}:${s.last?.on}:${s.last?.outcome}`}
           saved={s}
           zone={zone}
           onSave={save}

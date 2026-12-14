@@ -14,14 +14,14 @@ import {
   streamTurn,
 } from "../../lib/producer";
 import { useStore } from "../../lib/store";
-import { WeekBrief } from "../log/WeekBrief";
+import { SessionBrief } from "../session/SessionBrief";
 import { Markdown } from "./Markdown";
 import "./producer.css";
 
 const PERIOD: Record<string, string> = { daily: "day", weekly: "week", monthly: "month" };
 
 const SUGGESTIONS = [
-  "Find three picks for this week from my Library",
+  "Find three picks for the next session from my Library",
   "What does my log book say about my taste?",
   "In the mood for reggae. What fits?",
 ];
@@ -151,7 +151,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   const missingKey = overview?.model_key.state === "missing" && !overview.provider.includes("test");
   return (
     <>
-      <WeekBrief />
+      <SessionBrief />
       <div className="producer-log" aria-live="polite">
         {!messages.length && (
           <div className="producer-empty">
@@ -597,7 +597,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                 ))}
               </section>
               <section className="producer-sec">
-                <h3>Gold coming back</h3>
+                <h3>Favourites coming back</h3>
                 {sheet.gold.length === 0 && <p className="producer-hint">None this week.</p>}
                 {sheet.gold.map(
                   (g) =>

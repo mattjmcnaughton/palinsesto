@@ -1,9 +1,8 @@
-"""The desk API: one Workspace's catalog, weeks, log entries, verdicts and policy.
+"""The desk API: one Workspace's catalog, spin sessions, entries, verdicts and policy.
 
 Every write returns the whole desk, the same shape GET returns.
 """
 
-from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -14,10 +13,11 @@ from palinsesto.dtos.desk import (
     AlbumInput,
     AlbumRef,
     BriefInput,
-    DailyMixInput,
     EntryInput,
     FeatureRef,
+    FinalInput,
     KickInput,
+    LineupInput,
     MixSettingsInput,
     MoveInput,
     OrderInput,
@@ -56,46 +56,57 @@ async def playlist_names(
     )
 
 
-@router.put("/daily/{day}")
-async def daily(
-    workspace_id: UUID, day: date, body: DailyMixInput, session: Session, token: Token
+@router.put("/spin-session/lineup")
+async def lineup(workspace_id: UUID, body: LineupInput, session: Session, token: Token):
+    change = desk.set_lineup(body.album_ids, body.slots())
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.post("/spin-session/generate")
+async def generate(workspace_id: UUID, session: Session, token: Token):
+    """Fill the lineup from Tune, keeping albums already on it."""
+    return await desk.write(session, token, workspace_id, desk.generate())
+
+
+@router.put("/spin-session/finalize")
+async def finalize(
+    workspace_id: UUID, body: FinalInput, session: Session, token: Token
 ):
-    return await desk.write(
-        session, token, workspace_id, desk.save_daily(day, body.album_ids, body.slots())
-    )
+    """Lock the lineup for sending, or reopen it to refine."""
+    return await desk.write(session, token, workspace_id, desk.finalize(body.final))
 
 
-@router.put("/log/brief")
+@router.put("/spin-session/brief")
 async def brief(workspace_id: UUID, body: BriefInput, session: Session, token: Token):
     return await desk.write(session, token, workspace_id, desk.set_brief(body.brief))
 
 
-@router.post("/log/entries")
+@router.post("/spin-session/entries")
 async def add(workspace_id: UUID, body: AlbumRef, session: Session, token: Token):
     return await desk.write(session, token, workspace_id, desk.add_entry(body.album_id))
 
 
-@router.delete("/log/entries/{album_id}")
+@router.delete("/spin-session/entries/{album_id}")
 async def remove(workspace_id: UUID, album_id: UUID, session: Session, token: Token):
     return await desk.write(session, token, workspace_id, desk.remove_entry(album_id))
 
 
-@router.post("/log/move")
+@router.post("/spin-session/move")
 async def move(workspace_id: UUID, body: MoveInput, session: Session, token: Token):
     change = desk.move_entry(body.album_id, body.to)
     return await desk.write(session, token, workspace_id, change)
 
 
-@router.post("/log/features/clear")
+@router.post("/spin-session/features/clear")
 async def clear_feature(
     workspace_id: UUID, body: FeatureRef, session: Session, token: Token
 ):
-    """Break a Feature up; its albums stay on the log."""
+    """Break a Feature up; its albums stay on the lineup."""
     change = desk.clear_feature(body.title)
     return await desk.write(session, token, workspace_id, change)
 
 
-@router.put("/log/order")
+@router.put("/spin-session/order")
 async def order(workspace_id: UUID, body: OrderInput, session: Session, token: Token):
     slots = {"opener": body.opener, "closer": body.closer}
     change = desk.set_order(body.album_ids, slots)
@@ -119,44 +130,58 @@ async def draft_sequence(
     )
 
 
-@router.post("/refine")
-async def draft_refine(
+def wake_jobs(request: Request) -> None:
+    wake = getattr(request.app.state, "wake_jobs", None)
+    if wake:
+        wake()
+
+
+@router.get("/spin-session/refine")
+async def refine_conversation(workspace_id: UUID, request: Request, token: Token):
+    """The open session's Refine conversation, oldest turn first."""
+    found, wake = await refine.refine_for(request.app).read(token, workspace_id)
+    if wake:
+        wake_jobs(request)
+    return found
+
+
+@router.post("/spin-session/refine", status_code=202)
+async def refine_ask(
     workspace_id: UUID, body: RefineInput, request: Request, token: Token
 ):
-    """Revise a daily mix's lineup to the owner's feedback. Writes nothing; PUT
-    the daily mix to apply."""
-    state = request.app.state
-    return await refine.draft(
-        getattr(state, "sessions", async_session),
-        token,
-        workspace_id,
-        body,
-        state.auth_settings,
-        # Tests put a pydantic-ai FunctionModel here.
-        model_override=getattr(state, "refine_model", None),
-    )
+    """Send the owner's message; the Producer's reply is answered by a job run
+    and read with GET. Writes nothing to the lineup; PUT it to apply."""
+    found = await refine.refine_for(request.app).ask(token, workspace_id, body.message)
+    wake_jobs(request)
+    return found
 
 
-@router.post("/log/skip")
+@router.delete("/spin-session/refine")
+async def refine_clear(workspace_id: UUID, request: Request, token: Token):
+    return await refine.refine_for(request.app).clear(token, workspace_id)
+
+
+@router.post("/spin-session/skip")
 async def skip(workspace_id: UUID, body: SkipInput, session: Session, token: Token):
     return await desk.write(session, token, workspace_id, desk.skip(body.album_id))
 
 
-@router.post("/log/close")
-async def close(workspace_id: UUID, session: Session, token: Token):
-    return await desk.write(session, token, workspace_id, desk.close_week())
+@router.post("/spin-session/next")
+async def start_next(workspace_id: UUID, session: Session, token: Token):
+    """Close the session on the desk and start the next one."""
+    return await desk.write(session, token, workspace_id, desk.start_next())
 
 
-@router.patch("/weeks/{week_id}/entries/{album_id}")
+@router.patch("/spin-sessions/{session_id}/entries/{album_id}")
 async def mark(
     workspace_id: UUID,
-    week_id: UUID,
+    session_id: UUID,
     album_id: UUID,
     body: EntryInput,
     session: Session,
     token: Token,
 ):
-    change = desk.mark_entry(week_id, album_id, entry_values(body))
+    change = desk.mark_entry(session_id, album_id, entry_values(body))
     return await desk.write(session, token, workspace_id, change)
 
 
@@ -169,19 +194,6 @@ def entry_values(body: EntryInput) -> dict:
     if body.note is not None:
         values["note"] = body.note
     return values
-
-
-@router.patch("/daily/{day}/entries/{album_id}")
-async def mark_daily(
-    workspace_id: UUID,
-    day: date,
-    album_id: UUID,
-    body: EntryInput,
-    session: Session,
-    token: Token,
-):
-    change = desk.mark_daily(day, album_id, entry_values(body))
-    return await desk.write(session, token, workspace_id, change)
 
 
 @router.patch("/albums/{album_id}")

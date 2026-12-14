@@ -37,7 +37,7 @@
 .rb-key i {
   display: block;
 }
-.rb .heavy {
+.rb .favourite {
   background: var(--warn);
 }
 .rb .keep {
@@ -46,7 +46,7 @@
 .rb .neutral {
   background: var(--muted, var(--dim));
 }
-.rb .pulled {
+.rb .not_for_me {
   background: var(--error);
 }
 .rb .unrated {

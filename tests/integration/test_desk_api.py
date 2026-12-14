@@ -42,7 +42,9 @@ from palinsesto.services.browser_auth import DEFAULT_TIME_ZONE, provision
 from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
-from palinsesto.services.schedules import MIX_KIND
+from palinsesto.services.refine import KIND as REFINE_KIND
+from palinsesto.services.refine import refine_for
+from palinsesto.services.schedules import MIX_KIND, SEND_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -172,7 +174,9 @@ class Harness:
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
             MIX_KIND: schedules_for(self.app).mix_step(),
+            SEND_KIND: schedules_for(self.app).send_step(),
             DISCOVER_KIND: discover_for(self.app).step_handler(),
+            REFINE_KIND: refine_for(self.app).step_handler(),
         }
         runner = JobRunner(self.config, self.sessions, handlers)
         while True:
@@ -225,20 +229,20 @@ def test_sign_in_needs_an_operator_provisioned_identity():
         first = await h.sign_in()
         desk = await h.call("GET", "/desk")
         assert desk["spotify"] == {"state": "not_set_up"}
-        assert [w["closed"] for w in desk["weeks"]] == [False]
+        assert [w["closed"] for w in desk["spin_sessions"]] == [False]
         # Signing in again reuses the same Workspace.
         assert (await h.sign_in())["workspace"] == first["workspace"]
         # Someone else's (or a made-up) Workspace is not found, not forbidden.
         other = await h.browser.get(f"/api/workspaces/{uuid4()}/desk")
         assert other.status_code == 404
         # Writes need the CSRF token from the session.
-        forged = await h.browser.post(h.path("/log/close"))
+        forged = await h.browser.post(h.path("/spin-session/next"))
         assert forged.status_code == 403
 
     run(scenario)
 
 
-def test_programming_a_week_from_spotify_to_the_log_book():
+def test_programming_a_session_from_spotify_to_the_log_book():
     async def scenario(h):
         await h.provision()
         await h.sign_in()
@@ -313,7 +317,7 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         }
         assert all(a["genre"] == "unsorted" for a in titles.values())
         lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}
-        assert lanes[titles["Night Ferry"]["id"]] == "first"
+        assert lanes[titles["Night Ferry"]["id"]] == "first_play"
         assert titles["Night Ferry"]["seconds"] == 330 + 340 + 350 + 360
 
         # The sync's list in Settings: newest first, a page at a time.
@@ -372,19 +376,29 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             "POST", "/spotify/import", json={"ref": found[0]["ref"], "add": True}
         )
         ferry = titles["Night Ferry"]["id"]
-        desk = await h.call("POST", "/log/entries", json={"album_id": ferry})
-        desk = await h.call("POST", "/log/move", json={"album_id": ferry, "to": 0})
-        week = desk["weeks"][-1]
-        assert [desk["albums"][e["album_id"]]["title"] for e in week["entries"]] == [
+        desk = await h.call("POST", "/spin-session/entries", json={"album_id": ferry})
+        desk = await h.call(
+            "POST", "/spin-session/move", json={"album_id": ferry, "to": 0}
+        )
+        on_desk = desk["spin_sessions"][-1]
+        assert desk["open_spin_session_id"] == on_desk["id"]
+        assert [desk["albums"][e["album_id"]]["title"] for e in on_desk["entries"]] == [
             "Night Ferry",
             "Brass Weather",
         ]
-        assert week["entries"][0]["lane"] == "first"
-        assert week["entries"][0]["reason"] == "Never logged. Unsorted, 2012."
+        assert on_desk["entries"][0]["lane"] == "first_play"
+        assert on_desk["entries"][0]["reason"] == "Never logged. Unsorted, 2012."
+        brass = on_desk["entries"][1]["album_id"]
 
-        await h.call("PUT", "/log/brief", json={"brief": "long drives"})
+        await h.call("PUT", "/spin-session/brief", json={"brief": "long drives"})
         desk = await h.call("POST", "/spotify/send")
-        sent = desk["weeks"][-1]["sent"]
+        on_desk = desk["spin_sessions"][-1]
+        sent = on_desk["sent"]
+        # Send finalizes: the lineup is locked until the owner reopens it.
+        assert on_desk["finalized"] is True
+        await h.call(
+            "POST", "/spin-session/entries", status=409, json={"album_id": brass}
+        )
         playlist = h.spotify.playlists[sent["playlist_ref"].rsplit(":", 1)[-1]]
         assert len(playlist["items"]) == sent["tracks"] == 4 + 3
         assert playlist["public"] is False
@@ -393,6 +407,8 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             " to Brass Weather by Ode Kettle. 2 First plays. Programmed in Palinsesto."
         )
         assert Image.open(BytesIO(playlist["cover"])).size == (640, 640)
+        day = datetime.fromisoformat(on_desk["starts_on"])
+        assert playlist["name"] == f"Palinsesto, {day:%A %d %b %Y}"
         # A grant from before covers still sends, without a cover.
         async with h.sessions() as db, db.begin():
             await db.execute(
@@ -415,105 +431,97 @@ def test_programming_a_week_from_spotify_to_the_log_book():
             "PUT", "/mix-settings", json={**settings, "discovery": 101}, status=422
         )
         assert (await h.call("GET", "/desk"))["mix_settings"] == settings
-        monday, tuesday = "2026-12-14", "2026-12-15"
-        brass = week["entries"][1]["album_id"]
-        await h.call("POST", f"/spotify/daily/{monday}", status=409)
+
+        # Reopen, reorder and resend: the same playlist, rewritten.
+        first_items = list(playlist["items"])
+        desk = await h.call("PUT", "/spin-session/finalize", json={"final": False})
+        assert desk["spin_sessions"][-1]["finalized"] is False
         await h.call(
-            "PUT", f"/daily/{monday}", json={"album_ids": [ferry, ferry]}, status=422
+            "PUT",
+            "/spin-session/lineup",
+            json={"album_ids": [ferry, ferry]},
+            status=422,
         )
-        for day, ids in [
-            (monday, [ferry]),
-            (tuesday, [brass]),
-            (monday, [brass, ferry]),
-        ]:
-            await h.call("PUT", f"/daily/{day}", json={"album_ids": ids})
-            desk = await h.call("POST", f"/spotify/daily/{day}")
-            assert desk["daily"][day]["sent"]["album_ids"] == ids
-        # The 4 library playlists from the sync above, the week and 2 days.
-        assert len(h.spotify.playlists) == 4 + 3
-        assert [p for p in h.spotify.playlists.values() if "cover" in p] == [playlist]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": [brass, ferry]})
+        desk = await h.call("POST", "/spotify/send")
+        resent = desk["spin_sessions"][-1]["sent"]
+        assert resent["playlist_ref"] == sent["playlist_ref"]
+        assert resent["album_ids"] == [brass, ferry]
+        assert len(h.spotify.playlists) == 4 + 1
+        assert playlist["items"] == first_items[4:] + first_items[:4]
+        assert playlist["description"].endswith(
+            ". Long drives. 2 whole albums, 42 min, from Brass Weather by Ode Kettle"
+            " to Night Ferry by Calder Moss. 2 First plays. Programmed in Palinsesto."
+        )
         async with h.sessions() as db, db.begin():
             await db.execute(
                 update(connections)
                 .where(connections.c.client_id == spotify.CLIENT_ID)
                 .values(scopes=" ".join(SCOPES))
             )
-        assert desk["weeks"][-1]["sent"] == sent
-        assert desk["daily"][tuesday]["sent"]["tracks"] == 3
-        key = desk["daily"][monday]["sent"]["playlist_ref"].split(":")[-1]
-        # Resending Monday with two albums rewrote its one-album description.
-        assert h.spotify.playlists[key]["description"] == (
-            "Monday 14 Dec. 2 whole albums, 42 min, from Brass Weather by Ode Kettle"
-            " to Night Ferry by Calder Moss. Programmed in Palinsesto."
+            # Templates saved before spin sessions: sync keeps skipping them.
+            await db.execute(
+                update(workspaces).values(
+                    playlist_names={"weekly": "YYYY-MM-DD-weekly", "daily": "Mix DD"}
+                )
+            )
+        # Name templates: the daily one carries over; a resend takes a new name.
+        assert (await h.call("GET", "/desk"))["playlist_names"]["daily"] == "Mix DD"
+        await h.call("PUT", "/playlist-names", status=422, json={"session": "Mix"})
+        desk = await h.call(
+            "PUT", "/playlist-names", json={"session": "YYYY MM DD Palinsesto Mix"}
         )
-        assert (
-            h.spotify.playlists[key]["items"]
-            == playlist["items"][4:] + playlist["items"][:4]
-        )
-        assert h.spotify.playlists[key]["name"] == "Palinsesto, Monday 14 Dec 2026"
-        # Name templates: a resend takes the new name.
-        names = {"weekly": "YYYY-MM-DD-weekly", "daily": "YYYY MM DD Palinsesto Mix"}
-        await h.call(
-            "PUT", "/playlist-names", status=422, json={**names, "daily": "Mix"}
-        )
-        desk = await h.call("PUT", "/playlist-names", json=names)
-        assert desk["playlist_names"] == names
-        await h.call("POST", f"/spotify/daily/{monday}")
-        assert h.spotify.playlists[key]["name"] == "2026 12 14 Palinsesto Mix"
-        # Sync never reads back a weekly or daily playlist Palinsesto sent,
-        # even renamed, nor one its name templates could have named.
+        assert desk["playlist_names"]["session"] == "YYYY MM DD Palinsesto Mix"
+        assert desk["playlist_names"]["weekly"] == "YYYY-MM-DD-weekly"
+        await h.call("POST", "/spotify/send")
+        assert playlist["name"] == f"{day:%Y %m %d} Palinsesto Mix"
+        # Sync never reads back a playlist Palinsesto sent, even renamed, nor
+        # one any of its name templates, old or new, could have named.
         saltmarsh = [
             spotify.tracks_of(fake.by_title("Saltmarsh"))[i]["uri"] for i in (0, 1)
         ]
         fake.add_playlist("2026-11-30-weekly", [("Saltmarsh", 0), ("Saltmarsh", 1)])
         playlist["name"] = "Renamed mix"
         playlist["items"] += saltmarsh
-        daily = h.spotify.playlists[key]
-        daily["name"] = "Renamed day"
-        daily["items"] += saltmarsh
         await h.call("POST", "/spotify/sync", status=202)
         resynced = await h.run_jobs()
         assert resynced["sync"]["counts"]["imported"] == 0
         assert "Saltmarsh" not in {a["title"] for a in resynced["albums"].values()}
 
-        # A verdict belongs on a closed week.
-        week_id = desk["current_week_id"]
-        entry = f"/weeks/{week_id}/entries/{ferry}"
-        await h.call("PATCH", entry, status=409, json={"verdict": "heavy"})
-        desk = await h.call("POST", "/log/close")
-        assert desk["current_week_id"] != week_id
+        # A verdict belongs on a closed session.
+        session_id = desk["open_spin_session_id"]
+        entry = f"/spin-sessions/{session_id}/entries/{ferry}"
+        await h.call("PATCH", entry, status=409, json={"verdict": "favourite"})
+        desk = await h.call("POST", "/spin-session/next")
+        assert desk["open_spin_session_id"] != session_id
+        # With no schedule, the next session is the day after.
+        assert desk["spin_sessions"][-1]["starts_on"] > day.date().isoformat()
         # Neutral is a verdict too; Heavy replaces it below.
         desk = await h.call("PATCH", entry, json={"verdict": "neutral"})
-        logged = next(w for w in desk["weeks"] if w["id"] == week_id)
-        assert logged["entries"][0]["verdict"] == "neutral"
-        desk = await h.call("PATCH", entry, json={"verdict": "heavy", "note": "Loud."})
-        logged = next(w for w in desk["weeks"] if w["id"] == week_id)
-        assert (logged["entries"][0]["verdict"], logged["entries"][0]["note"]) == (
-            "heavy",
+        logged = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+        assert logged["entries"][1]["verdict"] == "neutral"
+        desk = await h.call(
+            "PATCH", entry, json={"verdict": "favourite", "note": "Loud."}
+        )
+        logged = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+        assert (logged["entries"][1]["verdict"], logged["entries"][1]["note"]) == (
+            "favourite",
             "Loud.",
         )
-        # The new week starts empty and Night Ferry waits out its Gold cooldown.
-        assert desk["weeks"][-1]["entries"] == []
+        # The new session starts empty and Night Ferry waits out its Gold cooldown.
+        assert desk["spin_sessions"][-1]["entries"] == []
         assert ferry not in {c["album_id"] for c in desk["candidates"]}
+        await h.call("POST", "/spin-session/next", status=409)
 
-        # A daily mix takes verdicts once its day is over, on its own albums.
-        past = "2026-12-01"
-        await h.call("PUT", f"/daily/{past}", json={"album_ids": [brass]})
-        mark = f"/daily/{past}/entries/{brass}"
-        await h.call("PATCH", f"/daily/{past}/entries/{ferry}", status=404, json={})
-        await h.call(
-            "PATCH",
-            f"/daily/2099-01-01/entries/{brass}",
-            status=409,
-            json={"verdict": "keep"},
-        )
-        await h.call("PATCH", mark, json={"verdict": "keep"})
-        desk = await h.call("PATCH", mark, json={"note": "Again in spring."})
-        assert desk["daily"][past]["marks"] == {
-            brass: {"verdict": "keep", "note": "Again in spring."}
+        # Generate fills from Tune, skipping what aired in the last six days.
+        desk = await h.call("POST", "/spin-session/generate")
+        generated = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+        assert generated and not {ferry, brass} & set(generated)
+        assert {desk["albums"][i]["title"] for i in generated} <= {
+            "Tidal Lamps",
+            "Low Orbit",
+            "Paper Harbour",
         }
-        desk = await h.call("PATCH", mark, json={"clear_verdict": True, "note": ""})
-        assert desk["daily"][past]["marks"] == {}
 
         # No response ever carried the secret or a token.
         async with h.sessions() as db:
@@ -532,7 +540,7 @@ def test_policy_validation():
         policy = (await h.call("GET", "/desk"))["policy"]
         desk = await h.call("PUT", "/policy", json={**policy, "min_gold": 3})
         assert desk["policy"]["min_gold"] == 3
-        assert any(c["label"] == "At least 3 from gold" for c in desk["checks"])
+        assert any(c["label"] == "At least 3 favourites" for c in desk["checks"])
         await h.call("PUT", "/policy", status=422, json={**policy, "min_hours": 9})
 
     run(scenario)

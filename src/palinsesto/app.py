@@ -28,7 +28,9 @@ from palinsesto.services.access import RejectionError
 from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
-from palinsesto.services.schedules import MIX_KIND
+from palinsesto.services.refine import KIND as REFINE_KIND
+from palinsesto.services.refine import refine_for
+from palinsesto.services.schedules import MIX_KIND, SEND_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -53,7 +55,9 @@ async def lifespan(app: FastAPI):
         ),
         PREP_KIND: producer.prep_for(app).step_handler(),
         MIX_KIND: schedules.schedules_for(app).mix_step(),
+        SEND_KIND: schedules.schedules_for(app).send_step(),
         DISCOVER_KIND: discover.discover_for(app).step_handler(),
+        REFINE_KIND: refine_for(app).step_handler(),
     }
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()

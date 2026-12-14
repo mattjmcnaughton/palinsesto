@@ -1,14 +1,14 @@
 """The Picks lane: albums the owner approved from the Producer. Pure.
 
-A Pick is a candidate until the album is logged in a week that closed after
-it was picked; logging from before the Pick doesn't count. It has no weekly
+A Pick is a candidate until the album airs in a session on or after the day
+it was picked; airing from before the Pick doesn't count. It has no
 minimum, and it wins over any other lane the engine would give the album,
 because the owner put it there on purpose. Its reason is the sourced sentence
 the owner approved, such as "#12 on Pitchfork's 2020 list."
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 from palinsesto.domains import rotation
 from palinsesto.domains.rotation import Candidate, Desk, Entry
@@ -25,14 +25,14 @@ class Pick:
 
 def live(desk: Desk, picks: list[Pick]) -> list[Pick]:
     """Picks whose album is in the catalog, not kicked out, and not logged in a
-    closed week since it was picked (a week ending after the pick day)."""
+    closed session on or after the day it was picked."""
 
     def spent(pick: Pick) -> bool:
         return any(
-            week.closed
-            and week.starts_on + timedelta(days=7) > pick.picked_on
-            and any(e.album_id == pick.album_id for e in week.entries)
-            for week in desk.weeks
+            s.closed
+            and s.starts_on >= pick.picked_on
+            and any(e.album_id == pick.album_id for e in s.entries)
+            for s in desk.sessions
         )
 
     return [

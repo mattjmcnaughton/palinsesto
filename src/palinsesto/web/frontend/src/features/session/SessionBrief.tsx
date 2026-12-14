@@ -1,11 +1,11 @@
 import { useEffect, useId, useState } from "react";
-import { currentWeek, weekNumber } from "../../lib/desk";
+import { openSession } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 
-/** The open week's brief: one line of mood the Producer reads beside the guidance. */
-export function WeekBrief() {
+/** The open session's brief: one line of mood the Producer reads beside the guidance. */
+export function SessionBrief({ disabled = false }: { disabled?: boolean }) {
   const { desk, act } = useStore();
-  const wk = currentWeek(desk);
+  const wk = openSession(desk);
   const id = useId();
   const [draft, setDraft] = useState(wk.brief);
   useEffect(() => setDraft(wk.brief), [wk.brief]);
@@ -14,7 +14,7 @@ export function WeekBrief() {
     const brief = draft.split(/\s+/).filter(Boolean).join(" ");
     setDraft(brief);
     if (brief !== wk.brief)
-      void act("PUT", "/log/brief", { brief }, brief ? "Brief set." : "Brief cleared.");
+      void act("PUT", "/spin-session/brief", { brief }, brief ? "Brief set." : "Brief cleared.");
   };
 
   return (
@@ -25,11 +25,12 @@ export function WeekBrief() {
         e.currentTarget.querySelector("input")?.blur();
       }}
     >
-      <label htmlFor={id}>Week {weekNumber(desk, wk)} brief</label>
+      <label htmlFor={id}>Brief</label>
       <input
         id={id}
         value={draft}
         maxLength={200}
+        disabled={disabled}
         enterKeyHint="done"
         autoComplete="off"
         placeholder="Such as long drives, nothing after 1990"

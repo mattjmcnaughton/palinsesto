@@ -40,6 +40,9 @@ schedules = table(
         "saved_at", DateTime(timezone=True), server_default=func.now(), nullable=False
     ),
     Column("last_run_on", Date),
+    # The New session schedule's send time, if any, and the date it last ran.
+    Column("send_at", Time),
+    Column("last_sent_on", Date),
     # queued, sent, kept or skipped; error is a safe code.
     Column("outcome", String(20)),
     Column("error", String(80)),

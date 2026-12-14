@@ -12,8 +12,8 @@ const albums = {
   bo: album("bo", "b"),
   dee: album("dee", "d"),
 };
-const week = (starts_on: string, closed: boolean, entries: [string, string | null][]) => ({
-  ...demoDesk.weeks[0],
+const session = (starts_on: string, closed: boolean, entries: [string, string | null][]) => ({
+  ...demoDesk.spin_sessions[0],
   id: starts_on,
   starts_on,
   closed,
@@ -34,25 +34,16 @@ const desk = {
     c: { id: "c", name: "Cy", links: [] },
     d: { id: "d", name: "Dee", links: [] },
   },
-  weeks: [
-    // ann was Heavy long ago, then Pulled on a daily mix.
-    week("2026-01-05", true, [
-      ["ann", "heavy"],
+  spin_sessions: [
+    // ann was Heavy long ago, then Pulled in a later session.
+    session("2026-01-05", true, [
+      ["ann", "favourite"],
       ["bo", "keep"],
     ]),
-    // An open week has not aired yet.
-    week("2026-12-14", false, [["dee", "heavy"]]),
+    session("2026-06-01", true, [["ann", "not_for_me"]]),
+    // The open session has not aired yet.
+    session("2026-12-14", false, [["dee", "favourite"]]),
   ],
-  daily: {
-    "2026-06-01": {
-      album_ids: ["ann"],
-      sent: { ...demoDesk.weeks[0].sent, album_ids: ["ann"] },
-      marks: { ann: { verdict: "pulled", note: "" } },
-      opener: null,
-      closer: null,
-      flow: [],
-    },
-  },
 } as Desk;
 const ids = (order: Parameters<typeof orderCrate>[2], seed = 0) =>
   orderCrate(desk, Object.values(albums), order, seed).map((a) => a.id);

@@ -39,8 +39,7 @@ async function readsOnLoad(name: Screen): Promise<string[]> {
 const desk = `/api/workspaces/${WORKSPACE}/desk`;
 
 it.each<[Screen, string[]]>([
-  ["daily", ["/api/auth/session", desk]],
-  ["log", ["/api/auth/session", desk]],
+  ["session", ["/api/auth/session", desk]],
   ["book", ["/api/auth/session", desk]],
   ["library", ["/api/auth/session", desk]],
   // Settings lists the owner's schedules, and API keys under Agents.

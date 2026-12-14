@@ -1,73 +1,81 @@
 """The ratings book on small hand-built desks."""
 
-from datetime import timedelta
-
 from palinsesto.domains import ratings
 from palinsesto.domains import rotation as r
 
-from .test_rotation import MONDAY, album, week
+from .test_rotation import album, on, week
 
 
-def make(albums, past=(), current=(), days=()):
+def make(albums, past=(), current=()):
     return r.Desk(
         artists={a.artist_ids[0]: a.artist_ids[0].upper() for a in albums},
         albums={a.id: a for a in albums},
-        weeks=(*past, week(0, current, closed=False)),
+        sessions=(*past, week(0, current, closed=False)),
         policy=r.Policy(),
-        days=tuple(days),
     )
 
 
-def e(album_id, verdict=None, lane="first"):
+def e(album_id, verdict=None, lane="first_play"):
     return r.Entry(album_id, lane, "", verdict)
 
 
-def test_lane_verdicts_cover_twelve_weeks_and_daily_mixes():
+def test_lane_verdicts_cover_the_sessions_of_twelve_weeks():
     albums = [album(x, x) for x in "abcdefghi"]
     past = [
-        week(13, [e("a", "heavy")]),  # Outside the window.
-        week(12, [e("b", "heavy"), e("c", "keep", lane="gold")]),
-        week(1, [e("d", "pulled"), e("e")]),
+        week(13, [e("a", "favourite")]),  # Outside the window.
+        week(12, [e("b", "favourite"), e("c", "keep", lane="favourite")]),
+        week(1, [e("d", "not_for_me"), e("e")]),
         week(2, [e("h", "neutral")]),
+        # A session copied from a daily mix: its albums have no lane.
+        on(2, *(e(x, v, lane="manual") for x, v in (("f", "keep"), ("g", None)))),
+        on(2, e("i", "neutral", lane="manual")),
     ]
-    day = r.Day(MONDAY - timedelta(days=2), (e("f", "keep"), e("g"), e("i", "neutral")))
-    book = ratings.book(make(albums, past, days=[day]))
+    book = ratings.book(make(albums, past))
     lanes = {row.lane: row for row in book.lanes}
-    assert set(lanes) == {"first", "gold"}
-    first = lanes["first"]
+    assert set(lanes) == {"first_play", "favourite", "manual"}
+    first = lanes["first_play"]
     assert (
         first.plays,
-        first.heavy,
+        first.favourite,
         first.keep,
         first.neutral,
-        first.pulled,
+        first.not_for_me,
         first.unrated,
     ) == (4, 1, 0, 1, 1, 1)
-    assert (
-        book.daily.plays,
-        book.daily.keep,
-        book.daily.neutral,
-        book.daily.unrated,
-    ) == (3, 1, 1, 1)
+    manual = lanes["manual"]
+    assert (manual.plays, manual.keep, manual.neutral, manual.unrated) == (3, 1, 1, 1)
     # Neutral counts as rated.
-    assert (book.closed_weeks, book.aired, book.rated) == (3, 8, 6)
+    assert (book.closed_sessions, book.aired, book.rated) == (5, 8, 6)
 
 
 def test_an_artist_wears_out_when_a_later_verdict_falls():
     albums = [album(f"{a}{i}", a) for a in "wxyz" for i in range(3)]
     past = [
-        week(9, [e("w0", "heavy"), e("x0", "heavy"), e("y0", "keep"), e("z0", "keep")]),
+        week(
+            9,
+            [
+                e("w0", "favourite"),
+                e("x0", "favourite"),
+                e("y0", "keep"),
+                e("z0", "keep"),
+            ],
+        ),
         week(
             6,
-            [e("w1", "neutral"), e("x1", "keep"), e("y1", "heavy"), e("z1", "pulled")],
+            [
+                e("w1", "neutral"),
+                e("x1", "keep"),
+                e("y1", "favourite"),
+                e("z1", "not_for_me"),
+            ],
         ),
         # w and x fall back from heavy; y keeps rising; z has only two plays.
-        week(3, [e("w2", "neutral"), e("x2", "keep"), e("y2", "heavy")]),
+        week(3, [e("w2", "neutral"), e("x2", "keep"), e("y2", "favourite")]),
     ]
     worn = ratings.book(make(albums, past)).worn_artists
     assert [(a.id, a.plays, a.verdicts) for a in worn] == [
-        ("w", 3, ("heavy", "neutral", "neutral")),
-        ("x", 3, ("heavy", "keep", "keep")),
+        ("w", 3, ("favourite", "neutral", "neutral")),
+        ("x", 3, ("favourite", "keep", "keep")),
     ]
 
 
@@ -81,10 +89,10 @@ def test_a_genre_wears_out_when_its_keep_share_falls_between_halves():
     albums = [jazz(i) for i in range(6)] + [rock(i) for i in range(6)]
     # Weeks 11 to 7 are the older half; 6 to 1 the recent half.
     past = [
-        week(10, [e("j0", "heavy"), e("j1", "keep"), e("j2", "keep")]),
-        week(10, [e("r0", "keep"), e("r1", "pulled"), e("r2", "keep")]),
-        week(2, [e("j3", "pulled"), e("j4", "keep"), e("j5", "pulled")]),
-        week(2, [e("r3", "keep"), e("r4", "pulled"), e("r5", "keep")]),
+        week(10, [e("j0", "favourite"), e("j1", "keep"), e("j2", "keep")]),
+        week(10, [e("r0", "keep"), e("r1", "not_for_me"), e("r2", "keep")]),
+        week(2, [e("j3", "not_for_me"), e("j4", "keep"), e("j5", "not_for_me")]),
+        week(2, [e("r3", "keep"), e("r4", "not_for_me"), e("r5", "keep")]),
     ]
     worn = ratings.book(make(albums, past)).worn_genres
     assert [(g.genre, g.before, g.after) for g in worn] == [("jazz", 100, 33)]
@@ -93,10 +101,10 @@ def test_a_genre_wears_out_when_its_keep_share_falls_between_halves():
 def test_gold_due_back_lists_heavy_albums_near_the_end_of_their_cooldown():
     albums = [album(x, x) for x in ("due", "soon", "far", "playing", "relogged")]
     past = [
-        week(8, [e("due", "heavy"), e("relogged", "heavy")]),
-        week(3, [e("soon", "heavy"), e("relogged")]),
-        week(1, [e("far", "heavy")]),
-        week(7, [e("playing", "heavy")]),
+        week(8, [e("due", "favourite"), e("relogged", "favourite")]),
+        week(3, [e("soon", "favourite"), e("relogged")]),
+        week(1, [e("far", "favourite")]),
+        week(7, [e("playing", "favourite")]),
     ]
     desk = make(albums, sorted(past, key=lambda w: w.starts_on), [e("playing")])
     due = ratings.book(desk).gold_due
@@ -107,13 +115,21 @@ def test_gold_due_back_lists_heavy_albums_near_the_end_of_their_cooldown():
     ]
 
 
-def test_policy_rows_count_the_weeks_each_rule_held():
+def test_policy_rows_count_the_sessions_each_rule_held():
     a, b, c = (album(x, x, seconds=5 * 3600) for x in "abc")
     past = [
-        week(2, [e("a", lane="current"), e("b", lane="gold")]),
-        week(1, [e("c", lane="first")]),
+        week(2, [e("a", lane="new_release"), e("b", lane="favourite")]),
+        week(1, [e("c", lane="first_play")]),
     ]
     rows = {row.id: row for row in ratings.book(make([a, b, c], past)).policy}
-    assert (rows["gold"].met, rows["gold"].weeks, rows["gold"].average) == (1, 2, 0.5)
-    assert (rows["first"].met, rows["first"].average) == (1, 0.5)
+    assert (
+        rows["favourite"].met,
+        rows["favourite"].sessions,
+        rows["favourite"].average,
+    ) == (
+        1,
+        2,
+        0.5,
+    )
+    assert (rows["first_play"].met, rows["first_play"].average) == (1, 0.5)
     assert rows["len"].met == 1 and rows["len"].average is None

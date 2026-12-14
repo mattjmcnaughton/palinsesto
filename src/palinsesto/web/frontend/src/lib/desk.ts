@@ -1,5 +1,5 @@
 // The desk as the API returns it, and the formatting the screens share.
-// The candidate engine and the weekly rules run on the server
+// The candidate engine and the rotation rules run on the server
 // (palinsesto/domains/rotation.py); the browser only displays their results.
 import type { PlaylistNames } from "./playlistNames";
 import type { Proposal } from "./producer";
@@ -8,8 +8,8 @@ export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrain
 /** A lowercase slug such as "jazz" or "afrobeat". The list grows as albums are
  *  tagged from MusicBrainz; GENRES names the ones Palinsesto started with. */
 export type GenreId = string;
-export type Lane = "current" | "first" | "gold" | "recurrent" | "pick" | "manual";
-export type Verdict = "heavy" | "keep" | "neutral" | "pulled";
+export type Lane = "new_release" | "first_play" | "favourite" | "kept_artist" | "pick" | "manual";
+export type Verdict = "favourite" | "keep" | "neutral" | "not_for_me";
 
 export interface ServiceLink {
   service: ServiceId;
@@ -54,10 +54,16 @@ export interface Sent {
   tracks: number;
   left_out: number;
 }
-export interface Week {
+/** A spin session: one lineup that goes out as one playlist. */
+export interface SpinSession {
   id: string;
+  /** The day it airs. */
   starts_on: string;
+  /** Such as "Week 50" for a copied week; "" names it by its day. */
+  name: string;
   closed: boolean;
+  /** Locked for sending; Reopen unlocks it. */
+  finalized: boolean;
   sent: Sent | null;
   skipped: string[];
   /** One line of mood the Producer reads, or "". */
@@ -100,16 +106,6 @@ export interface RefineChange {
   album_id: string;
   change: "added" | "removed" | "moved";
   why: string | null;
-}
-/** What one Refine turn returns: the Producer's reply and the lineup it leaves. */
-export interface RefineDraft {
-  reply: string;
-  album_ids: string[];
-  opener: string | null;
-  closer: string | null;
-  changes: RefineChange[];
-  seconds: number;
-  cost_usd: number | null;
 }
 export interface Policy {
   min_hours: number;
@@ -189,63 +185,45 @@ export interface MixSettings {
   track_length: number;
   hours: number;
 }
-export interface Mark {
-  verdict: Verdict | null;
-  note: string;
-}
-export interface DailyMix {
-  album_ids: string[];
-  sent: Sent | null;
-  /** The aircheck: verdicts and notes by album, once the day is over. */
-  marks: Record<string, Mark>;
-  /** The pinned opener and closer, album IDs. */
-  opener: string | null;
-  closer: string | null;
-  /** Flow checks: genre runs, opener and closer. */
-  flow: Check[];
-}
 export interface Tally {
   plays: number;
-  heavy: number;
+  favourite: number;
   keep: number;
   neutral: number;
-  pulled: number;
+  not_for_me: number;
   unrated: number;
 }
 /** The last twelve weeks of verdicts (palinsesto/domains/ratings.py). */
 export interface RatingsBook {
   window_weeks: number;
   starts_on: string;
-  closed_weeks: number;
+  closed_sessions: number;
   aired: number;
   rated: number;
   lanes: (Tally & { lane: Lane })[];
-  daily: Tally;
-  policy: { id: string; label: string; met: number; weeks: number; average: number | null }[];
+  policy: { id: string; label: string; met: number; sessions: number; average: number | null }[];
   worn_artists: { id: string; name: string; plays: number; verdicts: Verdict[] }[];
   worn_genres: { genre: GenreId; name: string; before: number; after: number }[];
-  gold_due: { album_id: string; heavy_week: number; off: number; due_in: number }[];
+  gold_due: { album_id: string; heavy_on: string; off: number; due_in: number }[];
 }
 export interface Desk {
   mix_settings: MixSettings;
   /** Name templates for sent playlists (lib/playlistNames.ts). */
   playlist_names: PlaylistNames;
-  daily: Record<string, DailyMix>;
   artists: Record<string, Artist>;
   /** Oldest added first. */
   albums: Record<string, Album>;
   /** Oldest first; the last one is on the desk. */
-  weeks: Week[];
+  spin_sessions: SpinSession[];
   policy: Policy;
-  current_week_id: string;
-  week_numbers: Record<string, number>;
+  open_spin_session_id: string;
   candidates: Candidate[];
   /** Albums the owner approved from the Producer, newest first. */
   picks: { album_id: string; reason: string; picked_on: string; up_next: boolean }[];
-  /** Up next, oldest first: albums for the next lineup Auto-fill builds. */
+  /** Up next, oldest first: albums for the next lineup Generate builds. */
   up_next: string[];
   checks: Check[];
-  /** Flow checks for the open week's air order. */
+  /** Flow checks for the session on the desk. */
   flow: Check[];
   ratings: RatingsBook;
   spotify: SpotifyStatus;
@@ -292,28 +270,28 @@ export const genresOf = (genres: Iterable<GenreId>) => {
 
 export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: string }[] = [
   {
-    id: "current",
-    name: "Currents",
-    code: "CUR",
+    id: "new_release",
+    name: "New releases",
+    code: "NEW",
     desc: "New albums by your artists",
   },
   {
-    id: "first",
+    id: "first_play",
     name: "First plays",
-    code: "ADD",
-    desc: "Artists never logged",
+    code: "1ST",
+    desc: "Artists never played",
   },
   {
-    id: "gold",
-    name: "Gold",
-    code: "GLD",
-    desc: "Heavy rotation, back again",
+    id: "favourite",
+    name: "Favourites",
+    code: "FAV",
+    desc: "Favourites, back again",
   },
   {
-    id: "recurrent",
-    name: "Recurrents",
-    code: "REC",
-    desc: "More from artists in rotation",
+    id: "kept_artist",
+    name: "Kept artists",
+    code: "KPT",
+    desc: "More from artists you kept",
   },
   {
     id: "pick",
@@ -323,65 +301,51 @@ export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: s
   },
 ];
 export const laneCode = (l: Lane) =>
-  l === "manual" ? "SRC" : (LANES.find((x) => x.id === l)?.code ?? l);
+  l === "manual" ? "MAN" : (LANES.find((x) => x.id === l)?.code ?? l);
 export const laneName = (l: Lane) =>
-  l === "manual" ? "Search" : (LANES.find((x) => x.id === l)?.name ?? l);
+  l === "manual" ? "Manual" : (LANES.find((x) => x.id === l)?.name ?? l);
 
-/** One aired album on the aircheck, from a closed week or a past daily mix. */
-export interface AirItem extends Mark {
-  album_id: string;
+/** One aired album on the aircheck. */
+export interface AirItem extends Entry {
   /** PATCH path under the workspace for its verdict and note. */
   path: string;
-  reason?: string;
-  lane?: Lane;
 }
 export interface Aircheck {
-  week: Week | null;
-  days: { day: string; items: AirItem[] }[];
-  weekItems: AirItem[];
+  /** Newest first. */
+  sessions: { session: SpinSession; items: AirItem[] }[];
   unrated: number;
   total: number;
 }
 
-/** What aired and wants a verdict: the latest closed week, and the daily mixes
- *  sent in the seven days before today. */
+/** What aired and wants a verdict: the sessions closed in the seven days
+ *  before today, and always the latest closed one. */
 export function aircheck(d: Desk, today: string): Aircheck {
-  const closed = d.weeks.filter((w) => w.closed);
-  const week = closed[closed.length - 1] ?? null;
-  const weekItems: AirItem[] = (week?.entries ?? [])
-    .filter((e) => d.albums[e.album_id])
-    .map((e) => ({ ...e, path: `/weeks/${week?.id}/entries/${e.album_id}` }));
+  const closed = d.spin_sessions.filter((s) => s.closed);
+  const latest = closed[closed.length - 1];
   const from = addDays(today, -7);
-  const days = Object.entries(d.daily)
-    .filter(([day, mix]) => mix.sent && day >= from && day < today)
-    .sort(([a], [b]) => b.localeCompare(a))
-    .map(([day, mix]) => ({
-      day,
-      items: (mix.sent?.album_ids ?? [])
-        .filter((id) => d.albums[id])
-        .map((id) => ({
-          album_id: id,
-          verdict: mix.marks?.[id]?.verdict ?? null,
-          note: mix.marks?.[id]?.note ?? "",
-          path: `/daily/${day}/entries/${id}`,
-        })),
+  const sessions = closed
+    .filter((s) => s === latest || (s.starts_on >= from && s.starts_on < today))
+    .reverse()
+    .map((session) => ({
+      session,
+      items: session.entries
+        .filter((e) => d.albums[e.album_id])
+        .map((e) => ({ ...e, path: `/spin-sessions/${session.id}/entries/${e.album_id}` })),
     }))
     .filter((x) => x.items.length);
-  const all = [...weekItems, ...days.flatMap((x) => x.items)];
+  const all = sessions.flatMap((x) => x.items);
   return {
-    week,
-    days,
-    weekItems,
+    sessions,
     unrated: all.filter((x) => !x.verdict).length,
     total: all.length,
   };
 }
 
 export const VERDICTS: [Verdict, string][] = [
-  ["heavy", "Heavy rotation"],
-  ["keep", "Keep in rotation"],
+  ["favourite", "Favourite"],
+  ["keep", "Keep the artist"],
   ["neutral", "Neutral"],
-  ["pulled", "Pulled"],
+  ["not_for_me", "Not for me"],
 ];
 
 export const SERVICE_NAMES: Record<ServiceId, string> = {
@@ -398,10 +362,17 @@ export const syncing = (d: Desk) => active(d.sync);
 export const tagging = (d: Desk) => active(d.tagging);
 export const following = (d: Desk) => active(d.trails);
 
-export const currentWeek = (d: Desk) => d.weeks[d.weeks.length - 1];
-export const weekNumber = (d: Desk, w: Week) => d.week_numbers[w.id];
-export const weekSeconds = (d: Desk, w: Week) =>
-  w.entries.reduce((t, e) => t + (d.albums[e.album_id]?.seconds ?? 0), 0);
+/** The session on the desk: the open one, always last. */
+export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length - 1];
+export const sessionSeconds = (d: Desk, s: SpinSession) =>
+  s.entries.reduce((t, e) => t + (d.albums[e.album_id]?.seconds ?? 0), 0);
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A session's title: its name, else its weekday, such as "Monday session". */
+export const sessionTitle = (s: SpinSession) =>
+  s.name || `${DAYS[new Date(`${s.starts_on}T12:00:00`).getDay()]} session`;
+/** Such as "Mon 14 Dec". */
+export const dayLabel = (iso: string) =>
+  `${DAYS[new Date(`${iso}T12:00:00`).getDay()].slice(0, 3)} ${shortDate(iso)}`;
 export const artistNames = (d: Desk, a: Album) =>
   a.artist_ids.map((id) => d.artists[id]?.name ?? "Unknown").join(", ");
 export const spotifyLink = (a: Album) => a.links.find((l) => l.service === "spotify");
@@ -466,12 +437,5 @@ export const addDays = (iso: string, n: number) => {
 export const shortDate = (iso: string) => {
   const d = toDate(iso);
   return `${d.getDate()} ${MON[d.getMonth()]}`;
-};
-export const weekRange = (iso: string) => {
-  const a = toDate(iso);
-  const b = toDate(addDays(iso, 6));
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()} to ${b.getDate()} ${MON[b.getMonth()]}`
-    : `${shortDate(iso)} to ${shortDate(addDays(iso, 6))}`;
 };
 export const year = (iso: string) => iso.slice(0, 4);

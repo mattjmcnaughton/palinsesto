@@ -36,7 +36,7 @@ picks = table(
     Column("album_id", ForeignKey("album.id"), nullable=False),
     # The sourced sentence the owner approved; shown as the candidate's reason.
     Column("reason", Text, nullable=False),
-    # Up next: goes on the next lineup Auto-fill or Generate builds (0022).
+    # Up next: goes on the next lineup Generate builds (0022).
     Column("up_next", Boolean, nullable=False, server_default="false"),
     created_at(),
     UniqueConstraint("workspace_id", "album_id"),

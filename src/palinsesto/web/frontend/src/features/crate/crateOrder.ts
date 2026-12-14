@@ -30,19 +30,17 @@ function airings(d: Desk) {
     const seen = last.get(id);
     if (!seen || day >= seen.day) last.set(id, { day, verdict: verdict ?? null });
   };
-  for (const w of d.weeks)
-    if (w.closed) for (const e of w.entries) aired(e.album_id, w.starts_on, e.verdict);
-  for (const [day, mix] of Object.entries(d.daily))
-    for (const id of mix.sent?.album_ids ?? []) aired(id, day, mix.marks?.[id]?.verdict ?? null);
+  for (const s of d.spin_sessions)
+    if (s.closed) for (const e of s.entries) aired(e.album_id, s.starts_on, e.verdict);
   return last;
 }
 
 const VERDICT_RANK: Record<Verdict | "none", number> = {
-  heavy: 0,
+  favourite: 0,
   keep: 1,
   neutral: 2,
   none: 3,
-  pulled: 4,
+  not_for_me: 4,
 };
 
 /** The albums in this order. Desk albums arrive oldest added first.

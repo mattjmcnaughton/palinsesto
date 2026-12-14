@@ -4,21 +4,14 @@ import { Clock } from "../../components/Clock";
 import { Cover } from "../../components/Cover";
 import { LogBookView } from "../../features/book/LogBookView";
 import { AlbumRecord } from "../../features/library/LibraryView";
-import { Inputs, MeterBridge, ProgramLog, type Selection } from "../../features/log/LogView";
-import { currentWeek } from "../../lib/desk";
+import { openSession } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { withDesk } from "../mocks/DeskDecorator";
-import { demoDesk, mockApi, withCurrentWeek, withSpotify } from "../mocks/api";
+import { demoDesk, mockApi, withOpenSession } from "../mocks/api";
 
 const meta = { title: "Components/Desk", decorators: [withDesk] } satisfies Meta;
 export default meta;
 type Story = StoryObj;
-
-function useSelection(initial: string | null = null): Selection {
-  const [sel, setSel] = useState<string | null>(initial);
-  const [ghost, setGhost] = useState<string | null>(null);
-  return { sel, setSel, ghost, setGhost };
-}
 
 const firstCandidate = demoDesk.candidates[0]?.album_id ?? null;
 
@@ -29,7 +22,7 @@ function ClockOf({ ghost }: { ghost?: boolean }) {
     <div style={{ padding: 40, width: 380 }}>
       <Clock
         desk={desk}
-        week={currentWeek(desk)}
+        session={openSession(desk)}
         ghost={ghost && firstCandidate ? desk.albums[firstCandidate] : null}
         selected={sel}
         onSelect={setSel}
@@ -38,10 +31,6 @@ function ClockOf({ ghost }: { ghost?: boolean }) {
   );
 }
 
-const pane = (width: number, child: React.ReactNode) => (
-  <div style={{ height: "100vh", width, display: "grid" }}>{child}</div>
-);
-
 export const ProgramClock: Story = { render: () => <ClockOf /> };
 /** Hovering a candidate previews it as a dashed arc. */
 export const ProgramClockWithGhost: Story = { render: () => <ClockOf ghost /> };
@@ -49,37 +38,18 @@ export const ProgramClockWithGhost: Story = { render: () => <ClockOf ghost /> };
 export const ProgramClockOverrun: Story = {
   parameters: {
     msw: mockApi({
-      desk: withCurrentWeek((w) => ({
+      desk: withOpenSession((w) => ({
         ...w,
-        entries: [...w.entries, ...demoDesk.weeks[2].entries, ...demoDesk.weeks[3].entries],
+        entries: [
+          ...w.entries,
+          ...demoDesk.spin_sessions[2].entries,
+          ...demoDesk.spin_sessions[3].entries,
+        ],
       })),
     }),
   },
   render: () => <ClockOf />,
 };
-
-function InputsStory() {
-  return pane(400, <Inputs {...useSelection(firstCandidate)} />);
-}
-export const InputsLanes: Story = { render: () => <InputsStory /> };
-export const InputsWithoutSpotify: Story = {
-  parameters: { msw: mockApi({ desk: withSpotify({ state: "not_set_up" }) }) },
-  render: () => <InputsStory />,
-};
-
-function LogStory() {
-  return pane(620, <ProgramLog {...useSelection()} />);
-}
-export const ProgramLogDraft: Story = { render: () => <LogStory /> };
-export const ProgramLogEmpty: Story = {
-  parameters: { msw: mockApi({ desk: withCurrentWeek((w) => ({ ...w, entries: [] })) }) },
-  render: () => <LogStory />,
-};
-
-function BridgeStory() {
-  return pane(380, <MeterBridge {...useSelection(firstCandidate)} />);
-}
-export const MeterBridgeDraft: Story = { render: () => <BridgeStory /> };
 
 export const LogBook: Story = {
   render: () => (

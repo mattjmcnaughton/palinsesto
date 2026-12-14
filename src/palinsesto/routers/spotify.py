@@ -3,16 +3,12 @@
 No response here ever contains the client secret or a token.
 """
 
-import asyncio
-from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import RedirectResponse
 
 from palinsesto.db import async_session
-from palinsesto.domains.playlist_names import playlist_name
-from palinsesto.domains.show_sheet import Slot, week_cover, week_story
 from palinsesto.dtos.desk import CredentialsInput, ImportInput, SearchInput
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.browser_auth import no_store, set_cookie
@@ -152,53 +148,8 @@ async def import_album(
     return await desk.read(session, token, workspace_id)
 
 
-@router.post(prefix + "/daily/{day}")
-async def send_day(
-    workspace_id: UUID, day: date, request: Request, session: Session, token: Token
-):
-    await desk.send_daily(session, token, workspace_id, day, connection(request))
-    return await desk.read(session, token, workspace_id)
-
-
 @router.post(prefix + "/send")
 async def send(workspace_id: UUID, request: Request, session: Session, token: Token):
-    """Send the open week to a private playlist; album order is the log order."""
-    current = await desk.read(session, token, workspace_id)
-    week = next(w for w in current["weeks"] if w["id"] == current["current_week_id"])
-    ids, refs, slots = [], [], []
-    for entry in week["entries"]:
-        album = current["albums"][entry["album_id"]]
-        link = next((x for x in album["links"] if x["service"] == "spotify"), None)
-        if link:
-            ids.append(entry["album_id"])
-            refs.append(link["ref"])
-            names = [current["artists"][a]["name"] for a in album["artist_ids"]]
-            slots.append(
-                Slot(
-                    album["title"],
-                    ", ".join(names),
-                    album["genre"],
-                    album["seconds"],
-                    entry["lane"],
-                )
-            )
-    starts = datetime.fromisoformat(week["starts_on"]).date()
-    name = playlist_name(current["playlist_names"]["weekly"], starts)
-    story = week_story(starts, slots, week.get("brief") or "")
-    policy = current["policy"]
-    cover = await asyncio.to_thread(
-        week_cover, starts, slots, policy["min_hours"], policy["max_hours"]
-    )
-    previous = (week["sent"] or {}).get("playlist_ref")
-    playlist, tracks = await connection(request).send(
-        token, workspace_id, name, story, cover, refs, previous
-    )
-    sent = {
-        "at": datetime.now(UTC).isoformat(),
-        "service": "spotify",
-        "playlist_ref": playlist,
-        "album_ids": ids,
-        "tracks": tracks,
-        "left_out": len(week["entries"]) - len(ids),
-    }
-    return await desk.write(session, token, workspace_id, desk.record_sent(sent))
+    """Finalize the session on the desk and send it to a private playlist."""
+    await desk.send(session, token, workspace_id, connection(request))
+    return await desk.read(session, token, workspace_id)

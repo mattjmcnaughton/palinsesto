@@ -12,20 +12,21 @@
  */
 import { http, HttpResponse, delay } from "msw";
 import type { Discover, DiscoverCard } from "../../features/discover/DiscoverView";
+import type { RefineConversation, RefineTurn } from "../../features/session/Refine";
 import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
   Desk,
-  RefineDraft,
   SequenceDraft,
   SpotifyErrorCode,
   SpotifyStatus,
   SyncRun,
   TagRun,
 } from "../../lib/desk";
+import { openSession } from "../../lib/desk";
 import type { Message, Overview, Prep } from "../../lib/producer";
 import fixture from "./desk.json";
 
-/** Monday, Wednesday and Friday mixes at 6; tagging nightly; sync off. */
+/** Monday, Wednesday and Friday sessions generated at 6 and sent at 9; tagging nightly; sync off. */
 export const SCHEDULES: Schedules = {
   time_zone: "America/New_York",
   schedules: [
@@ -35,6 +36,8 @@ export const SCHEDULES: Schedules = {
       days: [0, 2, 4],
       time: "06:00",
       next_run: "2026-12-16T06:00:00-05:00",
+      send_time: "09:00",
+      next_send: "2026-12-16T09:00:00-05:00",
       last: {
         on: "2026-12-14",
         outcome: "sent",
@@ -48,6 +51,8 @@ export const SCHEDULES: Schedules = {
       days: [0, 1, 2, 3, 4, 5, 6],
       time: "04:00",
       next_run: null,
+      send_time: null,
+      next_send: null,
       last: null,
     },
     {
@@ -56,6 +61,8 @@ export const SCHEDULES: Schedules = {
       days: [0, 1, 2, 3, 4, 5, 6],
       time: "05:00",
       next_run: "2026-12-15T05:00:00-05:00",
+      send_time: null,
+      next_send: null,
       last: { on: "2026-12-14", outcome: "started", error: null, detail: {} },
     },
   ],
@@ -81,6 +88,8 @@ interface Options {
   prep?: Prep;
   schedules?: Schedules;
   discover?: Choice<Discover>;
+  /** The open session's Refine conversation; empty by default. */
+  refine?: RefineConversation;
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
@@ -196,7 +205,7 @@ export const prepSheet: Prep = {
         proposal_id: "7f0c2a52-0000-4000-8000-0000000000p2",
         title: albums[3].title,
         artists: ["Synthetic Artist"],
-        reason: "Synthetic reason: back from heavy rotation in week 40.",
+        reason: "Synthetic reason: back as a Favourite after six weeks.",
         state: "applied",
       },
     ],
@@ -218,7 +227,7 @@ export const prepSheet: Prep = {
     gold: [
       {
         album_id: albums[3].id,
-        reason: "Heavy rotation in week 45. Off the log 6 weeks.",
+        reason: "Favourite on Mon 2 Nov. Off the log 6 weeks.",
         back_this_week: true,
       },
     ],
@@ -335,6 +344,7 @@ export const discoverFinding = finding;
 
 export function mockApi(options: Options = {}) {
   const desk = options.desk ?? demoDesk;
+  let talk: RefineConversation = options.refine ?? { turns: [] };
   const base = "/api/workspaces/:workspace";
   return [
     http.get("/api/auth/session", () =>
@@ -380,6 +390,37 @@ export function mockApi(options: Options = {}) {
             up_next: desk.up_next.filter((id) => id !== params.album),
           }),
     ),
+    http.get(`${base}/spin-session/refine`, () => {
+      // A reply asked here is answered on the next read, as the job run would;
+      // one pending in the story's own conversation stays pending.
+      talk = {
+        ...talk,
+        turns: talk.turns.map((t) =>
+          t.state === "pending" && t.id.includes("-0000000002")
+            ? { ...t, state: "done", text: "Here's my answer.", changes: [] }
+            : t,
+        ),
+      };
+      return HttpResponse.json(talk);
+    }),
+    http.post(`${base}/spin-session/refine`, async ({ request }) => {
+      const { message } = (await request.json()) as { message: string };
+      const n = talk.turns.length;
+      const id = (i: number) => `00000000-0000-4000-8000-0000000002${String(i).padStart(2, "0")}`;
+      talk = {
+        ...talk,
+        turns: [
+          ...talk.turns,
+          { id: id(n), role: "owner", text: message, state: "done", error: null },
+          { id: id(n + 1), role: "producer", text: "", state: "pending", error: null },
+        ],
+      };
+      return HttpResponse.json(talk, { status: 202 });
+    }),
+    http.delete(`${base}/spin-session/refine`, () => {
+      talk = { turns: [] };
+      return HttpResponse.json(talk);
+    }),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");
@@ -514,20 +555,17 @@ export function withTrailPicks(): Desk {
   };
 }
 
-/** A Feature on the open week's log: its second and third albums air as a block. */
+/** A Feature on the open session: its second and third albums air as a block. */
 export function withFeature(): Desk {
-  const desk = withTrailPicks();
-  const weeks = desk.weeks.map((w) =>
-    w.id === desk.current_week_id
-      ? {
-          ...w,
-          entries: w.entries.map((e, i) =>
-            i === 1 || i === 2 ? { ...e, feature: "Late-night soul, 1992 and after" } : e,
-          ),
-        }
-      : w,
+  return withOpenSession(
+    (w) => ({
+      ...w,
+      entries: w.entries.map((e, i) =>
+        i === 1 || i === 2 ? { ...e, feature: "Late-night soul, 1992 and after" } : e,
+      ),
+    }),
+    withTrailPicks(),
   );
-  return { ...desk, weeks };
 }
 
 /** Promises kicked out until late January, and one more album out for good. */
@@ -540,7 +578,7 @@ export function withKicked(): Desk {
 }
 
 export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {
-  const week = demoDesk.weeks[demoDesk.weeks.length - 1];
+  const week = openSession(demoDesk);
   const retagged: Record<string, string> = {};
   for (const [i, genre] of ["reggae", "afrobeat", "city-pop"].entries()) {
     const entry = week.entries[i];
@@ -582,94 +620,120 @@ export const spotifyError = (error: SpotifyErrorCode): Desk =>
       error === "premium_required" || error === "token_revoked" ? "Synthetic Listener" : null,
   });
 
-/** The demo desk with the week on the desk replaced. */
-export function withCurrentWeek(change: (w: Desk["weeks"][number]) => Desk["weeks"][number]): Desk {
-  const weeks = demoDesk.weeks.map((w, i) => (i === demoDesk.weeks.length - 1 ? change(w) : w));
-  return { ...demoDesk, weeks };
+type Spin = Desk["spin_sessions"][number];
+
+/** The demo desk with the open session replaced. */
+export function withOpenSession(change: (s: Spin) => Spin, base: Desk = demoDesk): Desk {
+  const last = base.spin_sessions.length - 1;
+  return {
+    ...base,
+    spin_sessions: base.spin_sessions.map((s, i) => (i === last ? change(s) : s)),
+  };
 }
 
-/** The demo desk with two daily mixes sent this week, waiting on their aircheck
- *  beside the latest closed week. `rated` gives every aired album a verdict. */
+const daysBefore = (n: number) => {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: session.workspace.time_zone });
+  const d = new Date(`${today}T12:00:00`);
+  d.setDate(d.getDate() - n);
+  return d.toLocaleDateString("sv-SE");
+};
+const sent = (day: string, album_ids: string[]) => ({
+  at: `${day}T14:00:00+00:00`,
+  service: "spotify" as const,
+  playlist_ref: "spotify:playlist:4synthetic0000000000pl",
+  album_ids,
+  tracks: 30,
+  left_out: 0,
+});
+
+/** The demo desk with two sessions sent this week, waiting on their aircheck
+ *  after the latest closed week. `rated` gives every aired album a verdict. */
 export function withAircheck(rated = false): Desk {
-  const tz = session.workspace.time_zone;
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: tz });
-  const before = (n: number) => {
-    const d = new Date(`${today}T12:00:00`);
-    d.setDate(d.getDate() - n);
-    return d.toLocaleDateString("sv-SE");
-  };
   const ids = Object.keys(demoDesk.albums);
-  const verdicts = ["heavy", "keep", "neutral", "pulled"] as const;
-  const mix = (day: string, albums: string[], marked: number) => ({
-    album_ids: albums,
-    sent: {
-      at: `${day}T07:00:00+00:00`,
-      service: "spotify" as const,
-      playlist_ref: "spotify:playlist:0000000000000000000000",
-      album_ids: albums,
-      tracks: 30,
-      left_out: 0,
-    },
-    marks: Object.fromEntries(
-      albums
-        .slice(0, rated ? albums.length : marked)
-        .map((id, i) => [id, { verdict: verdicts[i % 4], note: i ? "" : "Better at night." }]),
-    ),
-    opener: null,
-    closer: null,
-    flow: [],
+  const verdicts = ["favourite", "keep", "neutral", "not_for_me"] as const;
+  const closed = (day: string, albums: string[], marked: number): Spin => ({
+    ...openSession(demoDesk),
+    id: `00000000-0000-4000-8000-0000000000${day.slice(-2)}`,
+    starts_on: day,
+    name: "",
+    closed: true,
+    finalized: true,
+    sent: sent(day, albums),
+    brief: "",
+    entries: albums.map((album_id, i) => ({
+      album_id,
+      lane: "manual",
+      reason: "",
+      verdict: rated || i < marked ? verdicts[i % 4] : null,
+      note: i ? "" : "Better at night.",
+    })),
   });
-  const weeks = demoDesk.weeks.map((w, i) =>
-    i === demoDesk.weeks.length - 2 && rated
-      ? { ...w, entries: w.entries.map((e) => ({ ...e, verdict: e.verdict ?? "keep" })) }
-      : w,
-  );
+  const past = demoDesk.spin_sessions
+    .slice(0, -1)
+    .map((w, i, all) =>
+      i === all.length - 1 && rated
+        ? { ...w, entries: w.entries.map((e) => ({ ...e, verdict: e.verdict ?? "keep" })) }
+        : w,
+    );
   return {
     ...demoDesk,
-    weeks,
-    daily: {
-      [before(1)]: mix(before(1), ids.slice(10, 13), 1),
-      [before(3)]: mix(before(3), ids.slice(14, 18), 0),
-    },
+    spin_sessions: [
+      ...past,
+      closed(daysBefore(3), ids.slice(14, 18), 0),
+      closed(daysBefore(1), ids.slice(10, 13), 1),
+      { ...openSession(demoDesk), starts_on: daysBefore(0) },
+    ],
   };
 }
 
-/** The demo desk with today's daily mix pinned and three jazz albums in a row,
- *  so the run lamp is red. Flow checks come from the server; these are typed in. */
-export function withDailyMix(): Desk {
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: session.workspace.time_zone });
+/** A generated lineup on today's session with an opener pinned and three jazz
+ *  albums in a row, so the run lamp is red. Flow checks come from the server;
+ *  these are typed in. */
+export function withLineup(): Desk {
   const albums = Object.values(demoDesk.albums);
+  const lanes = new Map(demoDesk.candidates.map((c) => [c.album_id, c]));
   const jazz = albums.filter((a) => a.genre === "jazz").slice(0, 3);
   const other = albums.filter((a) => a.genre !== "jazz" && a.genre !== "unsorted").slice(0, 2);
   const ids = [other[0], ...jazz, other[1]].map((a) => a.id);
+  const desk = withOpenSession((s) => ({
+    ...s,
+    starts_on: daysBefore(0),
+    opener: ids[0],
+    closer: null,
+    entries: ids.map((album_id) => ({
+      album_id,
+      lane: lanes.get(album_id)?.lane ?? "manual",
+      reason: lanes.get(album_id)?.reason ?? "",
+      verdict: null,
+      note: "",
+    })),
+  }));
   return {
-    ...demoDesk,
-    daily: {
-      [today]: {
-        album_ids: ids,
-        sent: null,
-        marks: {},
-        opener: ids[0],
-        closer: null,
-        flow: [
-          {
-            id: "run",
-            label: "No more than 2 of a genre in a row",
-            ok: false,
-            value: "Jazz, 2 to 4",
-          },
-          {
-            id: "opener",
-            label: "Opener airs first",
-            ok: true,
-            value: demoDesk.albums[ids[0]].title,
-          },
-          { id: "closer", label: "Closer airs last", ok: false, value: "Not set" },
-        ],
-      },
-    },
+    ...desk,
+    flow: [
+      { id: "run", label: "No more than 2 of a genre in a row", ok: false, value: "Jazz, 2 to 4" },
+      { id: "opener", label: "Opener airs first", ok: true, value: demoDesk.albums[ids[0]].title },
+      { id: "closer", label: "Closer airs last", ok: false, value: "Not set" },
+    ],
   };
 }
+
+/** withLineup finalized: the show sheet with Reopen and Send. */
+export const withFinalized = (): Desk =>
+  withOpenSession((s) => ({ ...s, finalized: true }), withLineup());
+
+/** withFinalized after Send: on air, with Start next session. */
+export const withSent = (): Desk =>
+  withOpenSession(
+    (s) => ({
+      ...s,
+      sent: sent(
+        s.starts_on,
+        s.entries.map((e) => e.album_id),
+      ),
+    }),
+    withFinalized(),
+  );
 
 const SEGUES = [
   "Both lean on long, patient builds, so the room stays still.",
@@ -681,10 +745,10 @@ const SEGUES = [
   "Lands the night on its quietest, longest record.",
 ];
 
-/** What Sequence answers for the open week: its log reversed, with synthetic
- *  segues and energy, as the Producer would draft it. */
+/** What Sequence answers for the open session: its lineup reversed, with
+ *  synthetic segues and energy, as the Producer would draft it. */
 export function sequenceDraft(): SequenceDraft {
-  const week = demoDesk.weeks[demoDesk.weeks.length - 1];
+  const week = openSession(withLineup());
   const ids = week.entries.map((e) => e.album_id).reverse();
   return {
     source: "producer",
@@ -708,52 +772,74 @@ export function sequenceDraft(): SequenceDraft {
     ],
   };
 }
-/** Refine's first turn on withDailyMix's lineup: the middle jazz album out,
- *  an album from the crate in, and the last album moved up. */
-export function refineDraft(): RefineDraft {
-  const ids = Object.values(withDailyMix().daily)[0].album_ids;
+/** A Refine conversation on withLineup's lineup, as the server keeps it:
+ *  a revision (the middle jazz album out, one from the crate in, the last
+ *  album moved up), then a question answered without changes. `pending`
+ *  leaves a last question the Producer is still answering. */
+export function refineTalk(pending = false): RefineConversation {
+  const s = openSession(withLineup());
+  const ids = s.entries.map((e) => e.album_id);
+  const base = { album_ids: ids, opener: s.opener, closer: s.closer };
   const extra = Object.values(demoDesk.albums).find(
     (a) => !ids.includes(a.id) && a.genre !== "jazz" && a.genre !== "unsorted",
   );
   const after = [ids[0], ids[1], ids[4], extra?.id ?? "", ids[3]].filter(Boolean);
-  return {
-    reply: "I took one jazz record out and lifted the middle, keeping to your older-leaning Tune.",
-    album_ids: after,
-    opener: ids[0],
-    closer: null,
-    changes: [
-      { album_id: ids[4], change: "moved", why: "Brighter, so it lifts the middle." },
-      ...(extra
-        ? [{ album_id: extra.id, change: "added" as const, why: "Breaks the jazz run." }]
-        : []),
-      { album_id: ids[2], change: "removed", why: "Third jazz record in a row." },
-    ],
-    seconds: after.reduce((t, id) => t + demoDesk.albums[id].seconds, 0),
-    cost_usd: 0.0011,
-  };
+  const seconds = after.reduce((t, id) => t + demoDesk.albums[id].seconds, 0);
+  const revision = { base, album_ids: after, opener: ids[0], closer: null, seconds };
+  const turn = (n: number, role: "owner" | "producer", text: string, more = {}) => ({
+    id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
+    role,
+    text,
+    state: "done" as const,
+    error: null,
+    ...more,
+  });
+  const turns: RefineTurn[] = [
+    turn(1, "owner", "less jazz"),
+    turn(
+      2,
+      "producer",
+      "I took one jazz record out and lifted the middle, keeping to your older-leaning Tune.",
+      {
+        ...revision,
+        changes: [
+          { album_id: ids[4], change: "moved", why: "Brighter, so it lifts the middle." },
+          ...(extra
+            ? [{ album_id: extra.id, change: "added" as const, why: "Breaks the jazz run." }]
+            : []),
+          { album_id: ids[2], change: "removed", why: "Third jazz record in a row." },
+        ],
+      },
+    ),
+    turn(3, "owner", `Why is ${demoDesk.albums[ids[3]].title} here?`),
+    turn(
+      4,
+      "producer",
+      "It's a Favourite coming back, and its warm, slow open eases out of the opener.",
+      {
+        ...revision,
+        base: { ...base, album_ids: after },
+        changes: [],
+      },
+    ),
+  ];
+  if (pending)
+    turns.push(turn(5, "owner", "Something shorter to close?"), {
+      ...turn(6, "producer", ""),
+      state: "pending",
+    });
+  return { turns };
 }
-/** Refine's answer to "why?": an explanation that leaves the lineup as it is. */
-export function refineAnswer(): RefineDraft {
-  const first = refineDraft();
-  return {
-    ...first,
-    reply:
-      "It's a Gold record off the log for seven weeks, and its warm, slow open eases out of the opener.",
-    changes: [],
-    cost_usd: 0.0007,
-  };
-}
-/** The demo desk's ratings book with an artist and a genre wearing out and
- *  daily mixes rated, so every section of the report has rows. */
+/** The demo desk's ratings book with an artist and a genre wearing out, so
+ *  every section of the report has rows. */
 export function withWornRatings(): Desk {
   const [artist] = Object.values(demoDesk.artists);
   return {
     ...demoDesk,
     ratings: {
       ...demoDesk.ratings,
-      daily: { plays: 9, heavy: 2, keep: 2, neutral: 2, pulled: 1, unrated: 2 },
       worn_artists: [
-        { id: artist.id, name: artist.name, plays: 4, verdicts: ["heavy", "keep", "neutral"] },
+        { id: artist.id, name: artist.name, plays: 4, verdicts: ["favourite", "keep", "neutral"] },
       ],
       worn_genres: [{ genre: "jazz", name: "Jazz", before: 83, after: 40 }],
     },

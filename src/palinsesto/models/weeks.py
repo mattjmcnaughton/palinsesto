@@ -15,9 +15,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
-from palinsesto.domains.rotation import LANES, VERDICTS
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.catalog import one_of
+
+# The old tables keep the values they were written with; spin sessions use
+# the plain names in domains/rotation.py.
+LANES = ("current", "first", "gold", "recurrent", "pick", "manual")
+VERDICTS = ("heavy", "keep", "neutral", "pulled")
 
 daily_mixes = table(
     "daily_mix",

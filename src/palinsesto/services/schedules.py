@@ -1,4 +1,4 @@
-"""Schedules: automatic daily mixes, library syncs and genre tagging.
+"""Schedules: new spin sessions, library syncs and genre tagging.
 
 After Accanto's scheduled tick (TDD 11): the scheduler only *starts* job runs,
 and the in-process runner advances them under its one concurrency bound. It
@@ -9,11 +9,16 @@ the app was down is not made up.
 
 - library_sync and genre_tagging queue their existing job, as the owner's
   button does, with the Workspace owner as the run's user and no credential.
-- daily_mix queues MIX_KIND, one step: Auto-fill the day's mix from the
-  Library (domains/auto_mix.py, the browser's sliders), keep any albums the
-  owner already put on it, Sequence it (the Producer on the owner's own key,
-  one short request, or the rules without one), then send it to Spotify. A
-  day the owner already sent is kept as it is.
+- the New session schedule (kind "daily_mix") has two times on its days. At
+  `at` it queues MIX_KIND, one step: put that day's session on the desk
+  (closing the one before it, if it has albums) and Generate it from Tune
+  (domains/auto_mix.py), keeping albums the owner already put on it. At
+  `send_at`, if set, it queues SEND_KIND: Sequence the session (the
+  Producer on the owner's own key, one short request, or the rules without
+  one; an order the owner finalized stands), finalize it and send it to
+  Spotify, generating it first if it has no albums. Each time claims its own
+  date (`last_run_on`, `last_sent_on`). A session the owner already
+  finalized is kept from Generate, and one already sent from Send.
 """
 
 import asyncio
@@ -26,9 +31,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import flow
 from palinsesto.domains import schedules as cadence
-from palinsesto.domains.auto_mix import auto_fill
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.schedules import schedules
+from palinsesto.models.spin_sessions import spin_sessions
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -44,15 +49,20 @@ from palinsesto.services.spotify import SYNC_KIND, connection_of, needs_reconnec
 log = structlog.get_logger(__name__)
 
 MIX_KIND = "scheduled_mix"
+SEND_KIND = "scheduled_send"
 CHECK_EVERY = 60
 # What a new schedule shows before the owner saves one: off.
 DEFAULTS = {
-    "daily_mix": (cadence.mask([0, 2, 4]), time(6)),
+    cadence.NEW_SESSION: (cadence.mask([0, 2, 4]), time(6)),
     "library_sync": (cadence.mask(range(7)), time(4)),
     "genre_tagging": (cadence.mask(range(7)), time(5)),
 }
-JOB_OF = {"library_sync": SYNC_KIND, "genre_tagging": TAG_KIND, "daily_mix": MIX_KIND}
-NEEDS_SPOTIFY = ("library_sync", "daily_mix")
+JOB_OF = {
+    "library_sync": SYNC_KIND,
+    "genre_tagging": TAG_KIND,
+    cadence.NEW_SESSION: MIX_KIND,
+}
+NEEDS_SPOTIFY = ("library_sync",)
 
 
 def view(kind: str, row, now: datetime, zone: str) -> dict:
@@ -79,6 +89,19 @@ def view(kind: str, row, now: datetime, zone: str) -> dict:
         "days": cadence.days_of(weekdays),
         "time": at.strftime("%H:%M"),
         "next_run": upcoming and upcoming.isoformat(),
+        "send_time": row["send_at"].strftime("%H:%M")
+        if row and row["send_at"]
+        else None,
+        "next_send": (
+            (
+                p := cadence.next_run(
+                    weekdays, row["send_at"], row["saved_at"], now, zone
+                )
+            )
+            and p.isoformat()
+        )
+        if row and enabled and row["send_at"]
+        else None,
         "last": last,
     }
 
@@ -138,6 +161,9 @@ class Schedules:
             "weekdays": cadence.mask(body.days),
             "at": time.fromisoformat(body.time),
             "saved_at": func.now(),
+            "send_at": time.fromisoformat(body.send_time)
+            if body.send_time and kind == cadence.NEW_SESSION
+            else None,
         }
         async with session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
@@ -168,28 +194,34 @@ class Schedules:
             )
         started = 0
         for row in enabled:
-            day = cadence.due(
-                row["weekdays"], row["at"], row["saved_at"], now, row["time_zone"]
-            )
-            if day is None or row["last_run_on"] == day:
-                continue
-            async with self.sessions() as session, session.begin():
-                started += await self._start(session, row, day)
+            for send, at, last in (
+                (False, row["at"], row["last_run_on"]),
+                (True, row["send_at"], row["last_sent_on"]),
+            ):
+                if at is None:
+                    continue
+                day = cadence.due(
+                    row["weekdays"], at, row["saved_at"], now, row["time_zone"]
+                )
+                if day is None or last == day:
+                    continue
+                async with self.sessions() as session, session.begin():
+                    started += await self._start(session, row, day, send)
         return started
 
-    async def _start(self, session, row, day: date) -> int:
+    async def _start(self, session, row, day: date, send: bool = False) -> int:
+        claim = schedules.c.last_sent_on if send else schedules.c.last_run_on
         claimed = await session.scalar(
             update(schedules)
-            .where(
-                schedules.c.id == row["id"],
-                or_(schedules.c.last_run_on.is_(None), schedules.c.last_run_on < day),
-            )
+            .where(schedules.c.id == row["id"], or_(claim.is_(None), claim < day))
             .values(
-                last_run_on=day,
-                outcome="queued",
-                error=None,
-                detail={},
-                finished_at=None,
+                {
+                    claim: day,
+                    schedules.c.outcome: "queued",
+                    schedules.c.error: None,
+                    schedules.c.detail: {},
+                    schedules.c.finished_at: None,
+                }
             )
             .returning(schedules.c.id)
         )
@@ -198,19 +230,19 @@ class Schedules:
         kind, workspace_id = row["kind"], row["workspace_id"]
         blocker = (
             await spotify_blocker(session, workspace_id)
-            if kind in NEEDS_SPOTIFY
+            if kind in NEEDS_SPOTIFY or send
             else None
         )
         if blocker is None:
             _, created = await jobs.start(
                 session,
                 workspace_id,
-                JOB_OF[kind],
+                SEND_KIND if send else JOB_OF[kind],
                 row["owner_id"],
                 None,
                 stale_after=self.config.job_stale_after,
             )
-            outcome = "queued" if kind == "daily_mix" else "started"
+            outcome = "queued" if kind == cadence.NEW_SESSION else "started"
             detail = {} if created else {"already_running": True}
         else:
             outcome, detail = "skipped", {}
@@ -243,12 +275,18 @@ class Schedules:
                                 error=type(error).__name__)  # fmt: skip
             await asyncio.sleep(CHECK_EVERY)
 
-    # --- the automatic mix --------------------------------------------------------
+    # --- the scheduled session ----------------------------------------------------
 
     def mix_step(self):
+        return self._step(self._create)
+
+    def send_step(self):
+        return self._step(self._send_session)
+
+    def _step(self, work):
         async def step(run: JobRun) -> Step:
             try:
-                return await self._mix(run.workspace_id)
+                return await work(run.workspace_id)
             except (StepError, RejectionError) as error:
                 await self._finish(run.workspace_id, "failed", error.code)
                 if isinstance(error, StepError):
@@ -266,83 +304,155 @@ class Schedules:
                 update(schedules)
                 .where(
                     schedules.c.workspace_id == workspace_id,
-                    schedules.c.kind == "daily_mix",
+                    schedules.c.kind == cadence.NEW_SESSION,
                 )
                 .values(
                     outcome=outcome, error=error, detail=detail, finished_at=func.now()
                 )
             )
 
-    async def _mix(self, workspace_id: int) -> Step:
+    async def _lock(self, session, workspace_id: int):
+        # The same lock every desk write takes, so a hand edit can't interleave.
+        return (
+            (
+                await session.execute(
+                    select(workspaces)
+                    .where(workspaces.c.id == workspace_id)
+                    .with_for_update()
+                )
+            )
+            .mappings()
+            .one()
+        )
+
+    async def _day(self, session, workspace_id: int, claim) -> date | None:
+        return await session.scalar(
+            select(claim).where(
+                schedules.c.workspace_id == workspace_id,
+                schedules.c.kind == cadence.NEW_SESSION,
+            )
+        )
+
+    async def _on_desk(self, session, workspace, day: date, kept) -> bool:
+        """Put `day`'s session on the desk and Generate it if it has no albums.
+        Returns False, changing nothing, when `kept(session row)` says the owner
+        already moved past it."""
+        await desk_service.ensure_open_session(session, workspace)
+        on_desk = await desk_repo.open_session(session, workspace["id"])
+        if on_desk["starts_on"] > day or (
+            on_desk["starts_on"] == day and kept(on_desk)
+        ):
+            return False
+        entries = await desk_service.entries_of(session, on_desk["id"])
+        if on_desk["starts_on"] < day:
+            if entries:
+                await desk_service.close_and_start(session, workspace, day)
+            else:
+                await session.execute(
+                    update(spin_sessions)
+                    .where(spin_sessions.c.id == on_desk["id"])
+                    .values(starts_on=day)
+                )
+            entries = []
+        if not entries and not await desk_service.fill(session, workspace):
+            raise StepError("no_albums")
+        return True
+
+    async def _create(self, workspace_id: int) -> Step:
+        """Generate the day's session: keep albums already on it, fill the rest."""
         async with self.sessions() as session, session.begin():
-            day = await session.scalar(
-                select(schedules.c.last_run_on).where(
-                    schedules.c.workspace_id == workspace_id,
-                    schedules.c.kind == "daily_mix",
-                )
+            day = await self._day(session, workspace_id, schedules.c.last_run_on)
+            if day is None:
+                return Step({}, True)
+            workspace = await self._lock(session, workspace_id)
+            on_desk = await desk_repo.open_session(session, workspace_id)
+            fresh = not on_desk or on_desk["starts_on"] != day
+            ready = await self._on_desk(
+                session,
+                workspace,
+                day,
+                lambda s: s["finalized_at"] is not None or s["sent"] is not None,
             )
-            workspace = (
-                (
-                    await session.execute(
-                        select(workspaces).where(workspaces.c.id == workspace_id)
-                    )
-                )
-                .mappings()
-                .one()
-            )
+            if ready and not fresh:
+                # Generate tops up a session the owner already started.
+                await desk_service.fill(session, workspace)
             data = await desk_service.load(session, workspace_id)
-            settings = await desk_repo.mix_settings(session, workspace_id)
-            key = await model_keys.key_for(session, workspace["owner_id"], self.config)
-        if day is None:
-            return Step({}, True)
-        existing = data["daily"].get(day.isoformat()) or {}
-        if existing.get("sent"):
-            # The owner already sent this day by hand: leave it alone.
+        if not ready:
             await self._finish(workspace_id, "kept", None, day=day.isoformat())
             return Step({"kept": 1}, True)
-        ids = auto_fill(data, day, settings)
-        if not ids:
-            raise StepError("no_albums")
+        current = data["spin_sessions"][-1]
+        seconds = sum(
+            data["albums"][e["album_id"]]["seconds"] for e in current["entries"]
+        )
+        await self._finish(
+            workspace_id,
+            "generated",
+            None,
+            day=day.isoformat(),
+            albums=len(current["entries"]),
+            minutes=round(seconds / 60),
+        )
+        return Step({"albums": len(current["entries"])}, True)
+
+    async def _send_session(self, workspace_id: int) -> Step:
+        """Sequence, finalize and send the day's session, generating it first
+        if the create time hasn't, unless the owner already sent it."""
+        async with self.sessions() as session, session.begin():
+            day = await self._day(session, workspace_id, schedules.c.last_sent_on)
+            if day is None:
+                return Step({}, True)
+            workspace = await self._lock(session, workspace_id)
+            ready = await self._on_desk(
+                session, workspace, day, lambda s: s["sent"] is not None
+            )
+            data = await desk_service.load(session, workspace_id)
+            key = await model_keys.key_for(session, workspace["owner_id"], self.config)
+        if not ready:
+            await self._finish(workspace_id, "kept", None, day=day.isoformat())
+            return Step({"kept": 1}, True)
         desk = desk_service.domain(data, desk_service.policy_of(workspace["policy"]))
-        order = [desk.albums[i] for i in ids]
-        opener = flow.pinned(order, existing.get("opener"))
-        closer = flow.pinned(order, existing.get("closer"))
-        if opener and opener == closer:
-            closer = None
-        steps, note = await sequencing.sequence(
-            order, desk.artists, opener, closer, {}, key, self.config,
-            self.sequence_model(),
-        )  # fmt: skip
-        ordered = [UUID(s.album_id) for s in steps]
+        current = data["spin_sessions"][-1]
+        ids = [e["album_id"] for e in current["entries"]]
+        note, opener, closer = "kept", None, None
+        if not current["finalized"]:
+            # A session the owner finalized keeps their order.
+            order = [desk.albums[i] for i in ids]
+            opener = flow.pinned(order, current["opener"])
+            closer = flow.pinned(order, current["closer"])
+            if opener and opener == closer:
+                closer = None
+            feature = {e["album_id"]: e["feature"] for e in current["entries"]}
+            order = [a for unit in flow.units(order, feature) for a in unit]
+            steps, note = await sequencing.sequence(
+                order, desk.artists, opener, closer, feature, key, self.config,
+                self.sequence_model(),
+            )  # fmt: skip
+            ids = [s.album_id for s in steps]
         spotify = self.spotify()
 
         async def send(*args):
             return await spotify.send_for(workspace_id, *args)
 
         async with self.sessions() as session, session.begin():
-            # The same lock every desk write takes, so a hand edit can't interleave.
-            locked = (
-                (
-                    await session.execute(
-                        select(workspaces)
-                        .where(workspaces.c.id == workspace_id)
-                        .with_for_update()
-                    )
+            locked = await self._lock(session, workspace_id)
+            if not current["finalized"]:
+                pins = {"opener": opener, "closer": closer}
+                slots = {k: v and UUID(v) for k, v in pins.items()}
+                await desk_service.set_order([UUID(i) for i in ids], slots)(
+                    session, locked
                 )
-                .mappings()
-                .one()
-            )
-            await desk_service.save_daily(day, ordered)(session, locked)
-            tracks = await desk_service.deliver_daily(session, locked, day, send)
-        seconds = sum(desk.albums[str(i)].seconds for i in ordered)
+            tracks = await desk_service.deliver(session, locked, send)
+        seconds = sum(desk.albums[i].seconds for i in ids)
         await self._finish(
             workspace_id,
             "sent",
             None,
             day=day.isoformat(),
-            albums=len(ordered),
+            albums=len(ids),
             tracks=tracks,
             minutes=round(seconds / 60),
-            sequenced_by="rules" if note else "producer",
+            sequenced_by=(
+                "owner" if note == "kept" else "rules" if note else "producer"
+            ),
         )
-        return Step({"albums": len(ordered), "tracks": tracks}, True)
+        return Step({"albums": len(ids), "tracks": tracks}, True)

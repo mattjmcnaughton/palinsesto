@@ -6,30 +6,24 @@ import {
   type Verdict,
   aircheck,
   artistNames,
+  dayLabel,
   fmtDur,
   genreColor,
   genreName,
   laneName,
-  shortDate,
-  weekNumber,
-  weekRange,
+  sessionTitle,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import "./aircheck.css";
 
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
-const weekday = (iso: string) => DAY.format(new Date(`${iso}T12:00:00`));
-
-/** After a week closes: every aired album as a card with three verdict keys and a note. */
+/** After a session closes: every aired album as a card with verdict keys and a note. */
 export function AircheckView({ today }: { today: string }) {
   const { desk, act } = useStore();
   const air = aircheck(desk, today);
   // Show a tapped key at once; the desk the write returns confirms it.
   const [pending, setPending] = useState<Record<string, Verdict | null>>({});
   const shown = (x: AirItem) => (x.path in pending ? pending[x.path] : x.verdict);
-  const unrated = [...air.weekItems, ...air.days.flatMap((d) => d.items)].filter(
-    (x) => !shown(x),
-  ).length;
+  const unrated = air.sessions.flatMap((g) => g.items).filter((x) => !shown(x)).length;
 
   const rate = async (x: AirItem, v: Verdict) => {
     const next = shown(x) === v ? null : v;
@@ -111,29 +105,20 @@ export function AircheckView({ today }: { today: string }) {
       {done && (
         <p className="air-done">
           <span className="lamp on" />
-          <a href="#/log">Back to the log</a>
+          <a href="#/">Back to the session</a>
         </p>
       )}
 
-      {air.week && air.weekItems.length > 0 && (
-        <section className="air-group">
+      {air.sessions.map(({ session, items }) => (
+        <section key={session.id} className="air-group">
           <h3>
-            Week {weekNumber(desk, air.week)}
-            <span>{weekRange(air.week.starts_on)}</span>
+            {sessionTitle(session)}
+            <span>{dayLabel(session.starts_on)}</span>
           </h3>
-          <div className="air-cards">{air.weekItems.map(card)}</div>
-        </section>
-      )}
-      {air.days.map((d) => (
-        <section key={d.day} className="air-group">
-          <h3>
-            {weekday(d.day)}'s mix
-            <span>{shortDate(d.day)}</span>
-          </h3>
-          <div className="air-cards">{d.items.map(card)}</div>
+          <div className="air-cards">{items.map(card)}</div>
         </section>
       ))}
-      {!air.total && <p className="air-empty">Close a week or send a daily mix to rate it here.</p>}
+      {!air.total && <p className="air-empty">Send a session to rate it here.</p>}
     </main>
   );
 }

@@ -41,7 +41,7 @@ from palinsesto.agents.producer import (
     ToolSpec,
     build_producer,
 )
-from palinsesto.domains.rotation import week_number
+from palinsesto.domains.rotation import short_date
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import producer as repo
 from palinsesto.services import model_keys
@@ -85,6 +85,13 @@ def specs() -> list[ToolSpec]:
         ToolSpec(t.name, t.description, t.input.model_json_schema())
         for t in CATALOG.values()
     ]
+
+
+def session_label(on_desk, today) -> str:
+    """The session on the desk as the Producer reads it: "Week 50" for one
+    copied from a week, else its day, such as "Monday 14 Dec"."""
+    day = on_desk["starts_on"] if on_desk else today
+    return (on_desk and on_desk["name"]) or f"{day:%A} {short_date(day)}"
 
 
 def history(rows) -> list[ModelMessage]:
@@ -181,7 +188,7 @@ class ProducerTurns:
             )
             mix = await mix_settings(session, workspace["id"])
             kept = await repo.memories_of(session, actor.user_id, ("kept",))
-            week = await desk_repo.open_week(session, workspace["id"])
+            on_desk = await desk_repo.open_session(session, workspace["id"])
         try:
             chosen = model_id(self.config)
             if key is None and chosen != STUB_MODEL_ID:
@@ -207,11 +214,9 @@ class ProducerTurns:
             deps={
                 "workspace_name": workspace["name"],
                 "today": today,
-                "week": week_number(week["starts_on"])
-                if week
-                else week_number(desk_repo.monday_of(today)),
+                "session": session_label(on_desk, today),
                 "guidance": mix.pop("guidance", ""),
-                "brief": week["brief"] if week else "",
+                "brief": on_desk["brief"] if on_desk else "",
                 "sliders": mix,
                 "memories": tuple(m["text"] for m in kept),
                 "web_tools": bool(self.config.producer_web_tools),

@@ -1601,16 +1601,14 @@
     "track_length": 50,
     "hours": 4
   },
-  "playlist_names": {
-    "weekly": "Palinsesto, week W (from D MMM)",
-    "daily": "Palinsesto, dddd DD MMM YYYY"
-  },
-  "daily": {},
-  "weeks": [
+  "playlist_names": {},
+  "spin_sessions": [
     {
       "id": "687d8f2a-8ad7-54bc-8e5d-f1648045ba4c",
       "starts_on": "2026-09-28",
+      "name": "Week 40",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-09-28T09:00:00+00:00",
         "tracks": 67,
@@ -1632,41 +1630,41 @@
       "entries": [
         {
           "album_id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "b38889d8-783e-5c06-8957-d675fc0ad937",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "d51dd886-b5c9-5576-a427-77f7688df07f",
-          "lane": "current",
+          "lane": "new_release",
           "reason": "New release from an artist you follow.",
-          "verdict": "pulled",
+          "verdict": "not_for_me",
           "note": "Too much like the last one.",
           "feature": null
         }
@@ -1675,7 +1673,9 @@
     {
       "id": "dbbc3763-3246-57c8-a421-4fbcef79a5e0",
       "starts_on": "2026-10-05",
+      "name": "Week 41",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-10-05T09:00:00+00:00",
         "tracks": 60,
@@ -1697,23 +1697,23 @@
       "entries": [
         {
           "album_id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "40702c5f-cec9-5d82-a564-89e49d3e1f1c",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
           "note": "",
@@ -1721,17 +1721,17 @@
         },
         {
           "album_id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "879ff22d-0f76-5916-94f2-cf390de088ad",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         }
@@ -1740,7 +1740,9 @@
     {
       "id": "5e155ef5-9b1a-5fb2-9cff-b94b78f7c6ce",
       "starts_on": "2026-10-12",
+      "name": "Week 42",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-10-12T09:00:00+00:00",
         "tracks": 61,
@@ -1762,23 +1764,23 @@
       "entries": [
         {
           "album_id": "a2e6a675-2c31-5334-8230-3e014179c610",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "8307c3c6-cfca-57f7-9ab3-88b283f558a8",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "d7728a68-07cb-5e24-b273-06d29f50fe9b",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
           "note": "",
@@ -1786,17 +1788,17 @@
         },
         {
           "album_id": "c12628bf-c802-5ee3-b59e-a83b54eb75a3",
-          "lane": "recurrent",
+          "lane": "kept_artist",
           "reason": "More from an artist you kept in rotation.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "72538d92-7812-53af-9604-2affa5b4e8af",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         }
@@ -1805,7 +1807,9 @@
     {
       "id": "d5919cec-029e-5964-a105-abc8c16f3af0",
       "starts_on": "2026-10-19",
+      "name": "Week 43",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-10-19T09:00:00+00:00",
         "tracks": 55,
@@ -1827,41 +1831,41 @@
       "entries": [
         {
           "album_id": "f50b9ef7-cdf8-5d60-b208-a2281d741c65",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
-          "verdict": "pulled",
+          "verdict": "not_for_me",
           "note": "",
           "feature": null
         },
         {
           "album_id": "65b76cfb-153d-57b5-9f89-530957d9f39b",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
-          "verdict": "pulled",
+          "verdict": "not_for_me",
           "note": "Fine, but never reached for it.",
           "feature": null
         },
         {
           "album_id": "d86ea462-3416-5e4c-b6dd-b7f55504bb33",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "030872e1-c302-5f8d-bdc3-515588e4a320",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "ba7e3742-1e1f-5613-b572-9aeb672a9ea0",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         }
@@ -1870,7 +1874,9 @@
     {
       "id": "db2218c1-1cef-5bb0-b300-43dd1e56ef9d",
       "starts_on": "2026-10-26",
+      "name": "Week 44",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-10-26T09:00:00+00:00",
         "tracks": 47,
@@ -1892,7 +1898,7 @@
       "entries": [
         {
           "album_id": "17c90582-1694-5711-a4f2-f88ecab3d014",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
           "verdict": "keep",
           "note": "Need the rest of the Impulse! years.",
@@ -1900,7 +1906,7 @@
         },
         {
           "album_id": "e1d87db1-7076-588d-ad14-41dca3b7a625",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
           "verdict": "keep",
           "note": "",
@@ -1908,7 +1914,7 @@
         },
         {
           "album_id": "f792a907-ade7-5f74-8ee4-635146d58080",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
           "verdict": "keep",
           "note": "",
@@ -1916,17 +1922,17 @@
         },
         {
           "album_id": "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "268c9365-2613-5059-aaa4-0cce6752c148",
-          "lane": "current",
+          "lane": "new_release",
           "reason": "New release from an artist you follow.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         }
@@ -1935,7 +1941,9 @@
     {
       "id": "4034e570-cb4f-53ce-b318-1a61c3f36b76",
       "starts_on": "2026-11-02",
+      "name": "Week 45",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-11-02T09:00:00+00:00",
         "tracks": 56,
@@ -1956,7 +1964,7 @@
       "entries": [
         {
           "album_id": "fc952c0c-a4ac-55c9-ae67-13bee0416fcf",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
           "verdict": "keep",
           "note": "",
@@ -1964,23 +1972,23 @@
         },
         {
           "album_id": "0704f7e0-82cc-5c4f-b3a5-43160ac8e835",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "88f1e68f-4d5e-59e4-8333-db9b3a62649f",
-          "lane": "recurrent",
+          "lane": "kept_artist",
           "reason": "More from an artist you kept in rotation.",
           "verdict": null,
           "note": "",
@@ -1991,7 +1999,9 @@
     {
       "id": "c3c09aaf-91ac-591a-80e1-913f7e4b4155",
       "starts_on": "2026-11-09",
+      "name": "Week 46",
       "closed": true,
+      "finalized": false,
       "sent": {
         "at": "2026-11-09T09:00:00+00:00",
         "tracks": 36,
@@ -2012,7 +2022,7 @@
       "entries": [
         {
           "album_id": "bf46f58e-c130-5a7d-9242-65b45db94eea",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
           "verdict": "keep",
           "note": "",
@@ -2020,7 +2030,7 @@
         },
         {
           "album_id": "92bc54d2-a2d2-56be-a269-bdc64a2e8c97",
-          "lane": "recurrent",
+          "lane": "kept_artist",
           "reason": "More from an artist you kept in rotation.",
           "verdict": "keep",
           "note": "",
@@ -2028,15 +2038,15 @@
         },
         {
           "album_id": "114c4a11-a09f-5dbd-9e23-ffbb664e7e1b",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "A favourite you had not played in a while.",
-          "verdict": "heavy",
+          "verdict": "favourite",
           "note": "",
           "feature": null
         },
         {
           "album_id": "9b19a112-1cab-5109-8106-b7b7a5b8893f",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you.",
           "verdict": null,
           "note": "",
@@ -2047,7 +2057,9 @@
     {
       "id": "34d39b5d-9f50-55bc-9871-a7fbb79eaa02",
       "starts_on": "2026-11-16",
+      "name": "",
       "closed": false,
+      "finalized": false,
       "sent": null,
       "skipped": [],
       "brief": "",
@@ -2056,7 +2068,7 @@
       "entries": [
         {
           "album_id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
           "verdict": null,
           "note": "",
@@ -2064,7 +2076,7 @@
         },
         {
           "album_id": "22160053-b9b1-5eed-bcf8-b114315569c0",
-          "lane": "current",
+          "lane": "new_release",
           "reason": "You follow Floating Points. Out 13 Nov.",
           "verdict": null,
           "note": "",
@@ -2072,7 +2084,7 @@
         },
         {
           "album_id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
           "verdict": null,
           "note": "",
@@ -2080,7 +2092,7 @@
         },
         {
           "album_id": "57a0d087-9617-5466-b31e-76dde955248d",
-          "lane": "first",
+          "lane": "first_play",
           "reason": "New to you. Found by searching spiritual jazz.",
           "verdict": null,
           "note": "",
@@ -2088,7 +2100,7 @@
         },
         {
           "album_id": "a052fb25-a64b-5942-ab04-9295940630d1",
-          "lane": "recurrent",
+          "lane": "kept_artist",
           "reason": "You kept Pharoah Sanders in rotation in week 46.",
           "verdict": null,
           "note": "",
@@ -2096,7 +2108,7 @@
         },
         {
           "album_id": "d7865237-0588-59d7-a558-546b9bdab685",
-          "lane": "gold",
+          "lane": "favourite",
           "reason": "Played 30 times in your history. Never logged.",
           "verdict": null,
           "note": "",
@@ -2104,7 +2116,7 @@
         },
         {
           "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
-          "lane": "current",
+          "lane": "new_release",
           "reason": "In your top artists. Out 6 Nov.",
           "verdict": null,
           "note": "",
@@ -2157,17 +2169,7 @@
     "gold_cooldown_weeks": 6,
     "current_window_days": 21
   },
-  "current_week_id": "34d39b5d-9f50-55bc-9871-a7fbb79eaa02",
-  "week_numbers": {
-    "687d8f2a-8ad7-54bc-8e5d-f1648045ba4c": 40,
-    "dbbc3763-3246-57c8-a421-4fbcef79a5e0": 41,
-    "5e155ef5-9b1a-5fb2-9cff-b94b78f7c6ce": 42,
-    "d5919cec-029e-5964-a105-abc8c16f3af0": 43,
-    "db2218c1-1cef-5bb0-b300-43dd1e56ef9d": 44,
-    "4034e570-cb4f-53ce-b318-1a61c3f36b76": 45,
-    "c3c09aaf-91ac-591a-80e1-913f7e4b4155": 46,
-    "34d39b5d-9f50-55bc-9871-a7fbb79eaa02": 47
-  },
+  "open_spin_session_id": "34d39b5d-9f50-55bc-9871-a7fbb79eaa02",
   "candidates": [
     {
       "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
@@ -2177,157 +2179,157 @@
     },
     {
       "album_id": "5f3b1815-41e9-5007-8a98-209d9f3f6783",
-      "lane": "recurrent",
-      "reason": "You kept Big Thief in rotation in week 46.",
+      "lane": "kept_artist",
+      "reason": "You kept Big Thief on Mon 9 Nov.",
       "rank": 739929
     },
     {
       "album_id": "c7ea30b9-a895-514a-92c7-487bb05f28ef",
-      "lane": "recurrent",
-      "reason": "You kept Pharoah Sanders in rotation in week 46.",
+      "lane": "kept_artist",
+      "reason": "You kept Pharoah Sanders on Mon 9 Nov.",
       "rank": 739929
     },
     {
       "album_id": "a052fb25-a64b-5942-ab04-9295940630d1",
-      "lane": "recurrent",
-      "reason": "You kept Pharoah Sanders in rotation in week 46.",
+      "lane": "kept_artist",
+      "reason": "You kept Pharoah Sanders on Mon 9 Nov.",
       "rank": 739929
     },
     {
       "album_id": "73799409-96a2-5729-914a-ba7d93731e41",
-      "lane": "recurrent",
-      "reason": "You kept Big Thief in rotation in week 46.",
+      "lane": "kept_artist",
+      "reason": "You kept Big Thief on Mon 9 Nov.",
       "rank": 739929
     },
     {
       "album_id": "88a1738a-4df9-56d3-821a-a0d85b0162fe",
-      "lane": "recurrent",
-      "reason": "You kept Khruangbin in rotation in week 45.",
+      "lane": "kept_artist",
+      "reason": "You kept Khruangbin on Mon 2 Nov.",
       "rank": 739922
     },
     {
       "album_id": "2eb78d4a-8624-51a0-94ff-23cabb5ba6fc",
-      "lane": "recurrent",
-      "reason": "You kept Steely Dan in rotation in week 44.",
+      "lane": "kept_artist",
+      "reason": "You kept Steely Dan on Mon 26 Oct.",
       "rank": 739915
     },
     {
       "album_id": "f5c7dad6-c10e-51da-a954-f79ac9d2a0c8",
-      "lane": "recurrent",
-      "reason": "You kept Kelela in rotation in week 44.",
+      "lane": "kept_artist",
+      "reason": "You kept Kelela on Mon 26 Oct.",
       "rank": 739915
     },
     {
       "album_id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 28 Sep. Off the log 7 weeks.",
       "rank": 7
     },
     {
       "album_id": "b38889d8-783e-5c06-8957-d675fc0ad937",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 28 Sep. Off the log 7 weeks.",
       "rank": 7
     },
     {
       "album_id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 28 Sep. Off the log 7 weeks.",
       "rank": 7
     },
     {
       "album_id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 40. Off the log 7 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 28 Sep. Off the log 7 weeks.",
       "rank": 7
     },
     {
       "album_id": "879ff22d-0f76-5916-94f2-cf390de088ad",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 5 Oct. Off the log 6 weeks.",
       "rank": 6
     },
     {
       "album_id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 5 Oct. Off the log 6 weeks.",
       "rank": 6
     },
     {
       "album_id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 5 Oct. Off the log 6 weeks.",
       "rank": 6
     },
     {
       "album_id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
-      "lane": "gold",
-      "reason": "Heavy rotation in week 41. Off the log 6 weeks.",
+      "lane": "favourite",
+      "reason": "Favourite on Mon 5 Oct. Off the log 6 weeks.",
       "rank": 6
     },
     {
       "album_id": "57a0d087-9617-5466-b31e-76dde955248d",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Jazz, 2024.",
       "rank": 0
     },
     {
       "album_id": "cd6b945c-33f9-58bc-8d14-2efc1e591afc",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Rock, 2026.",
       "rank": 0
     },
     {
       "album_id": "099422fb-6531-5a20-b5d4-aabb4b6d93a2",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Folk, 2024.",
       "rank": 0
     },
     {
       "album_id": "c5e6050b-48e1-5373-99f7-4f1c8fa1945e",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Hip-hop, 2026.",
       "rank": 0
     },
     {
       "album_id": "1f151e20-87b6-50af-ae02-c39959f7d419",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Rock, 1977.",
       "rank": 0
     },
     {
       "album_id": "261fe5b8-8f6f-55d9-8a83-eb042691d37d",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. R&B and soul, 2021.",
       "rank": 0
     },
     {
       "album_id": "e6aee2b5-468e-5454-b28c-c369785c7436",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Rock, 2026.",
       "rank": 0
     },
     {
       "album_id": "d7865237-0588-59d7-a558-546b9bdab685",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Rock, 1988.",
       "rank": 0
     },
     {
       "album_id": "12388e8e-6514-5eea-bc92-8aa9d5157406",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. R&B and soul, 2024.",
       "rank": 0
     },
     {
       "album_id": "c511e187-8a23-50b3-97a5-928923450272",
-      "lane": "first",
+      "lane": "first_play",
       "reason": "Never logged. Ambient, 2020.",
       "rank": 0
     },
     {
       "album_id": "22160053-b9b1-5eed-bcf8-b114315569c0",
-      "lane": "current",
+      "lane": "new_release",
       "reason": "1 more album by Floating Points in your Library. Out 13 Nov.",
       "rank": -3
     }
@@ -2340,20 +2342,20 @@
       "value": "5 h 08 min"
     },
     {
-      "id": "current",
-      "label": "At least 2 currents",
+      "id": "new_release",
+      "label": "At least 2 new releases",
       "ok": true,
       "value": "2"
     },
     {
-      "id": "first",
+      "id": "first_play",
       "label": "At least 1 first play",
       "ok": true,
       "value": "1"
     },
     {
-      "id": "gold",
-      "label": "At least 1 from gold",
+      "id": "favourite",
+      "label": "At least 1 favourite",
       "ok": true,
       "value": "3"
     },
@@ -2373,96 +2375,88 @@
   "ratings": {
     "window_weeks": 12,
     "starts_on": "2026-08-24",
-    "closed_weeks": 7,
+    "closed_sessions": 7,
     "aired": 33,
     "rated": 31,
     "lanes": [
       {
         "plays": 2,
-        "heavy": 1,
+        "favourite": 1,
         "keep": 0,
         "neutral": 0,
-        "pulled": 1,
+        "not_for_me": 1,
         "unrated": 0,
-        "lane": "current"
+        "lane": "new_release"
       },
       {
         "plays": 9,
-        "heavy": 2,
+        "favourite": 2,
         "keep": 4,
         "neutral": 0,
-        "pulled": 2,
+        "not_for_me": 2,
         "unrated": 1,
-        "lane": "first"
+        "lane": "first_play"
       },
       {
         "plays": 19,
-        "heavy": 16,
+        "favourite": 16,
         "keep": 3,
         "neutral": 0,
-        "pulled": 0,
+        "not_for_me": 0,
         "unrated": 0,
-        "lane": "gold"
+        "lane": "favourite"
       },
       {
         "plays": 3,
-        "heavy": 1,
+        "favourite": 1,
         "keep": 1,
         "neutral": 0,
-        "pulled": 0,
+        "not_for_me": 0,
         "unrated": 1,
-        "lane": "recurrent"
+        "lane": "kept_artist"
       }
     ],
-    "daily": {
-      "plays": 0,
-      "heavy": 0,
-      "keep": 0,
-      "neutral": 0,
-      "pulled": 0,
-      "unrated": 0
-    },
     "policy": [
       {
         "id": "len",
         "label": "4 to 8 hours",
         "met": 2,
-        "weeks": 7,
+        "sessions": 7,
         "average": null
       },
       {
-        "id": "current",
-        "label": "At least 2 currents",
+        "id": "new_release",
+        "label": "At least 2 new releases",
         "met": 0,
-        "weeks": 7,
+        "sessions": 7,
         "average": 0.3
       },
       {
-        "id": "first",
+        "id": "first_play",
         "label": "At least 1 first play",
         "met": 4,
-        "weeks": 7,
+        "sessions": 7,
         "average": 1.3
       },
       {
-        "id": "gold",
-        "label": "At least 1 from gold",
+        "id": "favourite",
+        "label": "At least 1 favourite",
         "met": 7,
-        "weeks": 7,
+        "sessions": 7,
         "average": 2.7
       },
       {
         "id": "genre",
         "label": "No genre over 40%",
         "met": 4,
-        "weeks": 7,
+        "sessions": 7,
         "average": null
       },
       {
         "id": "artist",
         "label": "No artist twice",
         "met": 6,
-        "weeks": 7,
+        "sessions": 7,
         "average": null
       }
     ],
@@ -2471,103 +2465,103 @@
     "gold_due": [
       {
         "album_id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
-        "heavy_week": 40,
+        "heavy_on": "2026-09-28",
         "off": 7,
         "due_in": -1
       },
       {
         "album_id": "b38889d8-783e-5c06-8957-d675fc0ad937",
-        "heavy_week": 40,
+        "heavy_on": "2026-09-28",
         "off": 7,
         "due_in": -1
       },
       {
         "album_id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
-        "heavy_week": 40,
+        "heavy_on": "2026-09-28",
         "off": 7,
         "due_in": -1
       },
       {
         "album_id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
-        "heavy_week": 41,
+        "heavy_on": "2026-10-05",
         "off": 6,
         "due_in": 0
       },
       {
         "album_id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
-        "heavy_week": 41,
+        "heavy_on": "2026-10-05",
         "off": 6,
         "due_in": 0
       },
       {
         "album_id": "879ff22d-0f76-5916-94f2-cf390de088ad",
-        "heavy_week": 41,
+        "heavy_on": "2026-10-05",
         "off": 6,
         "due_in": 0
       },
       {
         "album_id": "a2e6a675-2c31-5334-8230-3e014179c610",
-        "heavy_week": 42,
+        "heavy_on": "2026-10-12",
         "off": 5,
         "due_in": 1
       },
       {
         "album_id": "8307c3c6-cfca-57f7-9ab3-88b283f558a8",
-        "heavy_week": 42,
+        "heavy_on": "2026-10-12",
         "off": 5,
         "due_in": 1
       },
       {
         "album_id": "c12628bf-c802-5ee3-b59e-a83b54eb75a3",
-        "heavy_week": 42,
+        "heavy_on": "2026-10-12",
         "off": 5,
         "due_in": 1
       },
       {
         "album_id": "72538d92-7812-53af-9604-2affa5b4e8af",
-        "heavy_week": 42,
+        "heavy_on": "2026-10-12",
         "off": 5,
         "due_in": 1
       },
       {
         "album_id": "d86ea462-3416-5e4c-b6dd-b7f55504bb33",
-        "heavy_week": 43,
+        "heavy_on": "2026-10-19",
         "off": 4,
         "due_in": 2
       },
       {
         "album_id": "030872e1-c302-5f8d-bdc3-515588e4a320",
-        "heavy_week": 43,
+        "heavy_on": "2026-10-19",
         "off": 4,
         "due_in": 2
       },
       {
         "album_id": "ba7e3742-1e1f-5613-b572-9aeb672a9ea0",
-        "heavy_week": 43,
+        "heavy_on": "2026-10-19",
         "off": 4,
         "due_in": 2
       },
       {
         "album_id": "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d",
-        "heavy_week": 44,
+        "heavy_on": "2026-10-26",
         "off": 3,
         "due_in": 3
       },
       {
         "album_id": "268c9365-2613-5059-aaa4-0cce6752c148",
-        "heavy_week": 44,
+        "heavy_on": "2026-10-26",
         "off": 3,
         "due_in": 3
       },
       {
         "album_id": "0704f7e0-82cc-5c4f-b3a5-43160ac8e835",
-        "heavy_week": 45,
+        "heavy_on": "2026-11-02",
         "off": 2,
         "due_in": 4
       },
       {
         "album_id": "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83",
-        "heavy_week": 45,
+        "heavy_on": "2026-11-02",
         "off": 2,
         "due_in": 4
       }

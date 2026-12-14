@@ -163,12 +163,10 @@ async def draft(
             "invalid_order", "Choose distinct albums from your Library.", 422
         )
     order = [desk.albums[i] for i in ids]
-    # Features live on the open week's log; a daily mix has none.
-    feature = (
-        {e["album_id"]: e.get("feature") for e in data["weeks"][-1]["entries"]}
-        if body.log
-        else {}
-    )
+    # Features live on the session on the desk.
+    feature = {
+        e["album_id"]: e["feature"] for e in data["spin_sessions"][-1]["entries"]
+    }
     # Gather each block first, so the model and the rules see it whole.
     order = [a for unit in flow.units(order, feature) for a in unit]
     opener = flow.pinned(order, body.opener and str(body.opener))

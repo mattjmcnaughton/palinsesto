@@ -3,13 +3,13 @@
  * (palinsesto/domains/playlist_names.py). A token counts only where its whole
  * word is made of tokens, so "YYYYMMDD" is a date and "Mix" stays text.
  */
-export type PlaylistKind = "weekly" | "daily";
-export type PlaylistNames = Record<PlaylistKind, string>;
-/** The names Palinsesto gave before templates. */
-export const DEFAULT_NAMES: PlaylistNames = {
-  weekly: "Palinsesto, week W (from D MMM)",
-  daily: "Palinsesto, dddd DD MMM YYYY",
-};
+/** The stored templates: `session`, plus `weekly` and `daily` from before
+ *  spin sessions, which library sync still skips. */
+export type PlaylistNames = Partial<Record<"session" | "weekly" | "daily", string>>;
+export const DEFAULT_NAME = "Palinsesto, dddd DD MMM YYYY";
+/** The template Send uses; one saved for daily mixes carries over. */
+export const sessionTemplate = (stored: PlaylistNames) =>
+  stored.session || stored.daily || DEFAULT_NAME;
 
 const MONTHS = [
   "January",

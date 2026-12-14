@@ -12,8 +12,11 @@ from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-# daily_mix builds and sends the day's mix; the others queue their job.
-KINDS = ("daily_mix", "library_sync", "genre_tagging")
+# The New session schedule starts and generates a session (and with `finishes`,
+# finalizes and sends it); the others queue their job. Its stored kind is
+# still "daily_mix", from before spin sessions.
+NEW_SESSION = "daily_mix"
+KINDS = (NEW_SESSION, "library_sync", "genre_tagging")
 
 
 def mask(days: Iterable[int]) -> int:
@@ -23,6 +26,15 @@ def mask(days: Iterable[int]) -> int:
 
 def days_of(weekdays: int) -> list[int]:
     return [d for d in range(7) if weekdays >> d & 1]
+
+
+def next_day(weekdays: int, start: date) -> date:
+    """The first day from `start` on one of the weekdays; `start` with none."""
+    for offset in range(7):
+        day = start + timedelta(days=offset)
+        if weekdays >> day.weekday() & 1:
+            return day
+    return start
 
 
 def slot(day: date, at: time, zone: str) -> datetime:

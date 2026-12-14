@@ -317,7 +317,7 @@
 .prep-foot {
   border-bottom: 0;
 }
-/* The week's brief (features/log/WeekBrief.tsx), above the conversation. */
+/* The open session's brief (features/session/SessionBrief.tsx), above the conversation. */
 .producer .brief {
   flex-direction: column;
   align-items: stretch;

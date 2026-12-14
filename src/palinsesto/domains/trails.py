@@ -4,7 +4,7 @@ A trail starts at an album whose latest verdict is Heavy rotation and follows
 one fact about it to another album: the same label in the same years, a player
 on it leading their own record, an artist ListenBrainz listeners play in the
 same sessions, or another Library album from the same year and genre. Each
-found album becomes a drafted Pick whose reason names the trail and the week
+found album becomes a drafted Pick whose reason names the trail and the day
 the owner marked the album Heavy, so it is built from the owner's own facts.
 
 services/trails.py reads the sources; this module only decides and words.
@@ -27,26 +27,26 @@ REASON_MAX = 300
 @dataclass(frozen=True)
 class Heavy:
     album_id: str
-    week: int  # the ISO week it was marked Heavy in
+    on: str  # the session it was marked Heavy in, such as "Mon 19 Oct"
     starts_on: date
 
 
 def heavy(desk: r.Desk) -> list[Heavy]:
     """Albums whose latest verdict is Heavy rotation, most recently marked first.
 
-    Closed weeks and rated daily mixes both count (rotation.aired). An album
-    logged again since without a verdict stays Heavy; a later Keep, Neutral or
+    Closed sessions count (rotation.aired). An album aired again since
+    without a verdict stays Heavy; a later Keep, Neutral or
     Pulled replaces it.
     """
-    latest: dict[str, tuple[r.Week, str]] = {}
-    for week, entries in r.aired(desk):
-        for entry in entries:
+    latest: dict[str, tuple[r.SpinSession, str]] = {}
+    for session in r.aired(desk):
+        for entry in session.entries:
             if entry.verdict:
-                latest[entry.album_id] = (week, entry.verdict)
+                latest[entry.album_id] = (session, entry.verdict)
     found = [
-        Heavy(album_id, week.number, week.starts_on)
-        for album_id, (week, verdict) in latest.items()
-        if verdict == "heavy"
+        Heavy(album_id, r.day_label(session.starts_on), session.starts_on)
+        for album_id, (session, verdict) in latest.items()
+        if verdict == "favourite"
         and album_id in desk.albums
         and not desk.albums[album_id].kicked
     ]
@@ -55,15 +55,16 @@ def heavy(desk: r.Desk) -> list[Heavy]:
 
 
 def logged(desk: r.Desk) -> set[str]:
-    """Every album on any week's log, open or closed, or rated on a day."""
-    weeks = {e.album_id for w in desk.weeks for e in w.entries}
-    return weeks | {e.album_id for d in desk.days for e in d.entries}
+    """Every album in any session, open or closed."""
+    return {e.album_id for s in desk.sessions for e in s.entries}
 
 
 def pulled_artists(desk: r.Desk) -> set[str]:
     """Artist IDs whose latest verdict is Pulled."""
     history = r.history(desk)
-    return {a for a, mark in history.artist_verdict.items() if mark.verdict == "pulled"}
+    return {
+        a for a, mark in history.artist_verdict.items() if mark.verdict == "not_for_me"
+    }
 
 
 class Dated(Protocol):
@@ -118,7 +119,7 @@ def fit(text: str) -> str:
 
 
 def _marked(title: str, start: Heavy) -> str:
-    return f"{title}, which you marked Heavy in week {start.week}"
+    return f"{title}, which you marked Favourite on {start.on}"
 
 
 def label_reason(
@@ -131,7 +132,7 @@ def label_reason(
     when = f", {year}" if year else ""
     return fit(
         f"{label}{when}: the same label as {title} ({heavy_year}), "
-        f"which you marked Heavy in week {start.week}."
+        f"which you marked Favourite on {start.on}."
     )
 
 
@@ -164,16 +165,14 @@ def player_reason(name: str, role: str, title: str, start: Heavy) -> str:
         "vocals": f"sang on {title}",
         "plays": f"played on {title}",
     }.get(role, f"played {_role(role)} on {title}")
-    return fit(
-        f"Led by {name}, who {did}, which you marked Heavy in week {start.week}."
-    )
+    return fit(f"Led by {name}, who {did}, which you marked Favourite on {start.on}.")
 
 
 def similar_reason(name: str, heavy_artist: str, title: str, start: Heavy) -> str:
     return fit(
         f"{name} is played in the same listening sessions as {heavy_artist} "
-        f"(ListenBrainz). You marked {heavy_artist}'s {title} Heavy in week "
-        f"{start.week}."
+        f"(ListenBrainz). You marked {heavy_artist}'s {title} Favourite on "
+        f"{start.on}."
     )
 
 

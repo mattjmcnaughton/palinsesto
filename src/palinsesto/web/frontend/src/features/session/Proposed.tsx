@@ -20,7 +20,7 @@ export const sourceOf = (p: Proposal) => SOURCE[p.trail ?? p.interface] ?? "Prop
 export function trailSummary(run: TrailRun | null): string | null {
   if (!run) return null;
   const { followed = 0, drafted = 0 } = run.counts;
-  const did = `${drafted} ${drafted === 1 ? "proposal" : "proposals"} drafted from ${followed} Heavy ${
+  const did = `${drafted} ${drafted === 1 ? "proposal" : "proposals"} drafted from ${followed} Favourite ${
     followed === 1 ? "album" : "albums"
   }`;
   switch (run.state) {
@@ -28,7 +28,7 @@ export function trailSummary(run: TrailRun | null): string | null {
     case "running":
       return followed ? `Following trails: ${did} so far.` : "Following trails.";
     case "succeeded":
-      return followed ? `${did}.` : "No new trails. Mark albums Heavy in the aircheck first.";
+      return followed ? `${did}.` : "No new trails. Mark albums Favourite in the aircheck first.";
     case "cancelled":
       return "Stopped. Picks already drafted stay.";
     case "failed":
@@ -140,9 +140,9 @@ export function Proposed() {
             type="button"
             className="btn sm"
             disabled={busy}
-            onClick={() => act("POST", "/trails", {}, "Following trails from Heavy rotation.")}
+            onClick={() => act("POST", "/trails", {}, "Following trails from Favourites.")}
           >
-            Follow trails from Heavy rotation
+            Follow trails from Favourites
           </button>
         )}
         {summary && <span className="hint">{summary}</span>}

@@ -2,8 +2,8 @@
 
 Pure. A template is free text with date tokens, such as "YYYY-MM-DD-weekly".
 A token counts only where its whole word is made of tokens, so "YYYYMMDD" and
-"D MMM" are dates while "Mix", "DJ" and "Weekly" stay as written. A weekly
-playlist is named for the Monday its week starts; a daily one for its day.
+"D MMM" are dates while "Mix", "DJ" and "Weekly" stay as written. A session's
+playlist is named for its day.
 """
 
 import re
@@ -11,9 +11,12 @@ from datetime import date
 
 from palinsesto.domains.rotation import MONTHS
 
-DEFAULTS = {
+DEFAULT = "Palinsesto, dddd DD MMM YYYY"
+# Templates from before spin sessions, when weeks and days had their own. Library
+# sync still skips playlists named by them.
+LEGACY = {
     "weekly": "Palinsesto, week W (from D MMM)",
-    "daily": "Palinsesto, dddd DD MMM YYYY",
+    "daily": DEFAULT,
 }
 TEMPLATE_LIMIT = 100
 WEEKDAYS = (
@@ -83,6 +86,17 @@ def parts(template: str) -> list[tuple[str, bool]]:
         at = match.end()
     pieces.append((template[at:], False))
     return [p for p in pieces if p[0]]
+
+
+def session_template(stored: dict) -> str:
+    """The owner's template for session playlists; one saved for daily mixes
+    carries over."""
+    return stored.get("session") or stored.get("daily") or DEFAULT
+
+
+def every_template(stored: dict) -> list[str]:
+    """Every template a Palinsesto playlist may have been named with."""
+    return list(dict.fromkeys([*stored.values(), *LEGACY.values(), DEFAULT]))
 
 
 def has_token(template: str) -> bool:

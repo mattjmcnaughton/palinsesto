@@ -33,29 +33,29 @@ const FIELDS: {
   },
   {
     key: "min_currents",
-    label: "Currents each week",
+    label: "New releases each session",
     help: "New releases by your artists",
     min: 0,
     max: 10,
   },
   {
     key: "min_first_plays",
-    label: "First plays each week",
+    label: "First plays each session",
     help: "Artists never logged",
     min: 0,
     max: 10,
   },
   {
     key: "min_gold",
-    label: "Gold each week",
-    help: "Old favourites",
+    label: "Favourites each session",
+    help: "Albums you marked Favourite",
     min: 0,
     max: 10,
   },
   {
     key: "max_genre_share",
     label: "Largest genre share",
-    help: "Percent of the week",
+    help: "Percent of the session",
     min: 10,
     max: 100,
     step: 5,
@@ -63,15 +63,15 @@ const FIELDS: {
   },
   {
     key: "gold_cooldown_weeks",
-    label: "Gold cooldown",
+    label: "Favourite cooldown",
     help: "Weeks off the log",
     min: 1,
     max: 52,
   },
   {
     key: "current_window_days",
-    label: "Currents window",
-    help: "Days a release stays current",
+    label: "New release window",
+    help: "Days a release stays new",
     min: 7,
     max: 90,
   },
@@ -98,8 +98,8 @@ export function SettingsView() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(desk.policy);
 
   const exportJson = () => {
-    const { artists, albums, weeks } = desk;
-    const blob = new Blob([JSON.stringify({ artists, albums, weeks }, null, 2)], {
+    const { artists, albums, spin_sessions } = desk;
+    const blob = new Blob([JSON.stringify({ artists, albums, spin_sessions }, null, 2)], {
       type: "application/json",
     });
     const a = document.createElement("a");
@@ -156,7 +156,7 @@ export function SettingsView() {
                 checked={draft.no_repeat_artist}
                 onChange={(e) => setDraft({ ...draft, no_repeat_artist: e.target.checked })}
               />
-              <span className="fl">No artist twice in one week</span>
+              <span className="fl">No artist twice in one session</span>
             </label>
           </div>
           <div className="row-btns pad-top">

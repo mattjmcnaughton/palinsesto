@@ -1,4 +1,4 @@
-"""Read a Workspace's catalog and weeks; write catalog records."""
+"""Read a Workspace's catalog and spin sessions; write catalog records."""
 
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -6,11 +6,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, insert, select
 
-from palinsesto.domains import playlist_names as names
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.connections import connections
-from palinsesto.models.weeks import daily_mixes, log_entries, weeks
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 
 
 def today_in(time_zone: str, now: datetime) -> date:
@@ -37,7 +36,7 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str]:
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return mix_settings_of(mix, policy), {**names.DEFAULTS, **stored}, time_zone
+    return mix_settings_of(mix, policy), stored, time_zone
 
 
 async def mix_settings(session, workspace_id: int) -> dict:
@@ -45,6 +44,7 @@ async def mix_settings(session, workspace_id: int) -> dict:
 
 
 async def playlist_names(session, workspace_id: int) -> dict:
+    """The stored templates, old ones included (domains/playlist_names)."""
     return (await settings(session, workspace_id))[1]
 
 
@@ -72,7 +72,7 @@ def mix_settings_of(stored: dict, policy: dict) -> dict:
 
 
 def slots_of(row) -> dict:
-    """The pinned opener and closer of a week or daily mix, as album UUIDs."""
+    """The pinned opener and closer of a session, as album UUIDs."""
     return {
         slot: row[f"{slot}_album_id"] and str(row[f"{slot}_album_id"])
         for slot in ("opener", "closer")
@@ -122,22 +122,27 @@ async def load(session, workspace_id: int) -> dict:
     for c in credit_rows:
         credited.setdefault(c["album_id"], []).append(artist_uuid[c["artist_id"]])
 
-    week_rows = await rows(
+    # The open session last; the log book in air order before it.
+    session_rows = await rows(
         session,
-        select(weeks)
-        .where(weeks.c.workspace_id == workspace_id)
-        .order_by(weeks.c.starts_on),
+        select(spin_sessions)
+        .where(spin_sessions.c.workspace_id == workspace_id)
+        .order_by(
+            spin_sessions.c.closed_at.is_(None),
+            spin_sessions.c.starts_on,
+            spin_sessions.c.id,
+        ),
     )
     entry_rows = await rows(
         session,
-        select(log_entries)
-        .join(weeks, weeks.c.id == log_entries.c.week_id)
-        .where(weeks.c.workspace_id == workspace_id)
-        .order_by(log_entries.c.position),
+        select(spin_entries)
+        .join(spin_sessions, spin_sessions.c.id == spin_entries.c.session_id)
+        .where(spin_sessions.c.workspace_id == workspace_id)
+        .order_by(spin_entries.c.position),
     )
-    entries_by_week: dict[int, list] = {}
+    entries_by_session: dict[int, list] = {}
     for e in entry_rows:
-        entries_by_week.setdefault(e["week_id"], []).append(e)
+        entries_by_session.setdefault(e["session_id"], []).append(e)
     connection = (
         (
             await session.execute(
@@ -179,23 +184,13 @@ async def load(session, workspace_id: int) -> dict:
         },
         "mix_settings": mix,
         "playlist_names": named,
-        "daily": {
-            m["day"].isoformat(): {
-                "album_ids": [str(a) for a in m["album_ids"]],
-                "sent": m["sent"],
-                "marks": m["marks"],
-                **slots_of(m),
-            }
-            for m in await rows(
-                session,
-                select(daily_mixes).where(daily_mixes.c.workspace_id == workspace_id),
-            )
-        },
-        "weeks": [
+        "spin_sessions": [
             {
                 "id": str(w["uuid"]),
                 "starts_on": w["starts_on"].isoformat(),
+                "name": w["name"],
                 "closed": w["closed_at"] is not None,
+                "finalized": w["finalized_at"] is not None,
                 "sent": w["sent"],
                 "skipped": [str(s) for s in w["skipped"]],
                 "brief": w["brief"],
@@ -209,10 +204,10 @@ async def load(session, workspace_id: int) -> dict:
                         "note": e["note"],
                         "feature": e["feature"],
                     }
-                    for e in entries_by_week.get(w["id"], [])
+                    for e in entries_by_session.get(w["id"], [])
                 ],
             }
-            for w in week_rows
+            for w in session_rows
         ],
         "connection": connection,
     }
@@ -226,12 +221,13 @@ async def album_id(session, workspace_id: int, album_uuid: UUID) -> int | None:
     )
 
 
-async def open_week(session, workspace_id: int):
+async def open_session(session, workspace_id: int):
     return (
         (
             await session.execute(
-                select(weeks).where(
-                    weeks.c.workspace_id == workspace_id, weeks.c.closed_at.is_(None)
+                select(spin_sessions).where(
+                    spin_sessions.c.workspace_id == workspace_id,
+                    spin_sessions.c.closed_at.is_(None),
                 )
             )
         )

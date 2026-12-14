@@ -72,8 +72,8 @@ def test_the_producer_proposes_and_only_the_owner_applies():
         album = card["album_id"]
         assert picks(desk) == {album: "From your Library. Never logged."}
         # A Pick keeps its lane and sourced reason on the log.
-        desk = await h.call("POST", "/log/entries", json={"album_id": album})
-        entry = desk["weeks"][-1]["entries"][-1]
+        desk = await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        entry = desk["spin_sessions"][-1]["entries"][-1]
         assert (entry["lane"], entry["reason"]) == (
             "pick",
             "From your Library. Never logged.",
@@ -279,15 +279,19 @@ def test_a_real_model_needs_the_users_own_provisioned_key():
     run(scenario)
 
 
-def test_the_weeks_brief_reaches_the_producer_and_stays_with_its_week():
+def test_the_sessions_brief_reaches_the_producer_and_stays_with_it():
     async def scenario(h):
         desk = await ready(h)
-        week = desk["current_week_id"]
+        session_id = desk["open_spin_session_id"]
         desk = await h.call(
-            "PUT", "/log/brief", json={"brief": "  long drives,\n nothing after 1990 "}
+            "PUT",
+            "/spin-session/brief",
+            json={"brief": "  long drives,\n nothing after 1990 "},
         )
-        assert desk["weeks"][-1]["brief"] == "long drives, nothing after 1990"
-        await h.call("PUT", "/log/brief", json={"brief": "x" * 201}, status=422)
+        assert desk["spin_sessions"][-1]["brief"] == "long drives, nothing after 1990"
+        await h.call(
+            "PUT", "/spin-session/brief", json={"brief": "x" * 201}, status=422
+        )
 
         events = await say(h, "[tool read_desk {}]")
         [reply] = [d["text"] for name, d in events if name == "delta"]
@@ -295,13 +299,13 @@ def test_the_weeks_brief_reaches_the_producer_and_stays_with_its_week():
             "owner_text": "long drives, nothing after 1990"
         }
 
-        # Closing the week keeps its brief in the log book; the next starts blank.
+        # Closing the session keeps its brief in the log book; the next starts blank.
         album = desk["candidates"][0]["album_id"]
-        await h.call("POST", "/log/entries", json={"album_id": album})
-        desk = await h.call("POST", "/log/close")
-        closed = next(w for w in desk["weeks"] if w["id"] == week)
+        await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        desk = await h.call("POST", "/spin-session/next")
+        closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
         assert closed["brief"] == "long drives, nothing after 1990"
-        assert desk["weeks"][-1]["brief"] == ""
+        assert desk["spin_sessions"][-1]["brief"] == ""
 
     run(scenario)
 

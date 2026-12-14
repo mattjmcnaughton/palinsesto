@@ -11,7 +11,7 @@ export const Route = createRootRoute({ component: Root, notFoundComponent: () =>
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [first, second] = path.replace(/^\//, "").split("/");
-  const screen: Screen = ROUTES.find((s) => s === first) ?? "daily";
+  const screen: Screen = ROUTES.find((s) => s === first) ?? "session";
   return <App screen={screen} albumId={screen === "library" ? second : undefined} />;
 }
 

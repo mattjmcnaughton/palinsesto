@@ -9,14 +9,16 @@ from palinsesto.domains.playlist_names import TEMPLATE_LIMIT, has_token
 
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
-Verdict = Literal["heavy", "keep", "neutral", "pulled"]
+Verdict = Literal["favourite", "keep", "neutral", "not_for_me"]
 
 
 class AlbumRef(BaseModel):
     album_id: UUID
 
 
-class DailyMixInput(BaseModel):
+class LineupInput(BaseModel):
+    """The session's whole lineup, in order."""
+
     album_ids: list[UUID] = Field(max_length=100)
     # The pinned opener and closer. Leave both out to keep the stored pins.
     opener: UUID | None = None
@@ -28,8 +30,12 @@ class DailyMixInput(BaseModel):
         return {"opener": self.opener, "closer": self.closer}
 
 
+class FinalInput(BaseModel):
+    final: bool
+
+
 class OrderInput(BaseModel):
-    """The open week's whole log in a new air order, with its pins."""
+    """The session's whole lineup in a new air order, with its pins."""
 
     album_ids: list[UUID] = Field(max_length=100)
     opener: UUID | None = None
@@ -46,23 +52,11 @@ class SequenceInput(BaseModel):
     album_ids: list[UUID] = Field(min_length=2, max_length=MAX_SEQUENCE)
     opener: UUID | None = None
     closer: UUID | None = None
-    # True for the open week's log, whose Features stay together.
-    log: bool = False
-
-
-class RefineTurn(BaseModel):
-    role: Literal["owner", "producer"]
-    text: str = Field(max_length=1500)
 
 
 class RefineInput(BaseModel):
-    """One turn of Refine: the lineup as it stands now, its pins, the earlier
-    turns and the owner's new message."""
+    """The owner's next message in the open session's Refine conversation."""
 
-    album_ids: list[UUID] = Field(min_length=1, max_length=MAX_SEQUENCE)
-    opener: UUID | None = None
-    closer: UUID | None = None
-    history: list[RefineTurn] = Field(default_factory=list, max_length=40)
     message: str = Field(min_length=1, max_length=300)
 
     @field_validator("message")
@@ -87,13 +81,12 @@ class MixSettingsInput(BaseModel):
 class PlaylistNamesInput(BaseModel):
     """Name templates for sent playlists (domains/playlist_names)."""
 
-    weekly: str = Field(max_length=TEMPLATE_LIMIT)
-    daily: str = Field(max_length=TEMPLATE_LIMIT)
+    session: str = Field(max_length=TEMPLATE_LIMIT)
 
-    @field_validator("weekly", "daily")
+    @field_validator("session")
     @classmethod
     def dated(cls, value: str) -> str:
-        # One line; each name needs a date so every week and day gets its own.
+        # One line; each name needs a date so every session gets its own.
         value = " ".join(value.split())
         if not has_token(value):
             raise ValueError("Use at least one date token, such as YYYY or DD.")
@@ -172,3 +165,5 @@ class ScheduleInput(BaseModel):
     enabled: bool
     days: list[Annotated[int, Field(ge=0, le=6)]] = Field(max_length=7)
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # New session only: when to finalize and send that day's session, if at all.
+    send_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

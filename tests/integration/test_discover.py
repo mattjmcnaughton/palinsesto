@@ -12,12 +12,12 @@ from datetime import date, timedelta
 from palinsesto.integrations import spotify as spotify_client
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
-from tests.integration.test_trails import heavy_week
+from tests.integration.test_trails import heavy_session
 
 
 def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
     async def scenario(h):
-        titles, number = await heavy_week(h)
+        titles, marked = await heavy_session(h)
         recent = (date.today() - timedelta(days=30)).isoformat()
         h.sources.released["Night Ferry"] = recent
         h.sources.extra += [
@@ -48,7 +48,7 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         )
         assert bloom["reason"] == (
             "ListenBrainz listeners play Juniper Static alongside Marisol Vane, "
-            f"whom you marked Heavy in week {number}."
+            f"whom you marked Favourite on {marked}."
         )
         assert bloom["source"] == "ListenBrainz"
 
@@ -115,11 +115,13 @@ def test_discover_never_shows_an_artist_marked_pulled(monkeypatch):
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         ferry = next(a["id"] for a in desk["albums"].values())
-        week = desk["current_week_id"]
-        await h.call("POST", "/log/entries", json={"album_id": ferry})
-        await h.call("POST", "/log/close")
+        session_id = desk["open_spin_session_id"]
+        await h.call("POST", "/spin-session/entries", json={"album_id": ferry})
+        await h.call("POST", "/spin-session/next")
         await h.call(
-            "PATCH", f"/weeks/{week}/entries/{ferry}", json={"verdict": "pulled"}
+            "PATCH",
+            f"/spin-sessions/{session_id}/entries/{ferry}",
+            json={"verdict": "not_for_me"},
         )
         # The web search finds a new album by Calder Moss, whom the owner pulled.
         h.sources.extra.append(("Ferry Lights", ["Calder Moss"], 100, []))
@@ -147,7 +149,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
         from palinsesto.services import stub_model
         from tests.fakes import music_sources
 
-        await heavy_week(h)
+        await heavy_session(h)
         h.sources.released["Night Ferry"] = (
             date.today() - timedelta(days=30)
         ).isoformat()
@@ -199,10 +201,10 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
         album = next(a for a in desk["albums"].values() if a["title"] == "Old Ferry")
         assert "spotify" in {link["service"] for link in album["links"]}
         assert desk["up_next"] == [album["id"]]
-        today = date.today().isoformat()
-        desk = await h.call("PUT", f"/daily/{today}", json={"album_ids": [album["id"]]})
+        lineup = "/spin-session/lineup"
+        desk = await h.call("PUT", lineup, json={"album_ids": [album["id"]]})
         assert desk["up_next"] == []
-        desk = await h.call("PUT", f"/daily/{today}", json={"album_ids": []})
+        desk = await h.call("PUT", lineup, json={"album_ids": []})
         assert desk["up_next"] == [album["id"]]
         desk = await h.call("DELETE", f"/discover/up-next/{album['id']}")
         assert desk["up_next"] == []
@@ -213,7 +215,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
 
 def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
     async def scenario(h):
-        await heavy_week(h)
+        await heavy_session(h)
         h.sources.released["Night Ferry"] = (
             date.today() - timedelta(days=30)
         ).isoformat()

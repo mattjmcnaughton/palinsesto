@@ -59,6 +59,14 @@
   border: 1px solid var(--rule);
   border-bottom-left-radius: 4px;
 }
+.refine .turns > [data-state="pending"] p {
+  color: var(--muted);
+  font-style: italic;
+}
+.refine .turns > [data-state="failed"] {
+  border-color: var(--error);
+  color: var(--error);
+}
 .refine .turns h4 {
   margin: 8px 0 4px;
   font-size: 12px;
@@ -102,21 +110,18 @@
   font-size: 12.5px;
   color: var(--muted);
 }
-.refine .cost {
-  margin-left: auto;
-}
-/* The daily page resets its buttons; Refine's are the shared pills. */
-.daily .refine .btn {
+/* Refine's buttons are the shared pills, sized for the session page. */
+.spin .refine .btn {
   padding: 0 15px;
   border: 1px solid var(--rule);
   background: var(--surface);
 }
-.daily .refine .btn.primary {
+.spin .refine .btn.primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
 }
-.daily .refine > .btn {
+.spin .refine > .btn {
   width: 100%;
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);

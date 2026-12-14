@@ -10,23 +10,22 @@ from sqlalchemy import event, insert, select
 
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
-from palinsesto.models.weeks import log_entries, weeks
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from tests.integration.test_desk_api import run
 
 BUDGET = {
     "GET /api/auth/session": 3,
-    # Two fixed reads for daily mixes and Workspace tuning, one for the
-    # Producer's Picks and one for the drafted Picks in the Picks lane,
-    # regardless of size.
-    "GET /desk": 16,
-    "POST /log/move": 21,
-    "DELETE /log/entries": 22,
+    # A fixed read for Workspace tuning, one for the Producer's Picks and one
+    # for the drafted Picks in the Picks lane, regardless of size.
+    "GET /desk": 15,
+    "POST /session/move": 20,
+    "DELETE /session/entries": 21,
 }
 
 
-async def seed(h, closed_weeks: int, per_week: int) -> None:
+async def seed(h, closed: int, per_session: int) -> None:
     """A synthetic desk: closed weeks in the log book and a full open week."""
-    n_albums = (closed_weeks + 1) * per_week
+    n_albums = (closed + 1) * per_session
     async with h.sessions() as db, db.begin():
         ws = await db.scalar(
             select(workspaces.c.id).where(workspaces.c.uuid == h.workspace)
@@ -74,38 +73,40 @@ async def seed(h, closed_weeks: int, per_week: int) -> None:
         monday = today - timedelta(days=today.weekday())
         week_ids = (
             await db.execute(
-                insert(weeks).returning(weeks.c.id),
+                insert(spin_sessions).returning(spin_sessions.c.id),
                 [
                     {
                         "workspace_id": ws,
-                        "starts_on": monday - timedelta(weeks=closed_weeks - k),
-                        "closed_at": None if k == closed_weeks else datetime.now(UTC),
+                        "starts_on": monday - timedelta(weeks=closed - k),
+                        "closed_at": None if k == closed else datetime.now(UTC),
                     }
-                    for k in range(closed_weeks + 1)
+                    for k in range(closed + 1)
                 ],
             )
         ).scalars()
         await db.execute(
-            insert(log_entries),
+            insert(spin_entries),
             [
                 {
-                    "week_id": w,
-                    "album_id": album_ids[k * per_week + p],
+                    "session_id": w,
+                    "album_id": album_ids[k * per_session + p],
                     "position": p,
                     "lane": "manual",
                     "reason": "Added by hand.",
                 }
                 for k, w in enumerate(week_ids)
-                for p in range(per_week)
+                for p in range(per_session)
             ],
         )
 
 
-async def costs(h, closed_weeks: int, per_week: int) -> dict[str, int]:
+async def costs(h, closed: int, per_session: int) -> dict[str, int]:
     await h.provision()
     await h.sign_in()
-    await seed(h, closed_weeks, per_week)
-    first = (await h.call("GET", "/desk"))["weeks"][-1]["entries"][0]["album_id"]
+    await seed(h, closed, per_session)
+    first = (await h.call("GET", "/desk"))["spin_sessions"][-1]["entries"][0][
+        "album_id"
+    ]
     statements = 0
 
     def count(*_):
@@ -115,10 +116,12 @@ async def costs(h, closed_weeks: int, per_week: int) -> dict[str, int]:
     requests = {
         "GET /api/auth/session": lambda: h.browser.get("/api/auth/session"),
         "GET /desk": lambda: h.call("GET", "/desk"),
-        "POST /log/move": lambda: h.call(
-            "POST", "/log/move", json={"album_id": first, "to": per_week}
+        "POST /session/move": lambda: h.call(
+            "POST", "/spin-session/move", json={"album_id": first, "to": per_session}
         ),
-        "DELETE /log/entries": lambda: h.call("DELETE", f"/log/entries/{first}"),
+        "DELETE /session/entries": lambda: h.call(
+            "DELETE", f"/spin-session/entries/{first}"
+        ),
     }
     found = {}
     event.listen(h.engine.sync_engine, "before_cursor_execute", count)
@@ -134,10 +137,10 @@ def test_statements_per_request_do_not_grow_with_history():
     found = {}
 
     async def small(h):
-        found["small"] = await costs(h, closed_weeks=1, per_week=3)
+        found["small"] = await costs(h, closed=1, per_session=3)
 
     async def large(h):
-        found["large"] = await costs(h, closed_weeks=30, per_week=12)
+        found["large"] = await costs(h, closed=30, per_session=12)
 
     run(small)
     run(large)

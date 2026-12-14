@@ -36,7 +36,7 @@ Answer with up to eight albums you found on a page. For each: the main \
 artist, the album title, its year, one sentence on why it fits that names the \
 page's publication and ties it to an album the owner liked, such as \
 "The Quietus calls it spiritual jazz with strings, like Paper Harbour, which \
-you marked Heavy.", the publication's name, and the page URL. Only use URLs \
+you marked Favourite.", the publication's name, and the page URL. Only use URLs \
 from your search results.
 
 Only when there is an <ask>: set from_year and to_year to the years it names, \

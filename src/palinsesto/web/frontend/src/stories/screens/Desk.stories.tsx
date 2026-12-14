@@ -14,14 +14,15 @@ import {
   mockApi,
   prepSheet,
   producer,
-  refineAnswer,
-  refineDraft,
+  refineTalk,
   sequenceDraft,
   withAircheck,
-  withCurrentWeek,
-  withDailyMix,
   withFeature,
+  withFinalized,
   withKicked,
+  withLineup,
+  withOpenSession,
+  withSent,
   withTagging,
   withTrailPicks,
   withUpNext,
@@ -32,7 +33,7 @@ import {
 const meta = {
   title: "Screens/Desk",
   component: App,
-  args: { screen: "log" },
+  args: { screen: "session" },
   decorators: [
     (Story) => (
       <QueryClientProvider
@@ -55,37 +56,41 @@ export const ClickThrough: Story = {
     return <RouterProvider router={router} />;
   },
 };
-export const DailyMix: Story = { args: { screen: "daily" } };
-/** Today's mix with an opener pinned and a jazz run the lamp flags. */
-export const DailyMixAirOrder: Story = {
-  args: { screen: "daily" },
-  parameters: { msw: mockApi({ desk: withDailyMix() }) },
+/** The open session before Generate: Tune and Generate, or albums from the crate. */
+export const SessionEmpty: Story = {
+  parameters: { msw: mockApi({ desk: withOpenSession((s) => ({ ...s, entries: [] })) }) },
 };
-/** Refine on today's mix: a revision, then a question about one pick. */
-export const DailyMixRefined: Story = {
-  args: { screen: "daily" },
-  parameters: {
-    msw: (() => {
-      let turn = 0;
-      return mockApi({
-        desk: withDailyMix(),
-        writes: {
-          "/refine": () => HttpResponse.json(turn++ ? refineAnswer() : refineDraft()),
-        },
-      });
-    })(),
+/** Generated from Tune: reasons under each album, an opener pinned, a jazz run flagged. */
+export const Session: Story = { parameters: { msw: mockApi({ desk: withLineup() }) } };
+const producerTab = () => localStorage.setItem("palinsesto-session-panel", "producer");
+/** Refine with the Producer, read back from the server: a revision to use,
+ *  then a question answered. Why? on a row asks the next one. */
+export const SessionRefined: Story = {
+  beforeEach: () => {
+    producerTab();
+    return () => localStorage.removeItem("palinsesto-session-panel");
   },
+  parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk() }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Refine" }));
-    const field = canvas.getByLabelText("Message the Producer");
-    await userEvent.type(field, "less jazz{Enter}");
     await expect(await canvas.findByText("Use this lineup")).toBeInTheDocument();
-    await userEvent.type(field, "why the second one?{Enter}");
-    await expect(await canvas.findByText(/Gold record/)).toBeInTheDocument();
+    const [, why] = canvas.getAllByRole("button", { name: /^Why / });
+    await userEvent.click(why);
+    await expect(await canvas.findByText("Here's my answer.")).toBeInTheDocument();
   },
 };
-export const Log: Story = {};
+/** Back on the screen while the Producer is still answering. */
+export const SessionRefining: Story = {
+  beforeEach: () => {
+    producerTab();
+    return () => localStorage.removeItem("palinsesto-session-panel");
+  },
+  parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk(true) }) },
+};
+/** Finalized: the lineup locked beside the show sheet, Reopen and Send. */
+export const SessionFinal: Story = { parameters: { msw: mockApi({ desk: withFinalized() }) } };
+/** Sent: on air, Open in Spotify and Start next session. */
+export const SessionSent: Story = { parameters: { msw: mockApi({ desk: withSent() }) } };
 /** Discover: one new album at a time, Not for me or Interested, with Up next below. */
 export const Discover: Story = {
   args: { screen: "discover" },
@@ -100,9 +105,12 @@ export const DiscoverFinding: Story = {
   parameters: { msw: mockApi({ discover: discoverFinding }) },
 };
 /** Sequence pressed: the Producer's draft with a segue line and energy per album. */
-export const LogSequenced: Story = {
+export const SessionSequenced: Story = {
   parameters: {
-    msw: mockApi({ writes: { "/sequence": () => HttpResponse.json(sequenceDraft()) } }),
+    msw: mockApi({
+      desk: withLineup(),
+      writes: { "/sequence": () => HttpResponse.json(sequenceDraft()) },
+    }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -110,22 +118,25 @@ export const LogSequenced: Story = {
     await expect(await canvas.findByText("Use this order")).toBeInTheDocument();
   },
 };
-/** Drafted Picks waiting in the Picks lane, from Trails and the Producer. */
-export const LogTrailPicks: Story = {
+/** Drafted Picks waiting under the crate's Picks filter, from Trails and the Producer. */
+export const SessionTrailPicks: Story = {
   parameters: { msw: mockApi({ desk: withTrailPicks() }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Picks" }));
+  },
 };
-/** A Feature on the log: two albums under one title, moved and pulled together. */
-export const LogFeature: Story = {
+/** A Feature on the lineup: two albums under one title. */
+export const SessionFeature: Story = {
   parameters: { msw: mockApi({ desk: withFeature() }) },
 };
 export const LogBook: Story = { args: { screen: "book" } };
-/** The ratings book with an artist and a genre wearing out, and rated daily mixes. */
+/** The ratings book with an artist and a genre wearing out. */
 export const LogBookWearingOut: Story = {
   args: { screen: "book" },
   parameters: { msw: mockApi({ desk: withWornRatings() }) },
 };
-/** After a week closes: the latest closed week and this week's sent daily mixes,
- *  some rated. The header lamp stays amber until every album has a verdict. */
+/** The latest closed week and two sessions sent since, some rated. The header lamp stays amber until every album has a verdict. */
 export const Aircheck: Story = {
   args: { screen: "aircheck" },
   parameters: { msw: mockApi({ desk: withAircheck() }) },
@@ -153,8 +164,7 @@ export const LibraryKicked: Story = {
   },
 };
 /** Kick out pressed on a crate sleeve: how long it stays out. */
-export const DailyMixKickOut: Story = {
-  args: { screen: "daily" },
+export const SessionKickOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [first] = await canvas.findAllByRole("button", { name: /^Kick out / });
@@ -172,8 +182,8 @@ export const SettingsTagging: Story = {
     }),
   },
 };
-/** Genres beyond the original seven on the clock, the log and the meter bridge. */
-export const LogWithNewGenres: Story = {
+/** Genres beyond the original seven on the lineup and the crate. */
+export const SessionWithNewGenres: Story = {
   parameters: {
     msw: mockApi({
       desk: withTagging({
@@ -190,9 +200,12 @@ const openProducer: Story["play"] = async ({ canvasElement }) => {
   await userEvent.click(await canvas.findByRole("button", { name: /Producer/ }));
   await expect(await canvas.findByRole("complementary", { name: "Producer" })).toBeVisible();
 };
-const briefed = withCurrentWeek((w) => ({ ...w, brief: "Long drives, nothing after 1990" }));
-/** The week's brief under the Program log header. */
-export const LogWithBrief: Story = { parameters: { msw: mockApi({ desk: briefed }) } };
+const briefed = withOpenSession(
+  (w) => ({ ...w, brief: "Long drives, nothing after 1990" }),
+  withLineup(),
+);
+/** The session's brief on its poster. */
+export const SessionWithBrief: Story = { parameters: { msw: mockApi({ desk: briefed }) } };
 /** The brief at the top of the Producer drawer, which reads it each turn. */
 export const ProducerWithBrief: Story = {
   parameters: { msw: mockApi({ desk: briefed, conversation }) },
@@ -230,7 +243,7 @@ export const ProducerNoKey: Story = {
   parameters: { msw: mockApi({ producer: { ...producer, model_key: { state: "missing" } } }) },
   play: openProducer,
 };
-/** A new Workspace: nothing in the catalog and Dead air on the log. */
+/** A new Workspace: nothing in the catalog and nothing to generate from. */
 export const EmptyDesk: Story = {
   parameters: {
     msw: mockApi({
@@ -239,27 +252,22 @@ export const EmptyDesk: Story = {
         albums: {},
         artists: {},
         candidates: [],
-        weeks: [{ ...demoDesk.weeks[demoDesk.weeks.length - 1], entries: [], sent: null }],
+        spin_sessions: [
+          { ...demoDesk.spin_sessions[demoDesk.spin_sessions.length - 1], entries: [], sent: null },
+        ],
         spotify: { state: "not_set_up" },
       },
     }),
   },
 };
-/** The log changed after it was sent, so Send offers to update the playlist. */
+/** Reopened after Send and changed, so Send offers to update the playlist. */
 export const ChangedSinceSent: Story = {
   parameters: {
     msw: mockApi({
-      desk: withCurrentWeek((w) => ({
-        ...w,
-        sent: {
-          at: "2026-11-17T09:00:00+00:00",
-          service: "spotify",
-          playlist_ref: "spotify:playlist:4synthetic0000000000pl",
-          album_ids: w.entries.slice(0, 3).map((e) => e.album_id),
-          tracks: 30,
-          left_out: 0,
-        },
-      })),
+      desk: withOpenSession(
+        (w) => ({ ...w, sent: w.sent && { ...w.sent, album_ids: w.sent.album_ids.slice(0, 3) } }),
+        withSent(),
+      ),
     }),
   },
 };

@@ -374,7 +374,7 @@ main.v-settings {
   grid-template-columns: minmax(0, 1fr);
 }
 /* The desk screens' panes keep their own 16px padding inside the gutter. */
-.app > main:not(.daily) {
+.app > main:not(.spin) {
   padding-inline: max(0px, var(--gutter) - 16px);
 }
 .pane {
@@ -408,7 +408,7 @@ main.v-settings {
 .ph .r {
   margin-left: auto;
 }
-/* The week's brief, under the Program log header (features/log/WeekBrief.tsx). */
+/* The open session's brief (features/session/SessionBrief.tsx). */
 .brief {
   display: flex;
   align-items: baseline;
@@ -1255,7 +1255,7 @@ footer .send {
 /* Log book */
 .wk {
   display: grid;
-  grid-template-columns: 84px 110px 80px 76px 64px minmax(0, 1fr) 16px;
+  grid-template-columns: 136px 96px 80px 76px 64px minmax(0, 1fr) 16px;
   gap: 14px;
   align-items: center;
   height: 44px;
@@ -1288,6 +1288,8 @@ footer .send {
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 .unrated {
   color: var(--warn);
@@ -1386,7 +1388,7 @@ footer .send {
   background: var(--ink);
   color: var(--paper);
 }
-.vs button.pulled[aria-pressed="true"] {
+.vs button.not_for_me[aria-pressed="true"] {
   background: var(--error);
   color: var(--paper);
 }
@@ -2419,6 +2421,17 @@ a.btn {
   font: 500 16px var(--sans);
   font-variant-numeric: tabular-nums;
   outline: none;
+}
+.sched-time label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sched-time input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--accent);
 }
 .sched-time input:focus {
   border-color: var(--accent);

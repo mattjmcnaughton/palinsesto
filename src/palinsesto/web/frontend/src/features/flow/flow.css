@@ -106,12 +106,12 @@
   background: var(--accent-soft);
 }
 /* On the daily mixes the panel sits under the Lineup. */
-.daily .air-order {
+.spin .air-order {
   border-top: 1px solid var(--rule);
   padding: 16px 0 8px;
   margin-top: 8px;
 }
-.daily .air-order h3 {
+.spin .air-order h3 {
   font: 780 20px / 1 var(--sans);
   letter-spacing: -.8px;
 }

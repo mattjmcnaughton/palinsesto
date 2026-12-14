@@ -54,6 +54,8 @@ export interface Week {
   closed: boolean;
   sent: Sent | null;
   skipped: string[];
+  /** One line of mood the Producer reads, or "". */
+  brief: string;
   entries: Entry[];
 }
 export interface Candidate {

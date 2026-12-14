@@ -120,6 +120,7 @@ async def read_desk(context: ToolContext, _: NoInput) -> dict:
     return {
         "week": data["week_numbers"][current["id"]],
         "starts_on": current["starts_on"],
+        "brief": owner_text(current["brief"]),
         "log": [
             _album(data, e["album_id"], lane=e["lane"], reason=untrusted(e["reason"]))
             for e in current["entries"]

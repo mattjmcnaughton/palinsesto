@@ -275,3 +275,30 @@ def test_a_real_model_needs_the_users_own_provisioned_key():
         assert (spend["usd_month"], spend["limit_usd"]) == (1.25, 5)
 
     run(scenario)
+
+
+def test_the_weeks_brief_reaches_the_producer_and_stays_with_its_week():
+    async def scenario(h):
+        desk = await ready(h)
+        week = desk["current_week_id"]
+        desk = await h.call(
+            "PUT", "/log/brief", json={"brief": "  long drives,\n nothing after 1990 "}
+        )
+        assert desk["weeks"][-1]["brief"] == "long drives, nothing after 1990"
+        await h.call("PUT", "/log/brief", json={"brief": "x" * 201}, status=422)
+
+        events = await say(h, "[tool read_desk {}]")
+        [reply] = [d["text"] for name, d in events if name == "delta"]
+        assert json.loads(reply)["brief"] == {
+            "owner_text": "long drives, nothing after 1990"
+        }
+
+        # Closing the week keeps its brief in the log book; the next starts blank.
+        album = desk["candidates"][0]["album_id"]
+        await h.call("POST", "/log/entries", json={"album_id": album})
+        desk = await h.call("POST", "/log/close")
+        closed = next(w for w in desk["weeks"] if w["id"] == week)
+        assert closed["brief"] == "long drives, nothing after 1990"
+        assert desk["weeks"][-1]["brief"] == ""
+
+    run(scenario)

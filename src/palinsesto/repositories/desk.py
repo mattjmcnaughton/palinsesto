@@ -153,6 +153,7 @@ async def load(session, workspace_id: int) -> dict:
                 "closed": w["closed_at"] is not None,
                 "sent": w["sent"],
                 "skipped": [str(s) for s in w["skipped"]],
+                "brief": w["brief"],
                 "entries": [
                     {
                         "album_id": album_uuid[e["album_id"]],

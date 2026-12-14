@@ -1570,6 +1570,7 @@
         "playlist_ref": "spotify:playlist:pKxUxonUHkvafOtQlINopa"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
@@ -1627,6 +1628,7 @@
         "playlist_ref": "spotify:playlist:4PANGZeRQZORuFsnALK5YP"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "5681e59b-a062-5f19-a862-84aeb25e7ac7",
@@ -1684,6 +1686,7 @@
         "playlist_ref": "spotify:playlist:JUNGZGRSVKrE5ArAdKHMLE"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "a2e6a675-2c31-5334-8230-3e014179c610",
@@ -1741,6 +1744,7 @@
         "playlist_ref": "spotify:playlist:YZa9sxIPa5K1K1mb2NAd43"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "f50b9ef7-cdf8-5d60-b208-a2281d741c65",
@@ -1798,6 +1802,7 @@
         "playlist_ref": "spotify:playlist:neny7e5MjqnsVslyVM7unw"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "17c90582-1694-5711-a4f2-f88ecab3d014",
@@ -1854,6 +1859,7 @@
         "playlist_ref": "spotify:playlist:2jwrQLwNobGfgnkLuP4Bal"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "fc952c0c-a4ac-55c9-ae67-13bee0416fcf",
@@ -1903,6 +1909,7 @@
         "playlist_ref": "spotify:playlist:Ho9kj2jKtQjSvejiNOxSJa"
       },
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "bf46f58e-c130-5a7d-9242-65b45db94eea",
@@ -1940,6 +1947,7 @@
       "closed": false,
       "sent": null,
       "skipped": [],
+      "brief": "",
       "entries": [
         {
           "album_id": "a3e0abf8-ac9d-549b-bf40-7f54a403821d",
@@ -1994,11 +2002,12 @@
     }
   ],
   "sync": null,
+  "tagging": null,
   "picks": [
     {
       "album_id": "21825746-d4c7-52f8-aabe-97b2eea90fc2",
       "reason": "Synthetic note: a quiet record for this week's late hours.",
-      "picked_on": "2026-12-13"
+      "picked_on": "2026-12-14"
     }
   ],
   "policy": {

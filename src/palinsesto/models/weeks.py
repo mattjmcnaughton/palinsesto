@@ -38,6 +38,8 @@ weeks = table(
     Column("sent", JSONB),
     # Album UUIDs skipped for this week only.
     Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
+    # One line of mood for the week, such as "long drives, nothing after 1990".
+    Column("brief", Text, nullable=False, server_default=""),
     created_at(),
     UniqueConstraint("workspace_id", "starts_on"),
 )

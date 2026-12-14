@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
@@ -26,6 +26,16 @@ class MixSettingsInput(BaseModel):
     album_length: int = Field(ge=0, le=100)
     track_length: int = Field(ge=0, le=100)
     hours: int = Field(ge=1, le=12)
+
+
+class BriefInput(BaseModel):
+    # One line; newlines and surrounding space are folded away.
+    brief: str = Field(max_length=200)
+
+    @field_validator("brief")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        return " ".join(value.split())
 
 
 class SkipInput(BaseModel):

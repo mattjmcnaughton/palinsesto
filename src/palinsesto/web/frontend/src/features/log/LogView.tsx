@@ -20,6 +20,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { WeekBrief } from "./WeekBrief";
 
 const Icon = {
   up: (
@@ -480,6 +481,7 @@ export function ProgramLog({ sel, setSel }: Selection) {
         </span>
         <span className="r mono">{fmtClock(total)}</span>
       </div>
+      <WeekBrief />
       {wk.entries.length ? (
         <>
           <div className="lr head">

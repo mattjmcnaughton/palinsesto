@@ -30,6 +30,7 @@ Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk 
 | POST | `/log/entries` | `{album_id}` | Add to the open week, with the engine's lane and reason |
 | DELETE | `/log/entries/{album_id}` | | Pull from the open week |
 | POST | `/log/move` | `{album_id, to}` | Reorder |
+| PUT | `/log/brief` | `{brief}` | The open week's brief: one line of mood, up to 200 characters, folded to one line; `""` clears it. The Producer reads it each turn, and `read_desk` returns it. |
 | POST | `/log/skip` | `{album_id}` or `{}` | Skip for this week, or bring every skipped album back |
 | POST | `/log/close` | | Close the open week (409 if empty) and open the next |
 | PATCH | `/weeks/{week_id}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | Verdicts only on closed weeks (409 otherwise) |

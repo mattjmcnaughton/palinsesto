@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchJson } from "../../lib/api";
+import { WeekBrief } from "../log/WeekBrief";
 import { Markdown } from "./Markdown";
 import { sendOnEnter } from "../../lib/composerKeys";
 import { artistNames } from "../../lib/desk";
@@ -135,12 +136,13 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   const missingKey = overview?.model_key.state === "missing" && !overview.provider.includes("test");
   return (
     <>
+      <WeekBrief />
       <div className="producer-log" aria-live="polite">
         {!messages.length && (
           <div className="producer-empty">
             <p>
-              Ask for albums to program. The Producer reads your Library, log book, guidance and
-              memories, and proposes Picks you approve.
+              Ask for albums to program. The Producer reads your Library, log book, guidance, this
+              week's brief and memories, and proposes Picks you approve.
             </p>
             {SUGGESTIONS.map((s) => (
               <button type="button" key={s} onClick={() => void send(s)} disabled={running}>

@@ -438,6 +438,18 @@ def skip(album_uuid: UUID | None):
     return change
 
 
+def set_brief(brief: str):
+    """Set the open week's brief: one line of mood the Producer reads."""
+
+    async def change(session, workspace):
+        week = await repo.open_week(session, workspace["id"])
+        await session.execute(
+            update(weeks).where(weeks.c.id == week["id"]).values(brief=brief)
+        )
+
+    return change
+
+
 def mark_entry(week_uuid: UUID, album_uuid: UUID, values: dict):
     """Set a verdict or note on a log entry in any week."""
 

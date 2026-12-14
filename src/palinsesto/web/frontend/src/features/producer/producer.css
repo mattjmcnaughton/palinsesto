@@ -310,12 +310,48 @@
   background: var(--blue);
   color: var(--paper);
 }
+/* The week's brief (features/log/WeekBrief.tsx), above the conversation. */
+.producer .brief {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 10px 18px 12px;
+  border-bottom: 1px solid var(--p-rule);
+}
+.producer .brief label {
+  color: var(--p-muted);
+  font: inherit;
+  font-weight: 650;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.producer .brief input {
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border: 1px solid var(--p-rule);
+  border-radius: 10px;
+  background: white;
+}
+.producer .brief input::placeholder {
+  color: var(--p-muted);
+  font-weight: 500;
+}
+.producer .brief input:focus {
+  border-color: var(--p-blue);
+}
 @media (max-width: 560px) {
   /* Full screen on a phone, over the Daily mixes tabs below the hero. */
   .producer {
     z-index: 100;
     width: 100vw;
     border-left: 0;
+  }
+  /* 16px keeps iOS from zooming into the field. */
+  .producer .brief input {
+    font-size: 16px;
   }
 }
 

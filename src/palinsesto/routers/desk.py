@@ -12,6 +12,7 @@ from palinsesto.domains.rotation import Policy
 from palinsesto.dtos.desk import (
     AlbumInput,
     AlbumRef,
+    BriefInput,
     DailyMixInput,
     EntryInput,
     MixSettingsInput,
@@ -46,6 +47,11 @@ async def daily(
     return await desk.write(
         session, token, workspace_id, desk.save_daily(day, body.album_ids)
     )
+
+
+@router.put("/log/brief")
+async def brief(workspace_id: UUID, body: BriefInput, session: Session, token: Token):
+    return await desk.write(session, token, workspace_id, desk.set_brief(body.brief))
 
 
 @router.post("/log/entries")

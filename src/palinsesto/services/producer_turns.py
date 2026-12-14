@@ -211,6 +211,7 @@ class ProducerTurns:
                 if week
                 else week_number(desk_repo.monday_of(today)),
                 "guidance": mix.pop("guidance", ""),
+                "brief": week["brief"] if week else "",
                 "sliders": mix,
                 "memories": tuple(m["text"] for m in kept),
                 "web_tools": bool(self.config.producer_web_tools),

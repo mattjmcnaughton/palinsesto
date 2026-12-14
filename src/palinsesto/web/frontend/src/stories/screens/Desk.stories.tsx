@@ -67,6 +67,14 @@ const openProducer: Story["play"] = async ({ canvasElement }) => {
   await userEvent.click(await canvas.findByRole("button", { name: /Producer/ }));
   await expect(await canvas.findByRole("complementary", { name: "Producer" })).toBeVisible();
 };
+const briefed = withCurrentWeek((w) => ({ ...w, brief: "Long drives, nothing after 1990" }));
+/** The week's brief under the Program log header. */
+export const LogWithBrief: Story = { parameters: { msw: mockApi({ desk: briefed }) } };
+/** The brief at the top of the Producer drawer, which reads it each turn. */
+export const ProducerWithBrief: Story = {
+  parameters: { msw: mockApi({ desk: briefed, conversation }) },
+  play: openProducer,
+};
 /** The Producer drawer, fresh: suggestions and the model key it runs on. */
 export const ProducerEmpty: Story = { play: openProducer };
 /** A reply with a drafted Pick and memory waiting for approval. */

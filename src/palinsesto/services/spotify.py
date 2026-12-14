@@ -20,6 +20,12 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains.playlist_names import name_pattern
+from palinsesto.integrations.musicbrainz import (
+    LinkedRelease,
+    MusicBrainz,
+    spotify_release,
+)
+from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import (
     ERRORS,
     SCOPES,
@@ -29,6 +35,7 @@ from palinsesto.integrations.spotify import (
     SpotifyError,
     pkce_pair,
     redirect_problem,
+    released_on,
     spotify_id,
 )
 from palinsesto.models.accounts import workspaces
@@ -63,9 +70,12 @@ OWN_PLAYLIST_PREFIX = "Palinsesto,"
 # Bounds on one sync step, so each finishes well inside its lease.
 TRACK_PAGES_PER_STEP = 10
 ALBUMS_PER_STEP = 20
-# Playlist albums one sync looks up; the rest carry over to the next sync, so
-# a backlog spreads over daily runs instead of one burst Spotify throttles.
-ALBUMS_PER_RUN = 100
+# Playlist albums come from MusicBrainz, matched by their Spotify link and
+# paced at one request a second; MB_ALBUMS_PER_STEP keeps a step short. Only
+# albums MusicBrainz cannot match fall back to Spotify album lookups, at most
+# SPOTIFY_ALBUMS_PER_RUN per sync; the rest carry over to the next sync.
+MB_ALBUMS_PER_STEP = 5
+SPOTIFY_ALBUMS_PER_RUN = 25
 # Seconds between Spotify requests during a sync. Production was throttled
 # at about 1.5 requests a second, so sync stays well under that.
 SYNC_PACE = 0.8
@@ -515,7 +525,9 @@ async def album_uuid(session, album_id) -> UUID:
     return await session.scalar(select(albums.c.uuid).where(albums.c.id == album_id))
 
 
-async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -> UUID:
+async def import_remote(
+    session, workspace_id, album: RemoteAlbum, matched_by, artist_service="spotify"
+) -> UUID:
     """A catalog album for a Spotify album, reusing an existing link. Caller owns
     the transaction. Spotify has no album genres, so a new album starts unsorted."""
     found = await repo.linked(session, workspace_id, "spotify", album.ref)
@@ -552,7 +564,7 @@ async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -
     )
     credited: list[int] = []
     for ref, name in album.artists:
-        artist = await repo.artist_for(session, workspace_id, ref, name)
+        artist = await repo.artist_for(session, workspace_id, ref, name, artist_service)
         if artist not in credited:
             credited.append(artist)
     for position, artist in enumerate(credited):
@@ -573,7 +585,11 @@ async def import_remote(session, workspace_id, album: RemoteAlbum, matched_by) -
     return row["uuid"]
 
 
-def sync_step(connection: SpotifyConnection, pace: float = SYNC_PACE):
+def sync_step(
+    connection: SpotifyConnection,
+    pace: float = SYNC_PACE,
+    musicbrainz: MusicBrainz | None = None,
+):
     """The step handler for SYNC_KIND: read new saved albums, then the owner's
     own playlists that changed, then import every playlist album with enough
     tracks across them.
@@ -592,15 +608,21 @@ def sync_step(connection: SpotifyConnection, pace: float = SYNC_PACE):
     async def step(run: JobRun) -> Step:
         cursor: dict = dict(run.cursor or {"phase": "saved", "offset": 0})
         waits: int = cursor.pop("waits", 0)
-        try:
+
+        async def spotify() -> SpotifyApi:
+            # Only a phase that reads Spotify asks for a token.
             cached = apis.get(run.workspace_id)
             if cached and time.monotonic() - cached[1] < TOKEN_REUSE:
-                api = cached[0]
-            else:
-                api = await connection.workspace_api(run.workspace_id, pace)
-                apis[run.workspace_id] = (api, time.monotonic())
+                return cached[0]
+            api = await connection.workspace_api(run.workspace_id, pace)
+            apis[run.workspace_id] = (api, time.monotonic())
+            return api
+
+        try:
+            if cursor["phase"] == "albums":
+                return await albums_phase(connection, spotify, run, cursor, musicbrainz)
             phase = PHASES[cursor["phase"]]
-            return await phase(connection, api, run, cursor)
+            return await phase(connection, spotify, run, cursor)
         except RejectionError as error:
             code, wait = error.code, None
         except SpotifyError as error:
@@ -653,7 +675,7 @@ async def import_all(connection, run: JobRun, found: list[RemoteAlbum], source):
     return new
 
 
-async def saved_phase(connection, api, run: JobRun, cursor) -> Step:
+async def saved_phase(connection, spotify, run: JobRun, cursor) -> Step:
     """New saved albums, newest first, down to the last sync's high-water mark.
 
     Albums already in the Library cost no further call; only new ones do.
@@ -661,6 +683,7 @@ async def saved_phase(connection, api, run: JobRun, cursor) -> Step:
     async with connection.sessions() as session:
         row = await connection_of(session, run.workspace_id)
     through = row["saved_through"] if row else None
+    api = await spotify()
     found, following, total = await api.saved_albums(cursor["offset"])
     newer = [(at, data) for at, data in found if through is None or at > through]
     async with connection.sessions() as session:
@@ -694,10 +717,11 @@ async def saved_phase(connection, api, run: JobRun, cursor) -> Step:
     )
 
 
-async def playlists_phase(connection, api, run: JobRun, cursor) -> Step:
+async def playlists_phase(connection, spotify, run: JobRun, cursor) -> Step:
     """List the owner's own playlists, leaving out the ones Palinsesto sent,
     and queue only those whose snapshot changed since the last sync."""
     # The owner's Spotify ID, read once per sync and carried in the cursor.
+    api = await spotify()
     me = {"id": cursor.get("me")} if cursor.get("me") else await api.me()
     found, following = await api.playlists(cursor["offset"])
     async with connection.sessions() as session:
@@ -772,13 +796,14 @@ async def playlists_phase(connection, api, run: JobRun, cursor) -> Step:
     )
 
 
-async def tracks_phase(connection, api, run: JobRun, cursor) -> Step:
+async def tracks_phase(connection, spotify, run: JobRun, cursor) -> Step:
     """Read each changed playlist and store, per album, up to 2 distinct track
     IDs on it, with its snapshot, so an unchanged playlist is not read again."""
     queue, offset = [list(q) for q in cursor["queue"]], cursor["offset"]
     current: dict[str, list[str]] = cursor["current"]
     pages = skipped = done = 0
-    while queue and pages < TRACK_PAGES_PER_STEP:
+    api = await spotify() if queue else None
+    while api and queue and pages < TRACK_PAGES_PER_STEP:
         playlist_id, snapshot = queue[0]
         pairs, unplayable, following = await api.playlist_tracks(playlist_id, offset)
         pages += 1
@@ -805,7 +830,19 @@ async def tracks_phase(connection, api, run: JobRun, cursor) -> Step:
             False,
             {**cursor, "queue": queue, "offset": offset, "current": current},
         )
-    seen = await playlist_albums(connection, run.workspace_id)
+    pending, one_track = await waiting_albums(connection, run.workspace_id)
+    counts |= {"one_track": one_track, "pending_albums": len(pending)}
+    return Step(
+        counts,
+        False,
+        {"phase": "albums", "pending": pending, "newest": cursor.get("newest")},
+    )
+
+
+async def waiting_albums(connection, workspace_id) -> tuple[list[str], int]:
+    """Playlist albums with enough tracks that are not in the Library yet, and
+    how many albums have only one track on the owner's playlists."""
+    seen = await playlist_albums(connection, workspace_id)
     wanted = [
         f"spotify:album:{a}"
         for a, tracks in seen.items()
@@ -815,20 +852,9 @@ async def tracks_phase(connection, api, run: JobRun, cursor) -> Step:
         pending = [
             ref
             for ref in wanted
-            if not await repo.linked(session, run.workspace_id, "spotify", ref)
+            if not await repo.linked(session, workspace_id, "spotify", ref)
         ]
-    pending, carried = pending[:ALBUMS_PER_RUN], pending[ALBUMS_PER_RUN:]
-    counts |= {
-        "one_track": len(seen) - len(wanted),
-        "pending_albums": len(pending),
-    }
-    if carried:
-        counts["carried_over"] = len(carried)
-    return Step(
-        counts,
-        False,
-        {"phase": "albums", "pending": pending, "newest": cursor.get("newest")},
-    )
+    return pending, len(seen) - len(wanted)
 
 
 async def save_playlist(connection, workspace_id, playlist_id, snapshot, albums_on):
@@ -861,21 +887,63 @@ async def playlist_albums(connection, workspace_id) -> dict[str, set[str]]:
     return seen
 
 
-async def albums_phase(connection, api, run: JobRun, cursor) -> Step:
-    """Import the playlist albums that passed, one Spotify album call each."""
-    batch, rest = (
-        cursor["pending"][:ALBUMS_PER_STEP],
-        cursor["pending"][ALBUMS_PER_STEP:],
-    )
-    found = [await api.album(ref) for ref in batch]
-    imported = await import_all(connection, run, found, "playlist")
-    counts = {
-        "playlist_albums": len(found),
-        "imported": imported,
-        "already_in_library": len(found) - imported,
-    }
-    if rest:
-        return Step(counts, False, {**cursor, "pending": rest})
+async def albums_phase(
+    connection, spotify, run: JobRun, cursor: dict, musicbrainz
+) -> Step:
+    """Import the playlist albums that passed: from MusicBrainz by their Spotify
+    link first, then a few by Spotify album lookups; the rest carry over.
+
+    A run queued straight at this phase (no "pending") works out the waiting
+    albums from the stored playlists, without reading Spotify."""
+    counts: dict = {}
+    if "pending" not in cursor:
+        pending, one_track = await waiting_albums(connection, run.workspace_id)
+        counts |= {"one_track": one_track, "pending_albums": len(pending)}
+        cursor = {**cursor, "pending": pending}
+    pending, unmatched = cursor["pending"], list(cursor.get("unmatched", []))
+    left = int(cursor.get("spotify_left", SPOTIFY_ALBUMS_PER_RUN))
+    if pending and musicbrainz is None:
+        unmatched += pending
+        pending = []
+    if pending:
+        batch, pending = pending[:MB_ALBUMS_PER_STEP], pending[MB_ALBUMS_PER_STEP:]
+        found = []
+        for ref in batch:
+            try:
+                release = await spotify_release(musicbrainz, spotify_id(ref))
+            except SourceError:
+                release = None
+            if release is None:
+                unmatched.append(ref)
+            else:
+                found.append((ref, release))
+        imported = await import_releases(connection, run, found)
+        counts |= {
+            "playlist_albums": len(found),
+            "imported": imported,
+            "already_in_library": len(found) - imported,
+        }
+        if found:
+            counts["from_musicbrainz"] = len(found)
+        next_cursor = {**cursor, "pending": pending, "unmatched": unmatched}
+        return Step(counts, False, next_cursor)
+    batch = unmatched[: min(ALBUMS_PER_STEP, left)]
+    unmatched = unmatched[len(batch) :]
+    left -= len(batch)
+    if batch:
+        api = await spotify()
+        found = [await api.album(ref) for ref in batch]
+        imported = await import_all(connection, run, found, "playlist")
+        counts |= {
+            "playlist_albums": len(found),
+            "imported": imported,
+            "already_in_library": len(found) - imported,
+        }
+    if unmatched and left > 0:
+        next_cursor = {**cursor, "unmatched": unmatched, "spotify_left": left}
+        return Step(counts, False, next_cursor)
+    if unmatched:
+        counts["carried_over"] = len(unmatched)
     values: dict = {"synced_at": datetime.now(UTC)}
     if cursor.get("newest"):
         values["saved_through"] = datetime.fromisoformat(cursor["newest"])
@@ -891,11 +959,88 @@ async def albums_phase(connection, api, run: JobRun, cursor) -> Step:
     return Step(counts, True, {"phase": "done"})
 
 
+async def import_releases(connection, run: JobRun, found: list) -> int:
+    """Import playlist albums MusicBrainz matched, under the Workspace lock.
+
+    An album already in the catalog under the same MusicBrainz release group,
+    such as one from Discover or one kicked out of the crate, gains the Spotify
+    link instead of a twin, and a kicked one stays out. Returns how many were new.
+    """
+    new = 0
+    async with connection.sessions() as session, session.begin():
+        await session.execute(
+            select(workspaces.c.id)
+            .where(workspaces.c.id == run.workspace_id)
+            .with_for_update()
+        )
+        for ref, release in found:
+            if await repo.linked(session, run.workspace_id, "spotify", ref):
+                continue
+            twin = await repo.linked(
+                session, run.workspace_id, "musicbrainz", release.group_mbid
+            )
+            if twin and twin["album_id"]:
+                await session.execute(
+                    pg_insert(service_links)
+                    .values(
+                        workspace_id=run.workspace_id,
+                        album_id=twin["album_id"],
+                        service="spotify",
+                        ref=ref,
+                        matched_by="import",
+                    )
+                    .on_conflict_do_nothing()
+                )
+                continue
+            created = await import_remote(
+                session,
+                run.workspace_id,
+                remote_from(ref, release),
+                "import",
+                artist_service="musicbrainz",
+            )
+            album_id = await repo.album_id(session, run.workspace_id, created)
+            await session.execute(
+                pg_insert(service_links)
+                .values(
+                    workspace_id=run.workspace_id,
+                    album_id=album_id,
+                    service="musicbrainz",
+                    ref=release.group_mbid,
+                    matched_by="import",
+                )
+                .on_conflict_do_nothing()
+            )
+            await session.execute(
+                insert(sync_imports).values(
+                    workspace_id=run.workspace_id,
+                    job_run_id=run.id,
+                    album_id=album_id,
+                    source="playlist",
+                )
+            )
+            new += 1
+    return new
+
+
+def remote_from(ref: str, release: LinkedRelease) -> RemoteAlbum:
+    precision = {4: "year", 7: "month"}.get(len(release.date), "day")
+    return RemoteAlbum(
+        ref=ref,
+        title=release.title,
+        artists=release.artists,
+        released=released_on(release.date[:10], precision),
+        tracks=release.tracks,
+        seconds=release.seconds,
+        upc=release.upc,
+        image_url=release.image_url,
+    )
+
+
 PHASES = {
     "saved": saved_phase,
     "playlists": playlists_phase,
     "tracks": tracks_phase,
-    "albums": albums_phase,
 }
 
 

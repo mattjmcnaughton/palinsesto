@@ -257,9 +257,12 @@ async def linked(session, workspace_id: int, service: str, ref: str):
     )
 
 
-async def artist_for(session, workspace_id: int, ref: str, name: str) -> int:
-    """The catalog artist for a Spotify artist, matched by link then name."""
-    found = await linked(session, workspace_id, "spotify", ref)
+async def artist_for(
+    session, workspace_id: int, ref: str, name: str, service: str = "spotify"
+) -> int:
+    """The catalog artist for a Spotify (or MusicBrainz) artist, matched by
+    link then name."""
+    found = await linked(session, workspace_id, service, ref)
     if found:
         return found["artist_id"]
     artist = await session.scalar(
@@ -279,7 +282,7 @@ async def artist_for(session, workspace_id: int, ref: str, name: str) -> int:
         )
     has_link = await session.scalar(
         select(service_links.c.id).where(
-            service_links.c.artist_id == artist, service_links.c.service == "spotify"
+            service_links.c.artist_id == artist, service_links.c.service == service
         )
     )
     if not has_link:
@@ -287,7 +290,7 @@ async def artist_for(session, workspace_id: int, ref: str, name: str) -> int:
             insert(service_links).values(
                 workspace_id=workspace_id,
                 artist_id=artist,
-                service="spotify",
+                service=service,
                 ref=ref,
                 matched_by="import",
             )

@@ -161,7 +161,9 @@ class Harness:
     async def run_jobs(self):
         """Advance queued job runs until none is left, as the lifespan runner would."""
         handlers = {
-            SYNC_KIND: sync_step(connection_for(self.app), 0),
+            SYNC_KIND: sync_step(
+                connection_for(self.app), 0, sources_for(self.app).musicbrainz
+            ),
             TAG_KIND: tag_step(sources_for(self.app)),
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
@@ -807,7 +809,7 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
 
 
 def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
-    monkeypatch.setattr("palinsesto.services.spotify.ALBUMS_PER_RUN", 1)
+    monkeypatch.setattr("palinsesto.services.spotify.SPOTIFY_ALBUMS_PER_RUN", 1)
 
     async def scenario(h):
         await h.provision()
@@ -838,5 +840,61 @@ def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
         assert not [p for p in fake.calls if "/items" in p]
         titles = {a["title"] for a in desk["albums"].values()}
         assert {"Night Ferry", "Brass Weather"} <= titles
+
+    run(scenario)
+
+
+def test_playlist_albums_come_from_musicbrainz_first():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        fake = h.spotify
+        fake.saved = []
+        ferry = fake.by_title("Night Ferry")
+        h.sources.spotify_links[ferry["id"]] = "Night Ferry"
+        fake.add_playlist(
+            "Late Sunday",
+            [("Night Ferry", 0), ("Night Ferry", 1)]
+            + [("Brass Weather", 0), ("Brass Weather", 1)],
+        )
+        # Night Ferry is linked on MusicBrainz, so Spotify is never asked for
+        # it; Brass Weather is not, so a Spotify album lookup brings it in.
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        sync = desk["sync"]
+        assert sync["state"] == "succeeded", sync
+        assert sync["counts"]["imported"] == 2
+        assert sync["counts"]["from_musicbrainz"] == 1
+        assert not [p for p in fake.calls if ferry["id"] in p and "/albums/" in p]
+        by_title = {a["title"]: a for a in desk["albums"].values()}
+        night = by_title["Night Ferry"]
+        assert night["seconds"] == 2400
+        assert {x["service"] for x in night["links"]} == {"spotify", "musicbrainz"}
+
+        # Kicked out, then on a playlist again under another Spotify ID that
+        # MusicBrainz links to the same release: it gains no twin and stays out.
+        await h.call("PUT", f"/albums/{night['id']}/kick", json={})
+        reissue = spotify.album_object(
+            "Night Ferry (Remaster)", ["Calder Moss"], "2026-11-13", [300, 310], None
+        )
+        reissue.update(
+            id=spotify.sid("reissue"), uri=f"spotify:album:{spotify.sid('reissue')}"
+        )
+        fake.albums[reissue["id"]] = reissue
+        h.sources.spotify_links[reissue["id"]] = "Night Ferry"
+        fake.add_playlist("Remasters", [])
+        remasters = next(
+            k for k, p in fake.playlists.items() if p["name"] == "Remasters"
+        )
+        fake.playlists[remasters]["items"] += [
+            t["uri"] for t in spotify.tracks_of(reissue)
+        ]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        assert desk["sync"]["counts"]["imported"] == 0
+        assert len(desk["albums"]) == 2
+        assert desk["albums"][night["id"]]["kicked"]["until"] is None
 
     run(scenario)

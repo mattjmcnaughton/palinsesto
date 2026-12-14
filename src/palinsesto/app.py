@@ -42,7 +42,10 @@ async def lifespan(app: FastAPI):
     configure_logging()
     sessions = getattr(app.state, "sessions", async_session)
     handlers = {
-        SYNC_KIND: sync_step(spotify.connection_for(app)),
+        SYNC_KIND: sync_step(
+            spotify.connection_for(app),
+            musicbrainz=sources.sources_for(app).musicbrainz,
+        ),
         TAG_KIND: tag_step(sources.sources_for(app)),
         TRAILS_KIND: trail_step(
             trails.trails_for(app),

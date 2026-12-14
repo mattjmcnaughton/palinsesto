@@ -166,6 +166,7 @@ export type SyncRun = JobRun<
   | "playlists_read"
   | "pending_albums"
   | "carried_over"
+  | "from_musicbrainz"
   | "playlist_albums"
   | "imported"
   | "already_in_library"

@@ -73,6 +73,8 @@ class FakeSources:
         self.user_agents: list[str] = []
         self.released: dict[str, str] = {}
         self.extra: list[tuple] = []
+        # Spotify album ID -> the GROUPS title whose release MusicBrainz links.
+        self.spotify_links: dict[str, str] = {}
         self.app = Starlette(
             routes=[
                 Route("/ws/2/release-group/", self.find_groups),
@@ -81,6 +83,7 @@ class FakeSources:
                 Route("/ws/2/release", self.releases),
                 Route("/ws/2/release/", self.find_releases),
                 Route("/ws/2/release/{id}", self.release),
+                Route("/ws/2/url", self.url),
                 Route("/ws/2/artist/", self.find_artists),
                 Route("/similar-artists/json", self.similar),
                 Route("/sparql", self.sparql),
@@ -198,6 +201,7 @@ class FakeSources:
                 {
                     **self._release(row),
                     "artist-credit": self._group(row, genres=False)["artist-credit"],
+                    "release-group": {"id": mbid(row[0])},
                     "media": [
                         {
                             "tracks": [
@@ -211,6 +215,17 @@ class FakeSources:
                 }
             )
         return JSONResponse({"error": "Not Found"}, status_code=404)
+
+    async def url(self, request: Request):
+        """A URL lookup with its release relationships (inc=release-rels)."""
+        if refused := self._seen(request):
+            return refused
+        album_id = request.query_params.get("resource", "").rsplit("/", 1)[-1]
+        title = self.spotify_links.get(album_id)
+        if title is None:
+            return JSONResponse({"error": "Not Found"}, status_code=404)
+        release = {"id": mbid("release:" + title), "title": title}
+        return JSONResponse({"relations": [{"type": "streaming", "release": release}]})
 
     async def find_releases(self, request: Request):
         """Search releases by label ID (laid:...), as the label trail does."""

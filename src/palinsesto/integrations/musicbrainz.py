@@ -319,3 +319,75 @@ class MusicBrainz:
             "albums_by_tag", "/release-group/", {"query": query, "limit": limit}
         )
         return [_group(g) for g in data.get("release-groups") or []]
+
+
+@dataclass(frozen=True)
+class LinkedRelease:
+    """A release MusicBrainz links to a Spotify album, with every track length."""
+
+    mbid: str
+    group_mbid: str
+    title: str
+    artists: tuple[tuple[str, str], ...]  # (artist MBID, name)
+    date: str
+    tracks: int
+    seconds: int
+    upc: str | None
+    image_url: str | None
+
+
+async def spotify_release(mb: "MusicBrainz", spotify_album_id: str):
+    """The release linked to a Spotify album, or None when MusicBrainz has no
+    link, no date, or a track without a length. Two requests."""
+    try:
+        found = await mb._get(
+            "url",
+            "/url",
+            {
+                "resource": f"https://open.spotify.com/album/{spotify_album_id}",
+                "inc": "release-rels",
+            },
+        )
+    except SourceError as error:
+        if error.code == "not_found":
+            return None
+        raise
+    mbid = next(
+        (
+            r["release"]["id"]
+            for r in found.get("relations") or []
+            if (r.get("release") or {}).get("id")
+        ),
+        None,
+    )
+    if mbid is None:
+        return None
+    data = await mb._get(
+        "release_tracks",
+        f"/release/{mbid}",
+        {"inc": "recordings artist-credits release-groups"},
+    )
+    tracks = [t for m in data.get("media") or [] for t in m.get("tracks") or []]
+    lengths = [
+        t.get("length") or (t.get("recording") or {}).get("length") for t in tracks
+    ]
+    group = (data.get("release-group") or {}).get("id")
+    date = data.get("date") or (data.get("release-group") or {}).get(
+        "first-release-date"
+    )
+    if not tracks or not all(lengths) or not group or not date:
+        return None
+    art = data.get("cover-art-archive") or {}
+    return LinkedRelease(
+        mbid=mbid,
+        group_mbid=group,
+        title=data.get("title") or "",
+        artists=_credits(data),
+        date=date,
+        tracks=len(tracks),
+        seconds=round(sum(int(x) for x in lengths if x) / 1000),
+        upc=data.get("barcode") or None,
+        image_url=f"https://coverartarchive.org/release/{mbid}/front-500"
+        if art.get("front")
+        else None,
+    )

@@ -43,6 +43,8 @@ Rules:
 - No more than two albums of one genre in a row. Unsorted means the genre is \
 unknown.
 - Avoid the same artist back to back.
+- Albums that share a feature are one block: keep them next to each other, \
+in the order given.
 - Shape the energy: open with intent, build, give it a peak and a breather, \
 and land the closer.
 
@@ -65,7 +67,7 @@ class Draft(BaseModel):
     order: list[Slot]
 
 
-def prompt(order: list[r.Album], artists: dict, opener, closer) -> str:
+def prompt(order: list[r.Album], artists: dict, opener, closer, feature) -> str:
     lines = [
         json.dumps(
             {
@@ -75,6 +77,7 @@ def prompt(order: list[r.Album], artists: dict, opener, closer) -> str:
                 "year": album.released.year,
                 "genre": r.genre_name(album.genre),
                 "minutes": round(album.seconds / 60),
+                **({"feature": feature[album.id]} if feature.get(album.id) else {}),
             },
             ensure_ascii=False,
         )
@@ -88,7 +91,20 @@ def prompt(order: list[r.Album], artists: dict, opener, closer) -> str:
     return "Albums, one JSON object per line:\n" + "\n".join(lines + pins)
 
 
-def checked(draft: Draft, order: list[r.Album], opener, closer) -> list[flow.Step]:
+def blocks_kept(ids: list[str], given: list[str], feature) -> bool:
+    """Each Feature's albums sit together, in their given order."""
+    titles = {feature[i] for i in given if feature.get(i)}
+    for title in titles:
+        members = [i for i in given if feature.get(i) == title]
+        at = ids.index(members[0])
+        if ids[at : at + len(members)] != members:
+            return False
+    return True
+
+
+def checked(
+    draft: Draft, order: list[r.Album], opener, closer, feature
+) -> list[flow.Step]:
     """The model's draft as steps, or ValueError when it breaks a rule it was given."""
     numbers = [s.n for s in draft.order]
     if sorted(numbers) != list(range(1, len(order) + 1)):
@@ -96,6 +112,8 @@ def checked(draft: Draft, order: list[r.Album], opener, closer) -> list[flow.Ste
     ids = [order[n - 1].id for n in numbers]
     if (opener and ids[0] != opener) or (closer and ids[-1] != closer):
         raise ValueError("moved a pinned album")
+    if not blocks_kept(ids, [a.id for a in order], feature):
+        raise ValueError("split a Feature")
     return [
         flow.Step(
             order[s.n - 1].id,
@@ -145,6 +163,14 @@ async def draft(
             "invalid_order", "Choose distinct albums from your Library.", 422
         )
     order = [desk.albums[i] for i in ids]
+    # Features live on the open week's log; a daily mix has none.
+    feature = (
+        {e["album_id"]: e.get("feature") for e in data["weeks"][-1]["entries"]}
+        if body.log
+        else {}
+    )
+    # Gather each block first, so the model and the rules see it whole.
+    order = [a for unit in flow.units(order, feature) for a in unit]
     opener = flow.pinned(order, body.opener and str(body.opener))
     closer = flow.pinned(order, body.closer and str(body.closer))
     if opener and opener == closer:
@@ -165,16 +191,16 @@ async def draft(
             model = model_override or resolve_model(config, key, web=False)
             answer = await ask_model(
                 model,
-                prompt(order, desk.artists, opener, closer),
+                prompt(order, desk.artists, opener, closer, feature),
                 len(order),
                 config.producer_reply_timeout,
             )
-            steps = checked(answer, order, opener, closer)
+            steps = checked(answer, order, opener, closer, feature)
         except Exception as error:  # noqa: BLE001 - any failure falls back to rules
             log.warning("sequence_fallback", extra={"error": type(error).__name__})
             note = "The Producer's draft didn't hold up, so the rules drafted this."
     if steps is None:
-        steps = flow.rules_draft(order, opener, closer)
+        steps = flow.rules_draft(order, opener, closer, feature)
     drafted = [desk.albums[s.album_id] for s in steps]
     first, last = drafted[0].id, drafted[-1].id
     return {

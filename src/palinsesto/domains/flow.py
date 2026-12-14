@@ -7,12 +7,14 @@ it airs in, for the weekly log and each daily mix alike:
 - the opener the owner pinned airs first, and the closer last.
 
 Unsorted is not a genre: it never counts toward a run, and it breaks one,
-because nobody knows yet whether it matches its neighbours.
+because nobody knows yet whether it matches its neighbours. A Feature's
+albums (domains/features.py) are one unit in a drafted order.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from palinsesto.domains.features import keep_blocks
 from palinsesto.domains.rotation import Album, Check, genre_name
 
 MAX_RUN = 2
@@ -99,39 +101,58 @@ def _run_after(out: Sequence[Album], album: Album) -> int:
     return n
 
 
+def units(
+    order: Sequence[Album], feature: Mapping[str, str | None]
+) -> list[list[Album]]:
+    """The order as units that move together: each Feature's albums, gathered
+    where its first one is and in their order, or a single album."""
+    gathered = keep_blocks(list(order), {a: feature.get(a.id) for a in order})
+    out: list[list[Album]] = []
+    for album in gathered:
+        title = feature.get(album.id)
+        if out and title and feature.get(out[-1][-1].id) == title:
+            out[-1].append(album)
+        else:
+            out.append([album])
+    return out
+
+
 def rules_order(
-    order: Sequence[Album], opener: str | None, closer: str | None
+    order: Sequence[Album],
+    opener: str | None,
+    closer: str | None,
+    feature: Mapping[str, str | None] | None = None,
 ) -> list[Album]:
     """The owner's order, changed only where the rules ask for it.
 
-    The opener goes first and the closer last. Between them, each next album is
-    the earliest remaining one that changes genre and artist; failing that, the
+    A Feature's albums move as one unit and keep their order. The opener's
+    unit goes first and the closer's last. Between them, each next unit is the
+    earliest remaining one that changes genre and artist; failing that, the
     earliest that keeps the run within MAX_RUN; failing that, the earliest.
     """
     opener, closer = pinned(order, opener), pinned(order, closer)
-    head = [a for a in order if a.id == opener]
-    tail = [a for a in order if a.id == closer and a.id != opener]
-    pool = [a for a in order if a not in head and a not in tail]
-    out = list(head)
+    pool = units(order, feature or {})
+    head = [u for u in pool if any(a.id == opener for a in u)]
+    tail = [u for u in pool if any(a.id == closer for a in u) and u not in head]
+    pool = [u for u in pool if u not in head and u not in tail]
+    out = [a for u in head for a in u]
     while pool:
         prev = out[-1] if out else None
 
-        def fits(album: Album, strict: bool, prev=prev) -> bool:
+        def fits(unit: list[Album], strict: bool, prev=prev) -> bool:
             if prev is None:
                 return True
-            if _shares_artist(prev, album):
+            if _shares_artist(prev, unit[0]):
                 return False
-            if strict:
-                return _run_after(out, album) <= 1
-            return _run_after(out, album) <= MAX_RUN
+            return _run_after(out, unit[0]) <= (1 if strict else MAX_RUN)
 
         chosen = next(
-            (a for a in pool if fits(a, True)),
-            next((a for a in pool if fits(a, False)), pool[0]),
+            (u for u in pool if fits(u, True)),
+            next((u for u in pool if fits(u, False)), pool[0]),
         )
-        out.append(chosen)
+        out.extend(chosen)
         pool.remove(chosen)
-    return out + tail
+    return out + [a for u in tail for a in u]
 
 
 def segue(previous: Album, album: Album) -> str:
@@ -151,10 +172,13 @@ def segue(previous: Album, album: Album) -> str:
 
 
 def rules_draft(
-    order: Sequence[Album], opener: str | None, closer: str | None
+    order: Sequence[Album],
+    opener: str | None,
+    closer: str | None,
+    feature: Mapping[str, str | None] | None = None,
 ) -> list[Step]:
     """The air order the rules draft, with a factual line for each segue."""
-    drafted = rules_order(order, opener, closer)
+    drafted = rules_order(order, opener, closer, feature)
     return [
         Step(a.id, segue(drafted[i - 1], a) if i else None)
         for i, a in enumerate(drafted)

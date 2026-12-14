@@ -81,3 +81,28 @@ def test_segues_say_what_changes():
     assert flow.segue(old, album("u", "unsorted", year=1965)).startswith(
         "Genre unknown"
     )
+
+
+def test_the_rules_draft_moves_a_feature_as_one_unit_in_its_order():
+    # Splitting the jazz Feature would fix the run, but a Feature stays whole.
+    order = [
+        album("j1", "jazz"),
+        album("r1", "rock"),
+        album("j2", "jazz"),
+        album("j3", "jazz"),
+        album("j4", "jazz"),
+        album("f1", "folk"),
+    ]
+    feature = {"j4": "Blue Note hour", "j2": "Blue Note hour", "j3": "Blue Note hour"}
+    ids = [a.id for a in flow.rules_order(order, None, "j3", feature)]
+    assert sorted(ids) == sorted(a.id for a in order)
+    # The closer's Feature airs last, its albums in the order given.
+    assert ids[-3:] == ["j2", "j3", "j4"]
+    assert ids[:3] == ["j1", "r1", "f1"]
+    units = flow.units(order, feature)
+    assert [[a.id for a in u] for u in units] == [
+        ["j1"],
+        ["r1"],
+        ["j2", "j3", "j4"],
+        ["f1"],
+    ]

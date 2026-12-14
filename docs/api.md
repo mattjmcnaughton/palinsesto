@@ -33,7 +33,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | DELETE | `/log/entries/{album_id}` | | Pull from the open week |
 | POST | `/log/move` | `{album_id, to}` | Reorder |
 | PUT | `/log/order` | `{album_ids, opener?, closer?}` | The open week's whole log in a new order, with its pins (null unpins). 409 `stale_order` when the albums differ from the log's; 422 `invalid_slots` as for daily mixes. Each week returns `opener` and `closer`. |
-| POST | `/sequence` | `{album_ids, opener?, closer?}` | Draft an air order for 2 to 40 Library albums; writes nothing. Returns `{source: "producer" or "rules", note, steps: [{album_id, segue, energy}], opener, closer, flow}`. The Producer makes one request on the User's model key, with no tools or web search; `note` says why the rules drafted it instead. Browser only. |
+| POST | `/sequence` | `{album_ids, opener?, closer?, log?}` | Draft an air order for 2 to 40 Library albums; writes nothing. With `log: true` the albums are the open week's, and each Feature stays together in its order. Returns `{source: "producer" or "rules", note, steps: [{album_id, segue, energy}], opener, closer, flow}`. The Producer makes one request on the User's model key, with no tools or web search; `note` says why the rules drafted it instead. Browser only. |
 | PUT | `/log/brief` | `{brief}` | The open week's brief: one line of mood, up to 200 characters, folded to one line; `""` clears it. The Producer reads it each turn, and `read_desk` returns it. |
 | POST | `/log/skip` | `{album_id}` or `{}` | Skip for this week, or bring every skipped album back |
 | POST | `/log/close` | | Close the open week (409 if empty) and open the next |

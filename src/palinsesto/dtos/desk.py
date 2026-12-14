@@ -44,6 +44,8 @@ class SequenceInput(BaseModel):
     album_ids: list[UUID] = Field(min_length=2, max_length=MAX_SEQUENCE)
     opener: UUID | None = None
     closer: UUID | None = None
+    # True for the open week's log, whose Features stay together.
+    log: bool = False
 
 
 class MixSettingsInput(BaseModel):

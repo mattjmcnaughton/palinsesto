@@ -8,7 +8,10 @@ import json
 
 from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
+from sqlalchemy import update
 
+from palinsesto.models.catalog import albums as album_table
+from palinsesto.models.weeks import log_entries
 from tests.integration.test_desk_api import run
 from tests.integration.test_sources import library
 
@@ -160,5 +163,55 @@ def test_daily_mixes_keep_their_own_pins_and_lamps():
         await h.call("PUT", f"/daily/{day}", json=bad, status=422)
         # The weekly log has its own, untouched.
         assert (await h.call("GET", "/desk"))["flow"] == []
+
+    run(scenario)
+
+
+def test_sequence_keeps_a_feature_together_in_its_order():
+    async def scenario(h):
+        albums = await library(h)
+        ids = {title: albums[title]["id"] for title in GENRES}
+        for title in GENRES:
+            desk = await h.call("POST", "/log/entries", json={"album_id": ids[title]})
+        log = [e["album_id"] for e in desk["weeks"][-1]["entries"]]
+        harbour = {ids["Paper Harbour"], ids["Tidal Lamps"]}
+        block = [a for a in log if a in harbour]
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(log_entries)
+                .where(
+                    log_entries.c.album_id == album_table.c.id,
+                    album_table.c.uuid.in_(harbour),
+                )
+                .values(feature="Harbour hour")
+            )
+        desk = await h.call("PUT", "/log/order", json={"album_ids": log})
+        log = [e["album_id"] for e in desk["weeks"][-1]["entries"]]
+        assert [e["feature"] for e in desk["weeks"][-1]["entries"]].count(
+            "Harbour hour"
+        ) == 2
+
+        def together(order):
+            at = order.index(block[0])
+            return order[at : at + 2] == block
+
+        # The rules keep the block whole.
+        body = {"album_ids": log, "log": True}
+        drafted = await h.call("POST", "/sequence", json=body)
+        assert drafted["source"] == "rules"
+        assert together([s["album_id"] for s in drafted["steps"]])
+
+        # The model sees the Feature and keeps it: its draft stands.
+        h.app.state.sequence_model, calls = model_answering(sorted)
+        drafted = await h.call("POST", "/sequence", json=body)
+        assert drafted["source"] == "producer"
+        assert [s["album_id"] for s in drafted["steps"]] == log
+        # A draft that reverses the block's albums falls back to the rules.
+        h.app.state.sequence_model, calls = model_answering(
+            lambda titles: sorted(titles, reverse=True)
+        )
+        drafted = await h.call("POST", "/sequence", json=body)
+        assert drafted["source"] == "rules"
+        assert together([s["album_id"] for s in drafted["steps"]])
 
     run(scenario)

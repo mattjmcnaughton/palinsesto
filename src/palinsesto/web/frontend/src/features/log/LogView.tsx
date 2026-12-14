@@ -626,6 +626,7 @@ export function MeterBridge({ sel, setSel, ghost }: Selection) {
           opener={wk.opener}
           closer={wk.closer}
           checks={desk.flow}
+          log
           apply={(album_ids, opener, closer) =>
             act("PUT", "/log/order", { album_ids, opener, closer }, "The log is in its new order.")
           }

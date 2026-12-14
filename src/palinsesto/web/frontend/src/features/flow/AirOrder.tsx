@@ -11,12 +11,15 @@ export function AirOrder({
   closer,
   checks,
   apply,
+  log = false,
 }: {
   order: string[];
   opener: string | null;
   closer: string | null;
   checks: Check[];
   apply: (order: string[], opener: string | null, closer: string | null) => Promise<boolean>;
+  /** The open week's log, whose Features Sequence keeps together. */
+  log?: boolean;
 }) {
   const { desk, call, busy } = useStore();
   const [draft, setDraft] = useState<SequenceDraft | null>(null);
@@ -45,6 +48,7 @@ export function AirOrder({
       album_ids: order,
       opener,
       closer,
+      log,
     });
     setDrafting(false);
     if (found) setDraft(found);

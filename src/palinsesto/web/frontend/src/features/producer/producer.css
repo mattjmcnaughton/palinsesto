@@ -1,10 +1,5 @@
-/* The Producer drawer, in the Daily mixes palette (features/daily/daily.css). */
+/* The Producer drawer, in the shared theme (src/index.css). */
 .producer {
-  --p-paper: #f8f8f4;
-  --p-ink: #161821;
-  --p-blue: #203bdd;
-  --p-muted: #62636c;
-  --p-rule: #deded8;
   position: fixed;
   z-index: 40;
   top: 0;
@@ -13,12 +8,11 @@
   width: min(430px, 100vw);
   display: flex;
   flex-direction: column;
-  background: var(--p-paper);
-  color: var(--p-ink);
-  border-left: 1px solid var(--p-rule);
-  box-shadow: -18px 0 40px #16182122;
-  font: 500 14.5px / 1.45 "DM Sans Variable", "DM Sans", system-ui, sans-serif;
-  color-scheme: light;
+  background: var(--paper);
+  color: var(--ink);
+  border-left: 1px solid var(--rule);
+  box-shadow: -18px 0 40px var(--shadow);
+  font: 500 14.5px / 1.45 var(--sans);
 }
 .producer button {
   font: inherit;
@@ -37,7 +31,7 @@
   align-items: center;
   gap: 14px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--p-rule);
+  border-bottom: 1px solid var(--rule);
 }
 .producer-h h2 {
   margin: 0;
@@ -54,19 +48,19 @@
   white-space: nowrap;
   padding: 5px 11px;
   border-radius: 20px;
-  color: var(--p-muted);
+  color: var(--muted);
   font-weight: 650;
   font-size: 13.5px;
 }
 .producer-tabs button[aria-selected="true"] {
-  background: var(--p-ink);
-  color: white;
+  background: var(--ink);
+  color: var(--paper);
 }
 .producer-tabs i {
   font-style: normal;
   margin-left: 6px;
-  background: var(--p-blue);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 10px;
   padding: 0 6px;
   font-size: 11.5px;
@@ -81,7 +75,7 @@
 .producer-x:hover,
 .producer-fact button:hover,
 .producer-foot button:hover {
-  color: var(--p-blue);
+  color: var(--accent);
 }
 .producer-log {
   flex: 1;
@@ -94,7 +88,7 @@
 .producer-empty p,
 .producer-hint,
 .producer-note {
-  color: var(--p-muted);
+  color: var(--muted);
   margin: 0;
   font-size: 13.5px;
 }
@@ -108,9 +102,9 @@
   align-items: flex-start;
 }
 .producer-empty button {
-  border: 1px solid #c6ccf6;
-  background: #eff0ff;
-  color: var(--p-blue);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
   border-radius: 18px;
   padding: 7px 13px;
   font-weight: 600;
@@ -120,8 +114,8 @@
 .producer-me {
   align-self: flex-end;
   max-width: 88%;
-  background: var(--p-ink);
-  color: white;
+  background: var(--ink);
+  color: var(--paper);
   border-radius: 14px 14px 3px 14px;
   padding: 8px 12px;
   white-space: pre-wrap;
@@ -137,16 +131,16 @@
   overflow-wrap: anywhere;
 }
 .producer-tool {
-  color: var(--p-muted);
+  color: var(--muted);
   font-size: 12.5px;
 }
 .producer-tool.failed,
 .producer-error {
-  color: #b3261e;
+  color: var(--error);
 }
 .producer-card {
-  background: white;
-  border: 1px solid var(--p-rule);
+  background: var(--surface);
+  border: 1px solid var(--rule);
   border-radius: 12px;
   padding: 11px 12px;
   display: flex;
@@ -168,7 +162,7 @@
   border-radius: 5px;
   flex: none;
   object-fit: cover;
-  background: #e4e7fc;
+  background: var(--accent-soft);
 }
 .producer-card-t {
   min-width: 0;
@@ -183,7 +177,7 @@
 }
 .producer-card-t span,
 .producer-why {
-  color: var(--p-muted);
+  color: var(--muted);
   font-size: 13.5px;
 }
 .producer-actions {
@@ -193,34 +187,34 @@
   flex-wrap: wrap;
 }
 .producer-actions button {
-  border: 1px solid var(--p-rule);
+  border: 1px solid var(--rule);
   border-radius: 18px;
   padding: 5px 13px;
   font-weight: 650;
   font-size: 13px;
 }
 .producer-actions button.primary {
-  background: var(--p-blue);
-  border-color: var(--p-blue);
-  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 .producer-actions button:not(:disabled):hover {
-  border-color: var(--p-blue);
+  border-color: var(--accent);
 }
 .producer-state {
   flex: none;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 650;
-  color: var(--p-muted);
+  color: var(--muted);
 }
 .producer-state.applied,
 .producer-state.kept {
-  color: #1d8a4b;
+  color: var(--ok);
 }
 .producer-from {
   font-size: 12px;
-  color: var(--p-muted);
+  color: var(--muted);
 }
 .producer-compose {
   display: flex;
@@ -228,12 +222,12 @@
   align-items: flex-end;
   margin: 0 18px;
   padding: 8px 8px 8px 14px;
-  border: 1px solid var(--p-rule);
+  border: 1px solid var(--rule);
   border-radius: 18px;
-  background: white;
+  background: var(--surface);
 }
 .producer-compose:focus-within {
-  border-color: var(--p-blue);
+  border-color: var(--accent);
 }
 .producer-compose textarea {
   flex: 1;
@@ -249,8 +243,8 @@
   padding: 3px 0;
 }
 .producer-compose .send {
-  background: var(--p-blue);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 14px;
   padding: 6px 14px;
   font-weight: 700;
@@ -260,7 +254,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 18px 12px;
-  color: var(--p-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 .producer-foot button {
@@ -271,7 +265,7 @@
   flex-direction: column;
   gap: 8px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--p-rule);
+  border-bottom: 1px solid var(--rule);
 }
 .producer-sec h3 {
   margin: 0;
@@ -289,29 +283,17 @@
 .producer-fact em {
   display: block;
   font-style: normal;
-  color: var(--p-muted);
+  color: var(--muted);
   font-size: 13px;
 }
 .producer-fact button {
-  color: var(--p-muted);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 600;
   flex: none;
 }
 .producer-toggle {
   white-space: nowrap;
-}
-/* On the light Daily mixes header, an outlined blue button like its links. */
-.studio .producer-toggle {
-  background: transparent;
-  color: var(--blue);
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  padding: 0 14px;
-}
-.studio .producer-toggle:is(:hover, [aria-expanded="true"]) {
-  background: var(--blue);
-  color: var(--paper);
 }
 /* The Monday prep sheet tab. */
 .prep-note {
@@ -320,15 +302,15 @@
   line-height: 1.5;
 }
 .prep-warn {
-  color: #8a5a00;
+  color: var(--warn);
 }
 .prep-tag {
   flex: none;
   white-space: nowrap;
   font-size: 12px;
   font-weight: 700;
-  color: var(--p-blue);
-  background: #eff0ff;
+  color: var(--accent);
+  background: var(--accent-soft);
   border-radius: 10px;
   padding: 2px 8px;
 }
@@ -341,10 +323,10 @@
   align-items: stretch;
   gap: 4px;
   padding: 10px 18px 12px;
-  border-bottom: 1px solid var(--p-rule);
+  border-bottom: 1px solid var(--rule);
 }
 .producer .brief label {
-  color: var(--p-muted);
+  color: var(--muted);
   font: inherit;
   font-weight: 650;
   font-size: 12.5px;
@@ -356,16 +338,16 @@
   font-size: 15px;
   font-weight: 600;
   padding: 6px 10px;
-  border: 1px solid var(--p-rule);
+  border: 1px solid var(--rule);
   border-radius: 10px;
-  background: white;
+  background: var(--surface);
 }
 .producer .brief input::placeholder {
-  color: var(--p-muted);
+  color: var(--muted);
   font-weight: 500;
 }
 .producer .brief input:focus {
-  border-color: var(--p-blue);
+  border-color: var(--accent);
 }
 @media (max-width: 560px) {
   /* Full screen on a phone, over the Daily mixes tabs below the hero. */
@@ -412,22 +394,22 @@
   padding-left: 20px;
 }
 .producer .md blockquote {
-  border-left: 3px solid var(--p-rule);
+  border-left: 3px solid var(--rule);
   padding-left: 10px;
-  color: var(--p-muted);
+  color: var(--muted);
 }
 .producer .md code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.92em;
 }
 .producer .md a {
-  color: var(--p-blue);
+  color: var(--accent);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
 .producer .md-host,
 .producer .md-image {
-  color: var(--p-muted);
+  color: var(--muted);
 }
 .producer .md-table {
   max-width: 100%;

@@ -1,3 +1,4 @@
+import { Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   aircheck,
@@ -77,6 +78,20 @@ export function Shell({
     return () => document.removeEventListener("keydown", on);
   }, []);
 
+  // Light or dark: the system's until the header button picks one, kept on this device.
+  const [dark, setDark] = useState(
+    () =>
+      document.documentElement.dataset.theme === "dark" ||
+      (!document.documentElement.dataset.theme &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches),
+  );
+  const flipTheme = () => {
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("palinsesto-theme", next);
+    setDark(!dark);
+  };
+
   const [q, setQ] = useState("");
   const [hit, setHit] = useState(0);
   const cmd = useRef<HTMLInputElement>(null);
@@ -106,7 +121,7 @@ export function Shell({
   }, []);
 
   return (
-    <div className={screen === "daily" ? "studio" : screen === "aircheck" ? "app bare" : "app"}>
+    <div className={screen === "daily" ? "app page" : screen === "aircheck" ? "app bare" : "app"}>
       <header>
         <a className="mark" href="#/">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
@@ -138,7 +153,7 @@ export function Shell({
             }
           >
             <span className={`lamp ${air.unrated ? "amber" : "on"}`} />
-            Aircheck
+            <span className="air-label">Aircheck</span>
             {air.unrated > 0 && <b>{air.unrated}</b>}
           </a>
           <a href="#/settings">
@@ -147,6 +162,15 @@ export function Shell({
             />
             <span className="out-label">{connected ? "Spotify connected" : "Connect Spotify"}</span>
           </a>
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-label={dark ? "Use light mode" : "Use dark mode"}
+            title={dark ? "Light mode" : "Dark mode"}
+            onClick={flipTheme}
+          >
+            {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          </button>
           <button
             type="button"
             className="btn producer-toggle"

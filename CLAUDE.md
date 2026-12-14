@@ -58,6 +58,7 @@ tests/
 - **Open sources** (MusicBrainz, ListenBrainz, Wikidata) go through `integrations/pacing.py`: one request a second per service, Palinsesto's User-Agent, Retry-After honoured. Never call them in a loop outside it.
 - **Producer, MCP and API keys:** one tool catalog (`services/tools.py`) serves the Producer, `/api/tools` and `/mcp`. Agent writes only draft Proposals; the owner applies them in the browser. The Producer runs on each User's own OpenRouter key with zero data retention.
 - **DTOs** are Pydantic models for API I/O, separate from database tables.
+- **One theme:** every screen uses the tokens at the top of `web/frontend/src/index.css` (`--paper`, `--surface`, `--well`, `--ink`, `--muted`, `--rule`, `--accent`, `--ok`, `--warn`, `--error`, `--g-<genre>`, `--sans`), each a `light-dark()` pair, plus the shared `.btn`, field and `.progress` styles. Feature CSS uses tokens, never colour values, so dark mode covers it. The playlist cover (`domains/show_sheet.py`) copies the dark values.
 - Use synthetic data only in fixtures, stories and screenshots.
 
 ## More Information

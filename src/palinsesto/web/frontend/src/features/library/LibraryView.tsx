@@ -39,7 +39,7 @@ export function LibraryView({ albumId }: { albumId?: string }) {
   const a = (albumId && desk.albums[albumId]) || all[0];
 
   return (
-    <main className="v-lib">
+    <main className="v-lib" data-open={!!albumId}>
       <section className="pane">
         <div className="ph">
           <h2>Library</h2>

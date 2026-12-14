@@ -247,13 +247,14 @@ export const genreName = (id: GenreId) => {
   const words = id.replace(/-/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
-/** A genre's colour: the palette for the named genres, a stable muted hue for
- *  any other, so a new genre keeps its colour from screen to screen. */
+/** A genre's colour: the palette for the named genres, a stable hue for any
+ *  other, so a new genre keeps its colour from screen to screen. The hue is
+ *  deeper in light mode and lighter in dark, like the palette (src/index.css). */
 export const genreColor = (id: GenreId) => {
   if (known.has(id)) return `var(--g-${id})`;
   let hue = 0;
   for (const ch of id) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
-  return `hsl(${hue} 45% 70%)`;
+  return `light-dark(hsl(${hue} 55% 45%), hsl(${hue} 45% 70%))`;
 };
 /** These genres without repeats: the named ones in their order, then the rest A to Z. */
 export const genresOf = (genres: Iterable<GenreId>) => {

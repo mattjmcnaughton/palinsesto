@@ -653,7 +653,7 @@ export function MeterBridge({ sel, setSel, ghost }: Selection) {
           return (
             <div key={l.id} className="meter">
               <span>{l.name}</span>
-              {segs(n, "var(--text)")}
+              {segs(n, "var(--ink)")}
               <span className="v">{n}</span>
             </div>
           );

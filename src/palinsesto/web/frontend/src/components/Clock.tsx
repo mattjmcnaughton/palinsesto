@@ -51,7 +51,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
         <path
           key={`${a.id}o`}
           d={arc(145, Math.max(a0, 360) - 360 + 0.5, Math.min(a1 - 360, 359.5) - 0.5)}
-          stroke="var(--red)"
+          stroke="var(--error)"
           strokeWidth="6"
           fill="none"
           {...dash}
@@ -79,7 +79,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
         y1={cs * 134}
         x2={sn * 139}
         y2={cs * 139}
-        stroke="var(--dim)"
+        stroke="var(--muted)"
         strokeWidth="1.5"
       />,
     );
@@ -113,7 +113,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <rect width="2" height="5" fill="var(--line)" />
+          <rect width="2" height="5" fill="var(--rule)" />
         </pattern>
       </defs>
       <circle r="120" fill="none" stroke="var(--well)" strokeWidth="24" />
@@ -128,7 +128,7 @@ export function Clock({ desk, week, ghost, selected, onSelect }: Props) {
         y="8"
         textAnchor="middle"
         className="clock-count"
-        fill={shown > max ? "var(--red)" : "var(--text)"}
+        fill={shown > max ? "var(--error)" : "var(--ink)"}
       >
         {fmtClock(shown)}
       </text>

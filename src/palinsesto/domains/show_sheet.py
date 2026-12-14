@@ -123,15 +123,16 @@ def _credit(slot: Slot) -> str:
     return f"{slot.title} by {slot.artist}" if slot.artist else slot.title
 
 
-# The cover: the program clock as Clock.tsx draws it, on the desk's ground.
+# The cover: the program clock as Clock.tsx draws it, in the dark theme's
+# colours (src/index.css), so the arcs read on Spotify's dark pages.
 COVER_SIZE = 640
 GROUND, WELL, LINE, TEXT, DIM, RED = (
-    "#0f2a33",
-    "#0a1f26",
-    "#2b4a55",
-    "#f0e8d4",
-    "#9db0b0",
-    "#ff6a4d",
+    "#111218",
+    "#22232c",
+    "#2e2f3a",
+    "#ecebe4",
+    "#9c9da8",
+    "#ff7b5f",
 )
 GENRE_COLOURS = {
     "jazz": "#f2c14e",
@@ -142,9 +143,9 @@ GENRE_COLOURS = {
     "folk": "#d9c79a",
     "hiphop": "#b9a3f0",
     "reggae": "#c9de6a",
-    "unsorted": "#6f8a90",
+    "unsorted": "#6f7580",
 }
-FONT = files("palinsesto") / "assets" / "BarlowCondensed-SemiBold.ttf"
+FONT = files("palinsesto") / "assets" / "DMSans-Bold.ttf"
 # Clock.tsx draws in a 320-unit box; draw 4 times larger than the cover, then
 # scale down for smooth edges.
 SCALE = 4
@@ -199,15 +200,18 @@ def cover(
             ring(157, max(a0, 360) - 360 + 0.5, min(a1 - 360, 359.5) - 0.5, RED, 6)
         start += slot.seconds
 
-    def label(text, size, y, colour):
+    def label(text, size, y, colour, width=190):
+        # Shrink a long title, such as Wednesday, to fit inside the ring.
         font = ImageFont.truetype(str(FONT), round(size * UNIT))
+        while font.getlength(text) > width * UNIT and font.size > 8 * UNIT:
+            font = font.font_variant(size=font.size - UNIT)
         draw.text(
             (side / 2, side / 2 + y * UNIT), text, font=font, fill=colour, anchor="mm"
         )
 
-    label("PALINSESTO", 11, -46, DIM)
-    label(title, 46, -6, TEXT)
-    label(subtitle, 15, 34, DIM)
+    label("PALINSESTO", 10, -46, DIM)
+    label(title, 40, -6, TEXT, 180)
+    label(subtitle, 14, 34, DIM)
     out = BytesIO()
     image.resize((COVER_SIZE, COVER_SIZE), Image.Resampling.LANCZOS).save(
         out, "JPEG", quality=88

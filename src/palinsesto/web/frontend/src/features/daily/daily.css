@@ -1,57 +1,6 @@
-.studio {
-  --paper: #f8f8f4;
-  --ink: #161821;
-  --blue: #203bdd;
-  --muted: #62636c;
-  --rule: #deded8;
-  color-scheme: light;
-  background: var(--paper);
-  color: var(--ink);
-  font: 500 15px / 1.4 "DM Sans Variable", sans-serif;
-  height: 100%;
-  overflow: auto;
-}
-.studio header,
-.studio main {
-  width: min(91%, 1344px);
-  margin: auto;
-}
-.studio header {
-  height: 76px;
-  padding: 0;
-  gap: 5vw;
-  border-bottom: 1px solid var(--rule);
-}
-.studio .mark {
-  font: 850 27px / 1 "DM Sans Variable", sans-serif;
-  letter-spacing: -1.6px;
-}
-.studio .mark svg,
-.tools h2 svg {
-  color: var(--blue);
-}
-.studio nav {
-  gap: clamp(14px, 2.6vw, 44px);
-}
-.studio nav a {
-  color: var(--muted);
-  font-weight: 650;
-  padding: 2px 0 0;
-  white-space: nowrap;
-  letter-spacing: -.35px;
-}
-.studio nav a:is([aria-current], :hover) {
-  color: var(--blue);
-  border-color: currentColor;
-}
-.studio .outs {
-  color: var(--ink);
-  font-weight: 600;
-}
-.studio .lamp.on {
-  background: #20ad5c;
-}
-.studio main {
+/* The daily mixes: a page of the date strip, the poster, the Lineup and the
+   Record crate, in the shared theme (src/index.css). */
+main.daily {
   display: block;
   padding-bottom: 70px;
 }
@@ -74,10 +23,10 @@
 }
 .daily button:where(:enabled:not([aria-pressed="true"])):hover,
 .daily select:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
-.daily button svg,
-.daily label svg {
+.daily button > svg,
+.daily label > svg {
   width: 18px;
   height: 18px;
 }
@@ -123,21 +72,21 @@
 .date i {
   height: 5px;
   width: 5px;
-  background: var(--blue);
+  background: var(--accent);
   border-radius: 50%;
   position: absolute;
   bottom: 4px;
 }
 .calendar .date[aria-pressed="true"] {
-  background: var(--blue);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .calendar .date[aria-pressed="true"] i {
   display: none;
 }
 .calendar button.date[aria-pressed="false"]:hover:not(:disabled) {
-  background: #e4e7fc;
-  color: var(--blue);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .poster {
   isolation: isolate;
@@ -189,7 +138,7 @@
   height: 21px;
 }
 .poster .publish:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
 .mix-switch {
   display: none;
@@ -235,19 +184,19 @@
   letter-spacing: -.3px;
 }
 .daily .fill {
-  color: var(--blue);
-  border-color: #c6ccf6;
-  background: #eff0ff;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
 }
 .daily .fill:hover:not(:disabled),
 .sleeves button:hover .plus {
-  background: var(--blue);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .tools > label {
   gap: 7px;
   color: var(--muted);
-  background: white;
+  background: var(--surface);
   min-width: 0;
   width: 42%;
   max-width: 240px;
@@ -321,7 +270,7 @@
 .filters button[aria-pressed="true"]:hover {
   background: var(--ink);
   border-color: var(--ink);
-  color: white;
+  color: var(--paper);
 }
 .filters select {
   width: 78px;
@@ -355,14 +304,14 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  background: var(--paper);
+  background: var(--surface);
   color: var(--ink);
   border-radius: 50%;
   width: 28px;
   height: 28px;
   display: grid;
   place-items: center;
-  box-shadow: 0 1px 6px #0002;
+  box-shadow: 0 1px 6px var(--shadow);
 }
 .blank {
   color: var(--muted);
@@ -372,29 +321,15 @@
   padding: 20px 0;
 }
 .blank a {
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: underline;
 }
-.studio .toast {
-  background: var(--ink);
-  color: white;
-  max-width: 90%;
-  bottom: 16px;
-  border-radius: 12px;
-}
-.studio .toast button {
-  color: white;
-}
+
 @media (max-width: 1100px) {
   .sleeves {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .studio header {
-    gap: 3vw;
-  }
-  .studio .outs {
-    font-size: 12px;
-  }
+
   .tools h2 {
     font-size: 22px;
   }
@@ -426,8 +361,8 @@
     color: var(--muted);
   }
   .mix-switch button[aria-pressed="true"] {
-    color: var(--blue);
-    border-color: var(--blue);
+    color: var(--accent);
+    border-color: var(--accent);
   }
   .workbench[data-browsing="true"] section:first-child,
   .workbench[data-browsing="false"] section:last-child {
@@ -463,7 +398,7 @@
     display: flex;
     max-width: 100%;
     min-height: 44px;
-    color: var(--blue);
+    color: var(--accent);
     overflow-wrap: anywhere;
   }
   .daily button,
@@ -472,26 +407,7 @@
   .daily select {
     scroll-margin-block: 76px;
   }
-  .studio nav {
-    overscroll-behavior-inline: contain;
-  }
-  .studio header {
-    flex-wrap: wrap;
-    height: auto;
-    padding-top: 16px;
-    gap: 6px;
-  }
-  .studio nav {
-    order: 3;
-    width: 100%;
-    height: 44px;
-    justify-content: space-between;
-    gap: 12px;
-    overflow: auto;
-  }
-  .studio nav a {
-    font-size: 14px;
-  }
+
   .calendar {
     flex-wrap: wrap;
     padding: 12px 0;
@@ -524,16 +440,6 @@
   }
 }
 @media (max-width: 620px) {
-  .studio .mark {
-    font-size: 22px;
-    gap: 6px;
-  }
-  .studio .mark svg {
-    width: 26px;
-  }
-  .studio nav a {
-    font-size: 13px;
-  }
   .calendar .date {
     flex-direction: column;
     gap: 0;
@@ -586,9 +492,7 @@
   .tools > label {
     padding: 9px;
   }
-  .studio .outs {
-    font-size: 11px;
-  }
+
   .filters {
     gap: 5px;
   }
@@ -598,21 +502,10 @@
   }
 }
 @media (max-width: 370px) {
-  .studio nav {
-    gap: 5px;
-  }
-  .studio nav a {
-    font-size: 12px;
-  }
   .mix-row .duration {
     display: none;
   }
-  .studio .mark {
-    font-size: 19px;
-  }
-  .studio .outs {
-    font-size: 10px;
-  }
+
   .calendar {
     gap: 1px;
   }

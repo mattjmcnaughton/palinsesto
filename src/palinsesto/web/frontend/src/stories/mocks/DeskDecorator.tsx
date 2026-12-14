@@ -27,7 +27,7 @@ export const withDesk: Decorator = (Story) => {
 export const inPane =
   (width: number): Decorator =>
   (Story) => (
-    <div style={{ height: "100vh", width, display: "grid", borderRight: "1px solid var(--line)" }}>
+    <div style={{ height: "100vh", width, display: "grid", borderRight: "1px solid var(--rule)" }}>
       <Story />
     </div>
   );

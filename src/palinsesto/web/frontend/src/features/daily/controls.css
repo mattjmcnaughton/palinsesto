@@ -14,7 +14,7 @@
   border-radius: 20px;
   padding: 0;
   color: var(--ink);
-  box-shadow: 0 14px 80px #050b3244;
+  box-shadow: 0 14px 80px var(--shadow);
 }
 .controls::backdrop {
   background: #0b102f80;
@@ -52,7 +52,7 @@
   margin: 7px 0 14px;
 }
 .controls p[role="alert"] {
-  color: #a9280e;
+  color: var(--error);
 }
 .faders {
   display: grid;
@@ -65,11 +65,11 @@
 }
 .fader strong span {
   font-size: 13px;
-  color: var(--blue);
+  color: var(--accent);
 }
 .fader input {
   display: block;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
   width: 100%;
   cursor: pointer;
   height: 24px;
@@ -87,16 +87,16 @@
 }
 .guide-heading a {
   font-weight: 600;
-  color: var(--blue);
+  color: var(--accent);
   font-size: 13px;
 }
 .controls textarea {
-  background: white;
+  background: var(--surface);
   padding: 14px;
   width: 100%;
   display: block;
   resize: vertical;
-  border: 1px solid #cecfd6;
+  border: 1px solid var(--rule);
   border-radius: 10px;
   font: 14px / 1.5 var(--mono);
 }
@@ -113,8 +113,8 @@
   font-size: 14px;
 }
 .controls .control-actions button[type="submit"] {
-  background: var(--blue);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 30px;
   padding: 12px 20px;
 }
@@ -159,7 +159,7 @@
     font-size: 13px;
     gap: 4px;
   }
-  .studio .tools {
+  .tools {
     gap: 5px;
   }
 }

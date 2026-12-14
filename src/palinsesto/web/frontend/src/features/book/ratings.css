@@ -1,9 +1,9 @@
 .rb-window {
   margin: 0;
   padding: 12px 16px;
-  color: var(--dim);
+  color: var(--muted);
   font-size: 13px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .rb-line {
   margin: 0;
@@ -29,7 +29,7 @@
   display: flex;
   gap: 1px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--well);
 }
@@ -38,16 +38,16 @@
   display: block;
 }
 .rb .heavy {
-  background: var(--amber);
+  background: var(--warn);
 }
 .rb .keep {
-  background: var(--mint);
+  background: var(--ok);
 }
 .rb .pulled {
-  background: var(--red);
+  background: var(--error);
 }
 .rb .unrated {
-  background: var(--line);
+  background: var(--rule);
 }
 .rb-key {
   display: flex;
@@ -55,13 +55,13 @@
   align-items: center;
   gap: 4px 6px;
   margin: 2px 0 0;
-  color: var(--dim);
+  color: var(--muted);
   font-size: 12px;
 }
 .rb-key i {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   margin-left: 6px;
 }
 .rb-key i:first-child {
@@ -69,11 +69,11 @@
 }
 .rb-rule em {
   font-style: normal;
-  color: var(--dim);
+  color: var(--muted);
   font-size: 13px;
 }
 .ra .rb-miss {
-  color: var(--amber);
+  color: var(--warn);
 }
 .rb-dot {
   display: inline-block;
@@ -97,7 +97,7 @@
   flex: none;
 }
 .ra .rb-due {
-  color: var(--amber);
+  color: var(--warn);
 }
 @media (hover: hover) {
   .rb-gold:hover em {
@@ -114,9 +114,9 @@
 .rb-standing {
   margin: 18px 0 0;
   padding: 14px 16px 0;
-  border-top: 1px solid var(--line);
-  font: 600 16px / 1 var(--cond);
-  letter-spacing: .02em;
+  border-top: 1px solid var(--rule);
+  font: 760 16px / 1 var(--sans);
+  letter-spacing: -0.3px;
 }
 
 /* On a phone the log book stacks: the ratings book first, then the weeks. */
@@ -164,7 +164,7 @@
   }
   main.v-book .pane.rot {
     order: -1;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--rule);
   }
   main.v-book .ph {
     position: static;

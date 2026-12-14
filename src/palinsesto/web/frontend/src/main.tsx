@@ -3,6 +3,7 @@ import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
+import "@fontsource-variable/dm-sans/index.css";
 import "./index.css";
 
 const queryClient = new QueryClient({

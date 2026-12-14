@@ -28,7 +28,6 @@ import { useStore } from "../../lib/store";
 import { AirOrder } from "../flow/AirOrder";
 import { MixControls } from "./MixControls";
 import { autoFill } from "./autoFill";
-import "@fontsource-variable/dm-sans/index.css";
 import "./daily.css";
 
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

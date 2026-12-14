@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react-router";
 import { HttpResponse } from "msw";
+import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
+import { routeTree } from "../../routeTree.gen";
 import { App } from "../../routes/__root";
 import {
   conversation,
@@ -37,6 +40,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** The whole app on its real routes: the header's links and theme button work,
+ *  so every screen can be clicked through in light and dark. */
+export const ClickThrough: Story = {
+  parameters: { msw: mockApi({ desk: withAircheck() }) },
+  render: function ClickThroughApp() {
+    const [router] = useState(() => createRouter({ routeTree, history: createHashHistory() }));
+    return <RouterProvider router={router} />;
+  },
+};
 export const DailyMix: Story = { args: { screen: "daily" } };
 /** Today's mix with an opener pinned and a jazz run the lamp flags. */
 export const DailyMixAirOrder: Story = {

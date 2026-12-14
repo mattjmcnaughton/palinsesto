@@ -1,27 +1,27 @@
-main.v-air {
+.app > main.v-air {
   display: block;
   overflow: auto;
-  padding: 0 20px 48px;
+  padding: 0 var(--gutter) 48px;
 }
 .air-head {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--ground);
+  background: var(--paper);
   display: flex;
   align-items: end;
   gap: 18px;
   padding: 16px 0 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .air-head h2 {
   margin: 0;
-  font: 600 24px / 1 var(--cond);
-  letter-spacing: .02em;
+  font: 780 30px / 1 var(--sans);
+  letter-spacing: -1px;
 }
 .air-head p {
   margin: 4px 0 0;
-  color: var(--dim);
+  color: var(--muted);
   font-size: 14px;
 }
 .air-progress {
@@ -30,7 +30,7 @@ main.v-air {
   flex: 0 1 260px;
   height: 6px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--well);
   overflow: hidden;
   align-self: center;
@@ -39,16 +39,16 @@ main.v-air {
   background: var(--well);
 }
 .air-progress::-webkit-progress-value {
-  background: var(--mint);
+  background: var(--ok);
 }
 .air-progress::-moz-progress-bar {
-  background: var(--mint);
+  background: var(--ok);
 }
 .air-done {
   margin: 16px 0 0;
   padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
   background: var(--well);
   font-size: 14px;
 }
@@ -57,7 +57,7 @@ main.v-air {
   text-underline-offset: 2px;
 }
 .air-empty {
-  color: var(--dim);
+  color: var(--muted);
   margin: 24px 0;
 }
 .air-group h3 {
@@ -65,12 +65,12 @@ main.v-air {
   align-items: baseline;
   gap: 10px;
   margin: 22px 0 10px;
-  font: 600 17px / 1 var(--cond);
-  letter-spacing: .02em;
+  font: 760 17px / 1 var(--sans);
+  letter-spacing: -0.3px;
 }
 .air-group h3 span {
-  color: var(--dim);
-  font: 400 13px var(--ui);
+  color: var(--muted);
+  font: 400 13px var(--sans);
 }
 .air-cards {
   display: grid;
@@ -82,15 +82,15 @@ main.v-air {
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 10px 12px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 .air-card[data-verdict="heavy"] {
-  border-color: var(--amber);
+  border-color: var(--warn);
 }
 .air-card[data-verdict="keep"] {
-  border-color: var(--mint);
+  border-color: var(--ok);
 }
 .air-card[data-verdict="pulled"] {
   opacity: 0.72;
@@ -98,7 +98,7 @@ main.v-air {
 .air-cover {
   width: 64px;
   height: 64px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 .air-what {
   min-width: 0;
@@ -123,7 +123,7 @@ main.v-air {
 }
 .air-meta,
 .air-reason {
-  color: var(--dim);
+  color: var(--muted);
   font-size: 12.5px;
 }
 .air-meta .dot {
@@ -146,11 +146,11 @@ main.v-air {
 .air-keys button {
   min-height: 44px;
   padding: 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
   background: var(--well);
-  color: var(--text);
-  font: 500 14px / 1.15 var(--ui);
+  color: var(--ink);
+  font: 500 14px / 1.15 var(--sans);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -159,37 +159,37 @@ main.v-air {
   font-weight: 600;
 }
 .air-keys .heavy[aria-pressed="true"] {
-  background: var(--amber);
-  border-color: var(--amber);
+  background: var(--warn);
+  border-color: var(--warn);
 }
 .air-keys .keep[aria-pressed="true"] {
-  background: var(--mint);
-  border-color: var(--mint);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 .air-keys .pulled[aria-pressed="true"] {
-  background: var(--red);
-  border-color: var(--red);
+  background: var(--error);
+  border-color: var(--error);
 }
 @media (hover: hover) {
   .air-keys button:hover {
-    border-color: var(--dim);
+    border-color: var(--muted);
   }
 }
 .air-note {
   grid-column: 1 / -1;
   min-height: 40px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
   background: var(--well);
   font-size: 14px;
   outline: none;
 }
 .air-note::placeholder {
-  color: rgba(157, 176, 176, 0.6);
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
 }
 .air-note:focus {
-  border-color: var(--dim);
+  border-color: var(--muted);
 }
 
 /* The header lamp: amber until the aircheck is rated. */

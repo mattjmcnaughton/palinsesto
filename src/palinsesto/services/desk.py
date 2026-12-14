@@ -73,6 +73,18 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
             for w in data["weeks"]
         ),
         policy=policy,
+        days=tuple(
+            r.Day(
+                date.fromisoformat(day),
+                tuple(
+                    r.Entry(album_id, "manual", "", m["verdict"])
+                    for album_id, m in mix["marks"].items()
+                    if m.get("verdict") and album_id in data["albums"]
+                ),
+            )
+            for day, mix in sorted(data["daily"].items())
+            if mix["marks"]
+        ),
     )
 
 
@@ -467,6 +479,43 @@ def mark_entry(week_uuid: UUID, album_uuid: UUID, values: dict):
         )
         if not result.rowcount:
             raise not_found("entry")
+
+    return change
+
+
+def mark_daily(day: date, album_uuid: UUID, values: dict):
+    """Set a verdict or note on an album of a daily mix once its day has aired."""
+
+    async def change(session, workspace):
+        today = repo.today_in(workspace["time_zone"], datetime.now(UTC))
+        if "verdict" in values and day >= today:
+            raise RejectionError(
+                "not_aired", "Verdicts go on a day's mix once the day is over.", 409
+            )
+        mix = (
+            (
+                await session.execute(
+                    select(daily_mixes).where(
+                        daily_mixes.c.workspace_id == workspace["id"],
+                        daily_mixes.c.day == day,
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+        aired = {*(mix["album_ids"] if mix else ())}
+        aired |= {UUID(a) for a in ((mix and mix["sent"]) or {}).get("album_ids", ())}
+        if album_uuid not in aired:
+            raise not_found("entry")
+        key = str(album_uuid)
+        mark = {**mix["marks"].get(key, {"verdict": None, "note": ""}), **values}
+        marks = {**mix["marks"], key: mark}
+        if not (mark.get("verdict") or mark.get("note")):
+            del marks[key]
+        await session.execute(
+            update(daily_mixes).where(daily_mixes.c.id == mix["id"]).values(marks=marks)
+        )
 
     return change
 

@@ -34,6 +34,7 @@ Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk 
 | POST | `/log/skip` | `{album_id}` or `{}` | Skip for this week, or bring every skipped album back |
 | POST | `/log/close` | | Close the open week (409 if empty) and open the next |
 | PATCH | `/weeks/{week_id}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | Verdicts only on closed weeks (409 otherwise) |
+| PATCH | `/daily/{day}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | The aircheck for a daily mix: a verdict or note on one of that day's albums. Verdicts only once the day is over in the Workspace time zone (409 `not_aired`); an album not in the mix answers 404. The desk returns them in `daily[day].marks`. |
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a catalog album |
 | DELETE | `/albums/{album_id}/links/{service}` | | Unpatch a service link |
 | PUT | `/policy` | full policy | Replace the rotation policy (422 if minimum ≥ maximum) |

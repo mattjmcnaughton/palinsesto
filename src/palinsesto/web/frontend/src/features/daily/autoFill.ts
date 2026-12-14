@@ -1,4 +1,4 @@
-import type { Album, Desk } from "../../lib/desk";
+import { type Album, type Desk, addDays } from "../../lib/desk";
 
 // Percentile within this crate, so a single box set can't skew every other score.
 function preference(pool: Album[], setting: number, measure: (a: Album) => number) {
@@ -19,14 +19,21 @@ export function autoFill(desk: Desk, dates: string[], queue: Album[], matches: A
       for (const artist of desk.albums[id].artist_ids) familiar.add(artist);
     }
   }
+  // The latest verdict on each artist, from weeks and daily aircheck marks in air order.
+  const verdicts: (readonly [string, string, string | null])[] = [
+    ...desk.weeks.flatMap((w) =>
+      w.entries.map((e) => [addDays(w.starts_on, 6), e.album_id, e.verdict] as const),
+    ),
+    ...Object.entries(desk.daily).flatMap(([day, mix]) =>
+      Object.entries(mix.marks ?? {}).map(([id, m]) => [day, id, m.verdict] as const),
+    ),
+  ].sort((x, y) => x[0].localeCompare(y[0]));
   const excluded = new Set<string>();
-  for (const week of desk.weeks) {
-    for (const entry of week.entries) {
-      for (const artist of desk.albums[entry.album_id].artist_ids) {
-        familiar.add(artist);
-        if (entry.verdict === "pulled") excluded.add(artist);
-        else if (entry.verdict) excluded.delete(artist);
-      }
+  for (const [, albumId, verdict] of verdicts) {
+    for (const artist of desk.albums[albumId]?.artist_ids ?? []) {
+      familiar.add(artist);
+      if (verdict === "pulled") excluded.add(artist);
+      else if (verdict) excluded.delete(artist);
     }
   }
   for (const a of queue) for (const id of a.artist_ids) excluded.add(id);

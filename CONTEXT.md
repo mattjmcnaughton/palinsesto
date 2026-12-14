@@ -21,7 +21,8 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Reason | The sentence explaining a candidate, such as "Heavy rotation in week 40. Off the log 7 weeks." It is kept on the log entry. |
 | Skip | Hide a candidate for this week only. |
 | Close a week | Move the open week to the log book and put the next week on the desk. |
-| Verdict | Given in the log book on a closed week: **Heavy rotation** (a keeper; returns as Gold after the cooldown), **Keep in rotation** (more from this artist, feeding Recurrents), **Pulled** (not for me; the artist stops being suggested). |
+| Verdict | Given on the aircheck or in the log book, on a closed week or a past daily mix: **Heavy rotation** (a keeper; returns as Gold after the cooldown), **Keep in rotation** (more from this artist, feeding Recurrents), **Pulled** (not for me; the artist stops being suggested). |
+| Aircheck | The screen that opens when a week closes: every album that aired in the latest closed week, and in daily mixes sent in the seven days before today, as a card with the three verdict keys and a note. The header lamp stays amber until each of them has a verdict. A daily mix's verdicts count like a closed week's, as of the week the day falls in, so they feed Gold, Recurrents and Pulled too. |
 | Rotation policy | The weekly rules: minimum and maximum hours, minimum Currents, First plays and Gold, the largest genre share, no artist twice, the Gold cooldown and the currents window. |
 | Checks | The policy evaluated against the open week, shown as lamps on the meter bridge. |
 | Program clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. |
@@ -30,7 +31,7 @@ Palinsesto, Italian for a broadcast schedule, is a desk for programming daily an
 | Genre tagging | A background job that finds each Unsorted album on MusicBrainz, links it and its artists to their MusicBrainz IDs, and gives it the genre MusicBrainz voters chose, folded into a broad genre where one fits ("dub" and "roots reggae" are reggae) and otherwise a new one ("afrobeat"). It never changes a genre the owner set. |
 | Job run | Leased background work, such as a library sync or genre tagging, advanced one bounded step at a time by the in-process runner. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. |
 | Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
-| Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log, checks and verdicts. |
+| Daily mix | An ordered selection of whole albums for a calendar date in the Workspace time zone. Each date has its own draft and private playlist, independent of the weekly log and checks. Once the day is over, its albums take verdicts on the aircheck. |
 | Send | Create or replace the selected day's or open week's private Spotify playlist with every track of each album in order. The week is **on air** while the log still matches what was sent. |
 | Show sheet | What Send writes on the playlist: a description telling the week (number, dates, brief) or the day, its length, first and last album, main genres and lanes, and the program clock as cover art. |
 | Outputs | The services an album record is patched to, shown on its record. |

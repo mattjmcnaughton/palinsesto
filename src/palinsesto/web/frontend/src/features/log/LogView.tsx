@@ -5,14 +5,14 @@ import {
   type Album,
   type Candidate,
   GENRES,
-  genreColor,
-  genresOf,
   LANES,
   artistNames,
   currentWeek,
   fmtClock,
   fmtDur,
+  genreColor,
   genreName,
+  genresOf,
   laneCode,
   weekNumber,
   weekRange,
@@ -506,18 +506,19 @@ export function ProgramLog({ sel, setSel }: Selection) {
           <div className="close">
             {confirmClose ? (
               <>
-                <span>Close week {n}? It moves to the log book for verdicts.</span>
+                <span>Close week {n}? Its aircheck opens next, for verdicts.</span>
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => {
+                  onClick={async () => {
                     setConfirmClose(false);
-                    void act(
+                    const closed = await act(
                       "POST",
                       "/log/close",
                       undefined,
-                      `Week ${n} is in the log book. The next week is on the desk.`,
+                      `Week ${n} is in the log book. Rate what aired.`,
                     );
+                    if (closed) window.location.hash = "#/aircheck";
                   }}
                 >
                   Close week {n}

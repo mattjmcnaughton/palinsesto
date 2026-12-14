@@ -25,6 +25,8 @@ daily_mixes = table(
     Column("day", Date, nullable=False),
     Column("album_ids", ARRAY(Uuid), nullable=False),
     Column("sent", JSONB),
+    # The aircheck: album UUID -> {verdict, note}, given once the day has aired.
+    Column("marks", JSONB, nullable=False, server_default="{}"),
     UniqueConstraint("workspace_id", "day"),
 )
 

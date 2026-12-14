@@ -363,6 +363,25 @@ def test_programming_a_week_from_spotify_to_the_log_book():
         assert desk["weeks"][-1]["entries"] == []
         assert ferry not in {c["album_id"] for c in desk["candidates"]}
 
+        # A daily mix takes verdicts once its day is over, on its own albums.
+        past = "2026-12-01"
+        await h.call("PUT", f"/daily/{past}", json={"album_ids": [brass]})
+        mark = f"/daily/{past}/entries/{brass}"
+        await h.call("PATCH", f"/daily/{past}/entries/{ferry}", status=404, json={})
+        await h.call(
+            "PATCH",
+            f"/daily/2099-01-01/entries/{brass}",
+            status=409,
+            json={"verdict": "keep"},
+        )
+        await h.call("PATCH", mark, json={"verdict": "keep"})
+        desk = await h.call("PATCH", mark, json={"note": "Again in spring."})
+        assert desk["daily"][past]["marks"] == {
+            brass: {"verdict": "keep", "note": "Again in spring."}
+        }
+        desk = await h.call("PATCH", mark, json={"clear_verdict": True, "note": ""})
+        assert desk["daily"][past]["marks"] == {}
+
         # No response ever carried the secret or a token.
         async with h.sessions() as db:
             row = (await db.execute(select(connections))).mappings().all()

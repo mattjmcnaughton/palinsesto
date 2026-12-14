@@ -83,6 +83,46 @@ a {
   display: grid;
   grid-template-rows: 52px minmax(0, 1fr) 54px;
 }
+/* A screen without the command line, such as the aircheck. */
+.app.bare {
+  grid-template-rows: 52px minmax(0, 1fr);
+}
+/* On a phone the header wraps: the mark and lamps, then the screens, scrolling sideways. */
+@media (max-width: 760px) {
+  .app {
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .app.bare {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app header {
+    flex-wrap: wrap;
+    gap: 0 14px;
+    padding: 8px 12px 0;
+  }
+  .app header nav {
+    order: 3;
+    flex: 1 0 100%;
+    height: 42px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .app header nav a {
+    white-space: nowrap;
+    padding: 2px 10px 0;
+  }
+  .app .outs {
+    gap: 14px;
+  }
+  /* The lamp alone says whether Spotify is connected. */
+  .app .outs .out-label {
+    display: none;
+  }
+  .app .producer-toggle {
+    min-height: 36px;
+  }
+}
 
 /* Header */
 header {

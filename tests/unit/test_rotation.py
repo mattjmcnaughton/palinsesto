@@ -98,6 +98,55 @@ def test_gold_comes_only_from_heavy_rotation():
     assert "gold" not in lanes(desk([plain, kept, fresh], past=past)).values()
 
 
+def test_daily_verdicts_feed_gold_recurrents_and_pulled():
+    heavy, kept, more, pulled, other = (
+        album("heavy", "a"),
+        album("kept", "b"),
+        album("more", "b"),
+        album("pulled", "c"),
+        album("other", "c"),
+    )
+    unrated = album("unrated", "d")
+
+    def on(days_ago, *entries):
+        return r.Day(MONDAY - timedelta(days=days_ago), tuple(entries))
+
+    d = r.Desk(
+        artists={x: x.upper() for x in "abcd"},
+        albums={a.id: a for a in (heavy, kept, more, pulled, other, unrated)},
+        weeks=(week(0, (), closed=False),),
+        policy=DEFAULT_POLICY,
+        days=(
+            # Sunday of week 41, so six weeks off the log by week 47.
+            on(36, r.Entry("heavy", "manual", "", "heavy")),
+            on(1, r.Entry("kept", "manual", "", "keep"), r.Entry("unrated", "m", "")),
+            on(3, r.Entry("pulled", "manual", "", "pulled")),
+        ),
+    )
+    # An unrated daily album is still a first play; the rated ones feed lanes.
+    assert lanes(d) == {"heavy": "gold", "more": "recurrent", "unrated": "first"}
+    reasons = {c.album_id: c.reason for c in r.candidates(d)}
+    assert reasons["heavy"] == "Heavy rotation in week 41. Off the log 6 weeks."
+    assert reasons["more"] == "You kept B in rotation in week 46."
+
+
+def test_a_later_daily_verdict_overrides_an_earlier_week():
+    kept, more = album("kept", "a"), album("more", "a")
+    d = r.Desk(
+        artists={"a": "A"},
+        albums={"kept": kept, "more": more},
+        weeks=(
+            week(3, [r.Entry("kept", "first", "", "keep")]),
+            week(0, (), closed=False),
+        ),
+        policy=DEFAULT_POLICY,
+        days=(
+            r.Day(MONDAY - timedelta(days=2), (r.Entry("kept", "m", "", "pulled"),)),
+        ),
+    )
+    assert lanes(d) == {}
+
+
 def test_entry_for_falls_back_to_manual():
     logged = album("logged", "a")
     d = desk([logged], past=[week(1, [r.Entry("logged", "gold", "", None)])])

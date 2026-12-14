@@ -89,6 +89,11 @@ async def mark(
     session: Session,
     token: Token,
 ):
+    change = desk.mark_entry(week_id, album_id, entry_values(body))
+    return await desk.write(session, token, workspace_id, change)
+
+
+def entry_values(body: EntryInput) -> dict:
     values: dict = {}
     if body.clear_verdict:
         values["verdict"] = None
@@ -96,7 +101,19 @@ async def mark(
         values["verdict"] = body.verdict
     if body.note is not None:
         values["note"] = body.note
-    change = desk.mark_entry(week_id, album_id, values)
+    return values
+
+
+@router.patch("/daily/{day}/entries/{album_id}")
+async def mark_daily(
+    workspace_id: UUID,
+    day: date,
+    album_id: UUID,
+    body: EntryInput,
+    session: Session,
+    token: Token,
+):
+    change = desk.mark_daily(day, album_id, entry_values(body))
     return await desk.write(session, token, workspace_id, change)
 
 

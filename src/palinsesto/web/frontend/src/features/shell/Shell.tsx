@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  aircheck,
   artistNames,
   currentWeek,
   fmtClock,
@@ -10,6 +11,7 @@ import {
   weekSeconds,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { AircheckView } from "../aircheck/AircheckView";
 import { LogBookView } from "../book/LogBookView";
 import { DailyMix } from "../daily/DailyMix";
 import { LibraryView } from "../library/LibraryView";
@@ -17,7 +19,7 @@ import { LogView } from "../log/LogView";
 import { ProducerPanel } from "../producer/ProducerPanel";
 import { SettingsView } from "../settings/SettingsView";
 
-export type Screen = "daily" | "log" | "book" | "library" | "settings";
+export type Screen = "daily" | "log" | "book" | "library" | "settings" | "aircheck";
 export const SCREENS: [Screen, string, string][] = [
   ["daily", "Daily mixes", "#/"],
   ["log", "Weekly log", "#/log"],
@@ -25,6 +27,8 @@ export const SCREENS: [Screen, string, string][] = [
   ["library", "Library", "#/library"],
   ["settings", "Settings", "#/settings"],
 ];
+/** Every address, including the aircheck, which the header lamp opens. */
+export const ROUTES: Screen[] = [...SCREENS.map(([s]) => s), "aircheck"];
 
 /** The desk: header, the current screen, and the command line with Send. */
 export function Shell({
@@ -42,6 +46,8 @@ export function Shell({
     .join();
   const onAir = !!wk.sent && sentIds === linkedIds;
   const connected = desk.spotify.state === "connected";
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone });
+  const air = aircheck(desk, today);
 
   useEffect(() => {
     if (!toast) return;
@@ -100,7 +106,7 @@ export function Shell({
   }, []);
 
   return (
-    <div className={screen === "daily" ? "studio" : "app"}>
+    <div className={screen === "daily" ? "studio" : screen === "aircheck" ? "app bare" : "app"}>
       <header>
         <a className="mark" href="#/">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
@@ -121,11 +127,25 @@ export function Shell({
           ))}
         </nav>
         <div className="outs">
+          <a
+            href="#/aircheck"
+            className="air-lamp"
+            aria-current={screen === "aircheck" ? "page" : undefined}
+            title={
+              air.unrated
+                ? `${air.unrated} aired ${air.unrated === 1 ? "album" : "albums"} to rate`
+                : "Every aired album is rated"
+            }
+          >
+            <span className={`lamp ${air.unrated ? "amber" : "on"}`} />
+            Aircheck
+            {air.unrated > 0 && <b>{air.unrated}</b>}
+          </a>
           <a href="#/settings">
             <span
               className={`lamp${connected ? " on" : desk.spotify.state === "error" ? " air" : ""}`}
             />
-            {connected ? "Spotify connected" : "Connect Spotify"}
+            <span className="out-label">{connected ? "Spotify connected" : "Connect Spotify"}</span>
           </a>
           <button
             type="button"
@@ -141,6 +161,8 @@ export function Shell({
 
       {screen === "daily" ? (
         <DailyMix timeZone={timeZone} />
+      ) : screen === "aircheck" ? (
+        <AircheckView today={today} />
       ) : screen === "book" ? (
         <LogBookView />
       ) : screen === "library" ? (
@@ -151,7 +173,7 @@ export function Shell({
         <LogView key={wk.id} />
       )}
 
-      {screen !== "daily" && (
+      {screen !== "daily" && screen !== "aircheck" && (
         <footer>
           <label className="cmd">
             <span>&gt;</span>

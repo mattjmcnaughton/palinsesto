@@ -248,3 +248,46 @@ export function withCurrentWeek(change: (w: Desk["weeks"][number]) => Desk["week
   const weeks = demoDesk.weeks.map((w, i) => (i === demoDesk.weeks.length - 1 ? change(w) : w));
   return { ...demoDesk, weeks };
 }
+
+/** The demo desk with two daily mixes sent this week, waiting on their aircheck
+ *  beside the latest closed week. `rated` gives every aired album a verdict. */
+export function withAircheck(rated = false): Desk {
+  const tz = session.workspace.time_zone;
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: tz });
+  const before = (n: number) => {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() - n);
+    return d.toLocaleDateString("sv-SE");
+  };
+  const ids = Object.keys(demoDesk.albums);
+  const verdicts = ["heavy", "keep", "pulled"] as const;
+  const mix = (day: string, albums: string[], marked: number) => ({
+    album_ids: albums,
+    sent: {
+      at: `${day}T07:00:00+00:00`,
+      service: "spotify" as const,
+      playlist_ref: "spotify:playlist:0000000000000000000000",
+      album_ids: albums,
+      tracks: 30,
+      left_out: 0,
+    },
+    marks: Object.fromEntries(
+      albums
+        .slice(0, rated ? albums.length : marked)
+        .map((id, i) => [id, { verdict: verdicts[i % 3], note: i ? "" : "Better at night." }]),
+    ),
+  });
+  const weeks = demoDesk.weeks.map((w, i) =>
+    i === demoDesk.weeks.length - 2 && rated
+      ? { ...w, entries: w.entries.map((e) => ({ ...e, verdict: e.verdict ?? "keep" })) }
+      : w,
+  );
+  return {
+    ...demoDesk,
+    weeks,
+    daily: {
+      [before(1)]: mix(before(1), ids.slice(10, 13), 1),
+      [before(3)]: mix(before(3), ids.slice(14, 18), 0),
+    },
+  };
+}

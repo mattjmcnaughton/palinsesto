@@ -124,9 +124,19 @@ export interface MixSettings {
   track_length: number;
   hours: number;
 }
+export interface Mark {
+  verdict: Verdict | null;
+  note: string;
+}
+export interface DailyMix {
+  album_ids: string[];
+  sent: Sent | null;
+  /** The aircheck: verdicts and notes by album, once the day is over. */
+  marks: Record<string, Mark>;
+}
 export interface Desk {
   mix_settings: MixSettings;
-  daily: Record<string, { album_ids: string[]; sent: Sent | null }>;
+  daily: Record<string, DailyMix>;
   artists: Record<string, Artist>;
   albums: Record<string, Album>;
   /** Oldest first; the last one is on the desk. */
@@ -212,6 +222,56 @@ export const laneCode = (l: Lane) =>
   l === "manual" ? "SRC" : (LANES.find((x) => x.id === l)?.code ?? l);
 export const laneName = (l: Lane) =>
   l === "manual" ? "Search" : (LANES.find((x) => x.id === l)?.name ?? l);
+
+/** One aired album on the aircheck, from a closed week or a past daily mix. */
+export interface AirItem extends Mark {
+  album_id: string;
+  /** PATCH path under the workspace for its verdict and note. */
+  path: string;
+  reason?: string;
+  lane?: Lane;
+}
+export interface Aircheck {
+  week: Week | null;
+  days: { day: string; items: AirItem[] }[];
+  weekItems: AirItem[];
+  unrated: number;
+  total: number;
+}
+
+/** What aired and wants a verdict: the latest closed week, and the daily mixes
+ *  sent in the seven days before today. */
+export function aircheck(d: Desk, today: string): Aircheck {
+  const closed = d.weeks.filter((w) => w.closed);
+  const week = closed[closed.length - 1] ?? null;
+  const weekItems: AirItem[] = (week?.entries ?? [])
+    .filter((e) => d.albums[e.album_id])
+    .map((e) => ({ ...e, path: `/weeks/${week?.id}/entries/${e.album_id}` }));
+  const from = addDays(today, -7);
+  const days = Object.entries(d.daily)
+    .filter(([day, mix]) => mix.sent && day >= from && day < today)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, mix]) => ({
+      day,
+      items: (mix.sent?.album_ids ?? [])
+        .filter((id) => d.albums[id])
+        .map((id) => ({
+          album_id: id,
+          verdict: mix.marks?.[id]?.verdict ?? null,
+          note: mix.marks?.[id]?.note ?? "",
+          path: `/daily/${day}/entries/${id}`,
+        })),
+    }))
+    .filter((x) => x.items.length);
+  const all = [...weekItems, ...days.flatMap((x) => x.items)];
+  return {
+    week,
+    days,
+    weekItems,
+    unrated: all.filter((x) => !x.verdict).length,
+    total: all.length,
+  };
+}
 
 export const VERDICTS: [Verdict, string][] = [
   ["heavy", "Heavy rotation"],

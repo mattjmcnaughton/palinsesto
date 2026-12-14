@@ -87,12 +87,22 @@ class Policy:
 
 
 @dataclass(frozen=True)
+class Day:
+    """A daily mix that aired, with the verdicts its aircheck gave."""
+
+    day: date
+    entries: tuple[Entry, ...]
+
+
+@dataclass(frozen=True)
 class Desk:
     artists: dict[str, str]
     albums: dict[str, Album]
     # Oldest first; the last week is the one on the desk.
     weeks: tuple[Week, ...]
     policy: Policy
+    # Daily mixes with verdicts. They count in history like a closed week.
+    days: tuple[Day, ...] = ()
 
     @property
     def current(self) -> Week:
@@ -148,12 +158,29 @@ class History:
     artist_verdict: dict[str, Mark] = field(default_factory=dict)
 
 
+def aired(desk: Desk) -> list[tuple[Week, tuple[Entry, ...]]]:
+    """Closed weeks and rated daily mixes in air order, oldest first.
+
+    A day stands for the week it falls in, so its verdicts read "in week N"
+    and Gold counts its cooldown from that week. Only rated albums of a day
+    count: an unrated daily album has not been heard as far as the engine knows.
+    """
+    found = [
+        (w.starts_on.toordinal() + 6, w, w.entries) for w in desk.weeks if w.closed
+    ]
+    for d in desk.days:
+        rated = tuple(e for e in d.entries if e.verdict)
+        if rated:
+            monday = date.fromordinal(d.day.toordinal() - d.day.weekday())
+            found.append((d.day.toordinal(), Week("", monday, (), True), rated))
+    found.sort(key=lambda x: x[0])
+    return [(w, entries) for _, w, entries in found]
+
+
 def history(desk: Desk) -> History:
     h = History()
-    for week in desk.weeks:
-        if not week.closed:
-            continue
-        for entry in week.entries:
+    for week, entries in aired(desk):
+        for entry in entries:
             h.album_last[entry.album_id] = Mark(week, entry.verdict)
             album = desk.albums.get(entry.album_id)
             for artist in album.artist_ids if album else ():

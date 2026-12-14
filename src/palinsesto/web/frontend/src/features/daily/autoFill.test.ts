@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { Desk } from "../../lib/desk";
 import { demoDesk } from "../../stories/mocks/api";
 import { autoFill } from "./autoFill";
 
@@ -10,7 +11,7 @@ const desk = {
   ...demoDesk,
   weeks: [],
   albums: { older, newer, used },
-  daily: { "2026-12-14": { album_ids: ["used"], sent: null } },
+  daily: { "2026-12-14": { album_ids: ["used"], sent: null, marks: {} } },
 };
 
 it.each([
@@ -44,4 +45,27 @@ it.each([
   ];
   const mix_settings = { ...desk.mix_settings, hours: 1, [key]: value };
   expect(autoFill({ ...desk, mix_settings }, [], [opener], choices)).toEqual([opener.id, expected]);
+});
+
+it("leaves out an artist pulled on a daily mix's aircheck until a later verdict", () => {
+  const week = { ...demoDesk.weeks[0], starts_on: "2026-11-23", closed: true, sent: null };
+  const kept = {
+    ...week,
+    entries: [{ ...week.entries[0], album_id: "older", verdict: "keep" as const }],
+  };
+  const daily = {
+    ...desk.daily,
+    "2026-12-03": {
+      album_ids: ["older"],
+      sent: null,
+      marks: { older: { verdict: "pulled" as const, note: "" } },
+    },
+  };
+  const pick = (d: Desk) => autoFill(d, [], [], [older, newer]);
+  expect(pick({ ...desk, daily })).toEqual(["newer"]);
+  // A week that closes after the day wins.
+  const later = { ...kept, starts_on: "2026-12-07" };
+  expect(pick({ ...desk, daily, weeks: [later] })).toContain("older");
+  // A week before it does not.
+  expect(pick({ ...desk, daily, weeks: [kept] })).toEqual(["newer"]);
 });

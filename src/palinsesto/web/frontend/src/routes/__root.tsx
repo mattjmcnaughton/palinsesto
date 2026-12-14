@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRootRoute, useRouterState } from "@tanstack/react-router";
-import { SCREENS, type Screen, Shell } from "../features/shell/Shell";
+import { ROUTES, type Screen, Shell } from "../features/shell/Shell";
 import { ApiError, readSession } from "../lib/api";
 import { DeskProvider } from "../lib/store";
 
@@ -10,7 +10,7 @@ export const Route = createRootRoute({ component: Root, notFoundComponent: () =>
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [first, second] = path.replace(/^\//, "").split("/");
-  const screen: Screen = SCREENS.find(([s]) => s === first)?.[0] ?? "daily";
+  const screen: Screen = ROUTES.find((s) => s === first) ?? "daily";
   return <App screen={screen} albumId={screen === "library" ? second : undefined} />;
 }
 

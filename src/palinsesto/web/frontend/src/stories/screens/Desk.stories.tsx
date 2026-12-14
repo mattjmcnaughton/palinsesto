@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "../../routes/__root";
 import { expect, userEvent, within } from "storybook/test";
+import { App } from "../../routes/__root";
 import {
   conversation,
   demoDesk,
   mockApi,
   producer,
+  withAircheck,
   withCurrentWeek,
   withTagging,
 } from "../mocks/api";
@@ -32,6 +33,17 @@ type Story = StoryObj<typeof meta>;
 export const DailyMix: Story = { args: { screen: "daily" } };
 export const Log: Story = {};
 export const LogBook: Story = { args: { screen: "book" } };
+/** After a week closes: the latest closed week and this week's sent daily mixes,
+ *  some rated. The header lamp stays amber until every album has a verdict. */
+export const Aircheck: Story = {
+  args: { screen: "aircheck" },
+  parameters: { msw: mockApi({ desk: withAircheck() }) },
+};
+/** Every aired album rated: the lamp turns green. */
+export const AircheckRated: Story = {
+  args: { screen: "aircheck" },
+  parameters: { msw: mockApi({ desk: withAircheck(true) }) },
+};
 export const Library: Story = { args: { screen: "library" } };
 export const AlbumRecord: Story = {
   args: {

@@ -194,20 +194,28 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
     heavy, kept_artists, pulled_artists = [], Counter(), Counter()
     genres: Counter[str] = Counter()
     closed = [w for w in data["weeks"] if w["closed"]]
-    for week in closed:
-        for e in week["entries"]:
-            album = data["albums"].get(e["album_id"])
-            if not album:
-                continue
+    logged_entries = [e for w in closed for e in w["entries"]]
+    # Daily mixes count through the verdicts their aircheck gave.
+    day_verdicts = [
+        {"album_id": album_id, "verdict": m.get("verdict")}
+        for day in data["daily"].values()
+        for album_id, m in day["marks"].items()
+    ]
+    for e in logged_entries:
+        if album := data["albums"].get(e["album_id"]):
             genres[album["genre"]] += 1
-            names = [data["artists"][a]["name"] for a in album["artist_ids"]]
-            if e["verdict"] == "heavy":
-                heavy.append(_album(data, e["album_id"]))
-            for name in names:
-                if e["verdict"] == "keep":
-                    kept_artists[name] += 1
-                if e["verdict"] == "pulled":
-                    pulled_artists[name] += 1
+    for e in [*logged_entries, *day_verdicts]:
+        album = data["albums"].get(e["album_id"])
+        if not album:
+            continue
+        names = [data["artists"][a]["name"] for a in album["artist_ids"]]
+        if e["verdict"] == "heavy":
+            heavy.append(_album(data, e["album_id"]))
+        for name in names:
+            if e["verdict"] == "keep":
+                kept_artists[name] += 1
+            if e["verdict"] == "pulled":
+                pulled_artists[name] += 1
     logged = sum(genres.values())
     return {
         "guidance": owner_text(mix.get("guidance", "")),

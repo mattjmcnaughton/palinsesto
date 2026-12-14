@@ -140,6 +140,7 @@ async def load(session, workspace_id: int) -> dict:
             m["day"].isoformat(): {
                 "album_ids": [str(a) for a in m["album_ids"]],
                 "sent": m["sent"],
+                "marks": m["marks"],
             }
             for m in await rows(
                 session,

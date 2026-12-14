@@ -14,6 +14,9 @@ from palinsesto.integrations.pacing import Pacer, SourceError, json_of, polite_g
 SERVICE = "musicbrainz"
 DEFAULT_URL = "https://musicbrainz.org/ws/2"
 INTERVAL = 1.0
+# Artist IDs ORed into one release-group search; keeps the URL short.
+ARTISTS_PER_SEARCH = 25
+PAGE = 100
 _pacer = Pacer()
 
 
@@ -190,6 +193,24 @@ class MusicBrainz:
             "album", f"/release-group/{mbid}", {"inc": "genres artist-credits"}
         )
         return _group(data)
+
+    async def albums_by_artists(
+        self, artist_mbids: list[str], offset: int = 0
+    ) -> tuple[list[ReleaseGroup], int]:
+        """One page of albums by any of up to ARTISTS_PER_SEARCH artists, with
+        first-release dates, and how many there are in all."""
+        artists = " OR ".join(f"arid:{a}" for a in artist_mbids)
+        data = await self._get(
+            "albums_by_artists",
+            "/release-group/",
+            {
+                "query": f"primarytype:album AND ({artists})",
+                "limit": PAGE,
+                "offset": offset,
+            },
+        )
+        groups = [_group(g) for g in data.get("release-groups") or []]
+        return groups, int(data.get("count") or len(groups))
 
     async def find_artists(self, name: str, limit: int = 5) -> list[Artist]:
         data = await self._get(

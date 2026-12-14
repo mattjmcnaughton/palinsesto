@@ -11,6 +11,9 @@ Behaviors, keyed on the owner's message:
 - "remember ..." proposes the rest of the message as a memory.
 - "[fail]" fails mid-stream after one delta.
 - anything else: a short fixed reply.
+
+Non-streamed runs with an output tool (the Monday prep, agents/prep.py) pick
+the first three numbered options, each with a fixed reason.
 """
 
 from __future__ import annotations
@@ -19,7 +22,14 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import (
     AgentInfo,
     DeltaToolCall,
@@ -116,5 +126,24 @@ async def _stream(
     yield REPLY
 
 
+OPTION = re.compile(r"^(\d+)\. ", re.MULTILINE)
+
+
+def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    if not info.output_tools:
+        return ModelResponse(parts=[TextPart(content=REPLY)])
+    options = [int(n) for n in OPTION.findall(_latest_prompt(messages))][:3]
+    draft = {
+        "note": "A test prep sheet.",
+        "picks": [
+            {"option": n, "reason": f"From the prep sheet, option {n}."}
+            for n in options
+        ],
+    }
+    return ModelResponse(
+        parts=[ToolCallPart(info.output_tools[0].name, json.dumps(draft))]
+    )
+
+
 def build_stub_model() -> FunctionModel:
-    return FunctionModel(stream_function=_stream, model_name="stub")
+    return FunctionModel(_respond, stream_function=_stream, model_name="stub")

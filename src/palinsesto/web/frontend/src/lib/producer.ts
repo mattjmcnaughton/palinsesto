@@ -129,3 +129,40 @@ export function parseFrame(frame: string): TurnEvent | null {
   if (!event || !data) return null;
   return { event, data: JSON.parse(data) } as TurnEvent;
 }
+
+/** The Monday prep sheet the Producer writes overnight (GET /producer/prep). */
+export interface PrepSheet {
+  id: string;
+  starts_on: string;
+  week: number;
+  state: "preparing" | "ready" | "failed";
+  /** A safe code: model_key_required, timeout, upstream_error, musicbrainz_busy… */
+  error: string | null;
+  note: string;
+  picks: {
+    proposal_id: string;
+    title: string;
+    artists: string[];
+    reason: string;
+    state: "pending" | "applied" | "dismissed";
+  }[];
+  currents: {
+    mbid: string;
+    title: string;
+    artists: string[];
+    first_release: string;
+    spotify_ref?: string;
+    image_url?: string | null;
+  }[];
+  gold: { album_id: string; reason: string; back_this_week: boolean }[];
+  anniversaries: { album_id: string; first_release: string; day: string; years: number }[];
+  scanned_artists: number;
+  model: string | null;
+  cost_usd: number | null;
+  ready_at: string | null;
+}
+export interface Prep {
+  sheet: PrepSheet | null;
+  run: { state: string; error_code: string | null } | null;
+  prep_hour: number;
+}

@@ -19,7 +19,7 @@ import type {
   SyncRun,
   TagRun,
 } from "../../lib/desk";
-import type { Message, Overview } from "../../lib/producer";
+import type { Message, Overview, Prep } from "../../lib/producer";
 import fixture from "./desk.json";
 
 export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
@@ -39,6 +39,7 @@ interface Options {
   desk?: Choice<Desk>;
   producer?: Choice<Overview>;
   conversation?: Message[];
+  prep?: Prep;
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
@@ -130,6 +131,66 @@ export const producer: Overview = {
   ],
 };
 
+const albums = Object.values(demoDesk.albums);
+/** Monday's prep sheet, ready, with the Pick above among its drafts. */
+export const prepSheet: Prep = {
+  prep_hour: 3,
+  run: { state: "succeeded", error_code: null },
+  sheet: {
+    id: "7f0c2a52-0000-4000-8000-0000000000s1",
+    starts_on: "2026-12-14",
+    week: 51,
+    state: "ready",
+    error: null,
+    note: "A strong week for long records: two returning favourites and a new album from an artist you keep. The brief points late and quiet.",
+    picks: [
+      {
+        proposal_id: "7f0c2a52-0000-4000-8000-0000000000p1",
+        title: proposed.title,
+        artists: ["Synthetic Artist"],
+        reason: "Synthetic reason: slow and spacious, it suits a late Sunday hour.",
+        state: "pending",
+      },
+      {
+        proposal_id: "7f0c2a52-0000-4000-8000-0000000000p2",
+        title: albums[3].title,
+        artists: ["Synthetic Artist"],
+        reason: "Synthetic reason: back from heavy rotation in week 40.",
+        state: "applied",
+      },
+    ],
+    currents: [
+      {
+        mbid: "00000000-0000-4000-8000-00000000c001",
+        title: "Harbour Lights",
+        artists: ["Synthetic Artist"],
+        first_release: "2026-12-11",
+        spotify_ref: "spotify:album:0000000000000000000001",
+      },
+      {
+        mbid: "00000000-0000-4000-8000-00000000c002",
+        title: "Night Signals",
+        artists: ["Another Synthetic Artist"],
+        first_release: "2026-11-27",
+      },
+    ],
+    gold: [
+      {
+        album_id: albums[3].id,
+        reason: "Heavy rotation in week 45. Off the log 6 weeks.",
+        back_this_week: true,
+      },
+    ],
+    anniversaries: [
+      { album_id: albums[5].id, first_release: "1996-12-17", day: "2026-12-17", years: 30 },
+    ],
+    scanned_artists: 42,
+    model: "openai/gpt-6-luna",
+    cost_usd: 0.0004,
+    ready_at: "2026-12-14T08:04:00+00:00",
+  },
+};
+
 /** A finished turn: the owner's ask and the Producer's reply with its drafts. */
 export const conversation: Message[] = [
   { role: "owner", content: "Find one pick for this week from my Library.", cards: [] },
@@ -171,6 +232,9 @@ export function mockApi(options: Options = {}) {
         id: options.conversation?.length ? "7f0c2a52-0000-4000-8000-0000000000c1" : null,
         messages: options.conversation ?? [],
       }),
+    ),
+    http.get(`${base}/producer/prep`, () =>
+      HttpResponse.json(options.prep ?? { sheet: null, run: null, prep_hour: 3 }),
     ),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
     http.all(`${base}/*`, async ({ request }) => {

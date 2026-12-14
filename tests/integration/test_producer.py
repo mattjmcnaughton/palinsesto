@@ -6,6 +6,7 @@ calls real catalog tools without a network.
 """
 
 import json
+from uuid import UUID
 
 import httpx
 from cryptography.fernet import Fernet
@@ -301,5 +302,124 @@ def test_the_weeks_brief_reaches_the_producer_and_stays_with_its_week():
         closed = next(w for w in desk["weeks"] if w["id"] == week)
         assert closed["brief"] == "long drives, nothing after 1990"
         assert desk["weeks"][-1]["brief"] == ""
+
+    run(scenario)
+
+
+def test_the_monday_prep_sheet_scans_drafts_and_only_proposes():
+    async def scenario(h):
+        from datetime import UTC, date, datetime, timedelta
+
+        from palinsesto.repositories.desk import monday_of, today_in
+        from palinsesto.routers.producer import prep_for
+        from tests.fakes import spotify_server
+
+        desk = await ready(h)
+        zone = (await h.browser.get("/api/auth/session")).json()["workspace"][
+            "time_zone"
+        ]
+        today = today_in(zone, datetime.now(UTC))
+        monday = monday_of(today)
+        lamps = next(a for a in desk["albums"].values() if a["title"] == "Tidal Lamps")
+        # Spotify dates Tidal Lamps by its 2026 reissue; MusicBrainz knows the
+        # original, ten years ago on Wednesday.
+        wednesday = monday + timedelta(days=2)
+        h.sources.released["Tidal Lamps"] = wednesday.replace(
+            year=wednesday.year - 10
+        ).isoformat()
+        # A new album by a Library artist, on MusicBrainz and Spotify.
+        h.sources.extra.append(("Harbour Lights", ["Marisol Vane"], 100, []))
+        h.sources.released["Harbour Lights"] = (today - timedelta(days=3)).isoformat()
+        h.sources.extra.append(("Old Live Set", ["Marisol Vane"], 100, []))
+        new = spotify_server.album_object(
+            "Harbour Lights", ["Marisol Vane"], "2026-12-01", [300, 310], "0009"
+        )
+        h.spotify.albums[new["id"]] = new
+
+        assert (await h.call("GET", "/producer/prep"))["sheet"] is None
+        await h.call("POST", "/producer/prep", status=202)
+        await h.run_jobs()
+        sheet = (await h.call("GET", "/producer/prep"))["sheet"]
+
+        assert sheet["state"] == "ready", sheet
+        assert sheet["starts_on"] == monday.isoformat()
+        [current] = sheet["currents"]
+        assert current["title"] == "Harbour Lights"
+        assert current["spotify_ref"] == new["uri"]
+        assert [a["album_id"] for a in sheet["anniversaries"]] == [lamps["id"]]
+        assert sheet["anniversaries"][0]["years"] == 10
+        assert sheet["anniversaries"][0]["day"] == wednesday.isoformat()
+        # The stub model picks the first three options; this Library offers two:
+        # the new release, then the anniversary.
+        assert [p["title"] for p in sheet["picks"]] == ["Harbour Lights", "Tidal Lamps"]
+        assert all(p["state"] == "pending" for p in sheet["picks"])
+        assert sheet["cost_usd"] is None and sheet["error"] is None
+
+        # Drafted Picks are ordinary Proposals: nothing on the desk until applied.
+        assert picks(await h.call("GET", "/desk")) == {}
+        pending = (await h.call("GET", "/producer"))["proposals"]
+        assert {p["id"] for p in pending} == {p["proposal_id"] for p in sheet["picks"]}
+        first = sheet["picks"][0]["proposal_id"]
+        desk = await h.call("POST", f"/producer/proposals/{first}/apply")
+        assert "From the prep sheet, option 1." in picks(desk).values()
+        sheet = (await h.call("GET", "/producer/prep"))["sheet"]
+        assert sheet["picks"][0]["state"] == "applied"
+
+        # Preparing again never proposes an album already proposed or picked.
+        await h.call("POST", "/producer/prep", status=202)
+        await h.run_jobs()
+        again = (await h.call("GET", "/producer/prep"))["sheet"]
+        assert again["state"] == "ready" and again["picks"] == []
+        # Applying imported Harbour Lights, so it is a Library album now.
+        assert again["currents"] == []
+
+        # The scheduler queues Monday's prep only for an owner with a model key,
+        # once a week, from 3 a.m. in the Workspace's time zone. Other tests'
+        # Workspaces share the database, so look only at this one's sheets.
+        from palinsesto.models.accounts import workspaces
+        from palinsesto.models.producer import prep_sheets
+
+        prep = prep_for(h.app)
+        noon = datetime(2027, 1, 4, 12, tzinfo=UTC)  # a Monday
+
+        async def queued():
+            async with h.sessions() as db:
+                return (
+                    (
+                        await db.execute(
+                            select(prep_sheets.c.starts_on)
+                            .join(
+                                workspaces,
+                                workspaces.c.id == prep_sheets.c.workspace_id,
+                            )
+                            .where(
+                                workspaces.c.uuid == UUID(h.workspace),
+                                prep_sheets.c.starts_on > monday,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+
+        await prep.schedule(noon)
+        assert await queued() == []
+        async with h.sessions() as db, db.begin():
+            owner = await db.scalar(
+                select(workspaces.c.owner_id).where(
+                    workspaces.c.uuid == UUID(h.workspace)
+                )
+            )
+            await db.execute(
+                model_keys.insert().values(
+                    user_id=owner, ciphertext="x", hint="abcd", openrouter_hash="h"
+                )
+            )
+        await prep.schedule(noon - timedelta(days=1))  # Sunday
+        assert await queued() == []
+        await prep.schedule(noon)
+        await prep.schedule(noon + timedelta(hours=1))
+        assert await queued() == [date(2027, 1, 4)]
+        await h.run_jobs()  # leave no queued run for other tests' runners
 
     run(scenario)

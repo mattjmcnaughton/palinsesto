@@ -83,6 +83,8 @@ Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn w
 | POST | `/messages` | `{text}`: a streamed turn (SSE events `delta`, `tool`, `proposal`, `memory`, `done`, `error`) |
 | POST | `/proposals/{id}/apply`, `/proposals/{id}/dismiss` | Apply a Proposal (returns the desk) or dismiss it |
 | POST | `/memories/{id}/keep`, `/memories/{id}/dismiss` | Keep or dismiss a Memory |
+| GET | `/prep` | `{sheet, run, prep_hour}`: the latest Monday prep sheet (`state` preparing, ready or failed; `note`, `picks` with their Proposal state, `currents`, `gold`, `anniversaries`, `cost_usd`, `error`) and its job run |
+| POST | `/prep` | Prepare this week now (202); replaces this week's sheet. Drafted Picks are pending Proposals |
 
 ## API keys and tools
 

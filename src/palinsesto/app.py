@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -23,6 +24,7 @@ from palinsesto.routers import (
 )
 from palinsesto.services.access import RejectionError
 from palinsesto.services.jobs import JobRunner
+from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -42,14 +44,18 @@ async def lifespan(app: FastAPI):
             trails.trails_for(app),
             getattr(app.state, "sources_busy_pause", 20.0),
         ),
+        PREP_KIND: producer.prep_for(app).step_handler(),
     }
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
+    # Queues each Monday's prep sheet overnight; the runner does the work.
+    schedule = asyncio.create_task(producer.prep_for(app).every_hour(runner.wake))
     try:
         async with app.state.mcp.serving():
             yield
     finally:
+        schedule.cancel()
         app.state.wake_jobs = None
         await runner.stop()
 

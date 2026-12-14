@@ -7,6 +7,7 @@ Workspace's `mix_settings` (daily mixes, migration 0002).
 
 from sqlalchemy import (
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -111,4 +112,22 @@ model_keys = table(
     Column("limit_reset", String(20)),
     created_at(),
     one_of("limit_reset", LIMIT_RESETS),
+)
+
+# The Monday prep sheet the Producer writes overnight, one per Workspace and week.
+# content: {currents, gold, anniversaries, picks, note}; built up while preparing.
+prep_sheets = table(
+    "prep_sheet",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    Column("starts_on", Date, nullable=False),
+    Column("state", String(20), nullable=False, server_default="preparing"),
+    Column("content", JSONB, nullable=False, server_default="{}"),
+    Column("model", String(120)),
+    # What the model call cost on the owner's OpenRouter key, in US dollars.
+    Column("cost_usd", Numeric(10, 6)),
+    Column("error", String(60)),
+    created_at(),
+    Column("ready_at", DateTime(timezone=True)),
+    one_of("state", ("preparing", "ready", "failed")),
+    UniqueConstraint("workspace_id", "starts_on"),
 )

@@ -7,6 +7,7 @@ import {
   conversation,
   demoDesk,
   mockApi,
+  prepSheet,
   producer,
   sequenceDraft,
   withAircheck,
@@ -133,6 +134,17 @@ export const ProducerMemories: Story = {
     );
   },
 };
+const openPrep: Story["play"] = async (context) => {
+  await openProducer(context);
+  await userEvent.click(within(context.canvasElement).getByRole("tab", { name: "Prep" }));
+};
+/** Monday's prep sheet: drafted Picks, new releases, Gold back on, anniversaries. */
+export const ProducerPrepSheet: Story = {
+  parameters: { msw: mockApi({ prep: prepSheet }) },
+  play: openPrep,
+};
+/** No prep sheet yet: what it does and a button to prepare this week now. */
+export const ProducerPrepEmpty: Story = { play: openPrep };
 /** No model key yet: turns are refused until the operator provisions one. */
 export const ProducerNoKey: Story = {
   parameters: { msw: mockApi({ producer: { ...producer, model_key: { state: "missing" } } }) },

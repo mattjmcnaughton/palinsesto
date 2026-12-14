@@ -10,6 +10,7 @@ import {
   type Memory,
   type Message,
   type Overview,
+  type Prep,
   type Proposal,
   TOOL_LABELS,
   streamTurn,
@@ -28,7 +29,7 @@ const SUGGESTIONS = [
 /** The Producer: a right-hand drawer beside every screen. It proposes; you approve. */
 export function ProducerPanel({ onClose }: { onClose: () => void }) {
   const { workspaceId } = useStore();
-  const [tab, setTab] = useState<"chat" | "memory">("chat");
+  const [tab, setTab] = useState<"chat" | "prep" | "memory">("chat");
   const base = `/api/workspaces/${workspaceId}/producer`;
   const overview = useQuery({
     queryKey: ["producer", workspaceId],
@@ -58,6 +59,14 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             role="tab"
+            aria-selected={tab === "prep"}
+            onClick={() => setTab("prep")}
+          >
+            Prep
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === "memory"}
             onClick={() => setTab("memory")}
           >
@@ -68,7 +77,13 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
           ×
         </button>
       </div>
-      {tab === "chat" ? <Chat base={base} overview={overview.data} /> : <Knows base={base} />}
+      {tab === "chat" ? (
+        <Chat base={base} overview={overview.data} />
+      ) : tab === "prep" ? (
+        <PrepView base={base} overview={overview.data} />
+      ) : (
+        <Knows base={base} />
+      )}
     </aside>
   );
 }
@@ -465,5 +480,188 @@ function Usage({ base }: { base: string }) {
     <p className="producer-hint">
       ${spent.toFixed(2)} spent this month{limit ? ` of $${limit}` : ""}.
     </p>
+  );
+}
+
+const PREP_ERRORS: Record<string, string> = {
+  model_key_required: "You don't have an OpenRouter key yet, so no Picks were drafted.",
+  producer_unavailable: "The Producer isn't configured, so no Picks were drafted.",
+  timeout: "The model took too long, so no Picks were drafted this time.",
+  upstream_error: "The model didn't answer, so no Picks were drafted this time.",
+  musicbrainz_busy: "MusicBrainz was too busy to scan. Try again later.",
+  interrupted: "Preparing was interrupted. Try again.",
+};
+
+const day = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+/** The Monday prep sheet: new releases, Gold back on, anniversaries, drafted Picks. */
+function PrepView({ base, overview }: { base: string; overview?: Overview }) {
+  const { desk, workspaceId, say } = useStore();
+  const client = useQueryClient();
+  const prep = useQuery({
+    queryKey: ["producer-prep", workspaceId],
+    queryFn: () => fetchJson<Prep>(`${base}/prep`),
+    // The job runs in the background; follow it until the sheet is ready.
+    refetchInterval: (q) => (q.state.data?.sheet?.state === "preparing" ? 3000 : false),
+  });
+  const [starting, setStarting] = useState(false);
+  const data = prep.data;
+  if (!data) return <p className="producer-note">Loading…</p>;
+  const sheet = data.sheet;
+  const preparing = sheet?.state === "preparing";
+  const start = async () => {
+    setStarting(true);
+    try {
+      client.setQueryData(
+        ["producer-prep", workspaceId],
+        await fetchJson<Prep>(`${base}/prep`, { method: "POST" }),
+      );
+    } catch (error) {
+      say(error instanceof ApiError ? error.message : "That didn't work.", true);
+    } finally {
+      setStarting(false);
+    }
+  };
+  // Pending drafts show as cards; settled ones as a line.
+  const pending = new Map((overview?.proposals ?? []).map((p) => [p.id, p]));
+  const album = (id: string) => desk.albums[id];
+  const hour = data.prep_hour;
+  const when = `Mondays at ${hour} a.m.`;
+  return (
+    <div className="producer-log prep">
+      {!sheet ? (
+        <div className="producer-empty">
+          <p>
+            Every Monday at {hour} a.m. the Producer preps your week: new releases by artists in
+            your Library, Gold coming off cooldown, anniversaries, and three to five drafted Picks
+            that wait for you to approve them. It runs on your own OpenRouter key: one model call
+            with no web search, well under a cent.
+          </p>
+        </div>
+      ) : (
+        <>
+          <section className="producer-sec">
+            <h3>Week {sheet.week} prep</h3>
+            <p className="producer-hint" aria-live="polite">
+              {preparing
+                ? `Preparing… ${sheet.scanned_artists} artists scanned on MusicBrainz.`
+                : sheet.state === "failed"
+                  ? (PREP_ERRORS[sheet.error ?? ""] ?? "Preparing failed. Try again.")
+                  : `Ready ${sheet.ready_at ? day(sheet.ready_at) : ""}${
+                      sheet.cost_usd !== null
+                        ? `. It cost $${sheet.cost_usd.toFixed(4)} on your OpenRouter key.`
+                        : "."
+                    }`}
+            </p>
+            {sheet.state === "ready" && sheet.error && (
+              <p className="producer-hint prep-warn">{PREP_ERRORS[sheet.error] ?? sheet.error}</p>
+            )}
+            {sheet.note && <p className="prep-note">{sheet.note}</p>}
+          </section>
+          {sheet.picks.length > 0 && (
+            <section className="producer-sec">
+              <h3>Drafted Picks</h3>
+              {sheet.picks.map((p) => {
+                const card = pending.get(p.proposal_id);
+                return card ? (
+                  <ProposalCard key={p.proposal_id} proposal={card} base={base} />
+                ) : (
+                  <div key={p.proposal_id} className="producer-fact">
+                    <span>
+                      <b>{p.title}</b> {p.artists.join(", ")}
+                      <em>{p.reason}</em>
+                    </span>
+                    <span className={`producer-state ${p.state}`}>
+                      {p.state === "applied" ? "In Picks" : "Dismissed"}
+                    </span>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          {!preparing && (
+            <>
+              <section className="producer-sec">
+                <h3>New releases</h3>
+                {sheet.currents.length === 0 && (
+                  <p className="producer-hint">
+                    Nothing new from {sheet.scanned_artists} Library artists on MusicBrainz.
+                  </p>
+                )}
+                {sheet.currents.map((c) => (
+                  <div key={c.mbid} className="producer-fact">
+                    <span>
+                      <b>{c.title}</b> {c.artists.join(", ")}
+                      <em>
+                        Out {day(c.first_release)}
+                        {c.spotify_ref ? "" : ". Not found on Spotify"}
+                      </em>
+                    </span>
+                  </div>
+                ))}
+              </section>
+              <section className="producer-sec">
+                <h3>Gold coming back</h3>
+                {sheet.gold.length === 0 && (
+                  <p className="producer-hint">No heavy-rotation album is past its cooldown.</p>
+                )}
+                {sheet.gold.map(
+                  (g) =>
+                    album(g.album_id) && (
+                      <div key={g.album_id} className="producer-fact">
+                        <span>
+                          <b>{album(g.album_id).title}</b> {artistNames(desk, album(g.album_id))}
+                          <em>{g.reason}</em>
+                        </span>
+                        {g.back_this_week && <span className="prep-tag">Back this week</span>}
+                      </div>
+                    ),
+                )}
+              </section>
+              <section className="producer-sec">
+                <h3>Anniversaries</h3>
+                {sheet.anniversaries.length === 0 && (
+                  <p className="producer-hint">
+                    No Library album turns a year older this week, by MusicBrainz first-release
+                    dates.
+                  </p>
+                )}
+                {sheet.anniversaries.map(
+                  (a) =>
+                    album(a.album_id) && (
+                      <div key={a.album_id} className="producer-fact">
+                        <span>
+                          <b>{album(a.album_id).title}</b> {artistNames(desk, album(a.album_id))}
+                          <em>
+                            {a.years} years on {day(a.day)}. First released {a.first_release}.
+                          </em>
+                        </span>
+                      </div>
+                    ),
+                )}
+              </section>
+            </>
+          )}
+        </>
+      )}
+      <section className="producer-sec prep-foot">
+        {sheet && (
+          <p className="producer-hint">
+            Prepares itself {when} on your own OpenRouter key: one model call with no web search,
+            well under a cent. Drafted Picks wait for you to approve them.
+          </p>
+        )}
+        <div className="producer-actions">
+          <button type="button" disabled={starting || preparing} onClick={() => void start()}>
+            {preparing ? "Preparing…" : sheet ? "Prepare again now" : "Prepare this week now"}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -48,6 +48,40 @@ def turns(request: Request):
     return state.producer_turns
 
 
+def prep_for(app):
+    """The Monday prep sheet's job, scheduler and reads, one per app."""
+    from palinsesto.services.prep import Prep
+
+    state = app.state
+    if getattr(state, "prep", None) is None:
+        state.prep = Prep(
+            getattr(state, "sessions", async_session),
+            state.auth_settings,
+            lambda: sources_for(app),
+            lambda: connection_for(app),
+        )
+    return state.prep
+
+
+@router.get(prefix + "/prep")
+async def prep_sheet(
+    workspace_id: UUID, request: Request, session: Session, token: Token
+):
+    """The latest Monday prep sheet and its run."""
+    return await prep_for(request.app).read(session, token, workspace_id)
+
+
+@router.post(prefix + "/prep", status_code=202)
+async def prepare(workspace_id: UUID, request: Request, session: Session, token: Token):
+    """Prepare this week now; replaces this week's sheet. Costs one model call."""
+    prep = prep_for(request.app)
+    await prep.start(token, workspace_id)
+    wake = getattr(request.app.state, "wake_jobs", None)
+    if wake:
+        wake()
+    return await prep.read(session, token, workspace_id)
+
+
 class MessageInput(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
 

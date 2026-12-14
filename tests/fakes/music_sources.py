@@ -5,6 +5,10 @@ One Starlette app serves all three: `/ws/2/...` stands in for MusicBrainz,
 for Wikidata. Response shapes follow the real services. Every album, artist
 and award here is invented, and the albums match tests/fakes/spotify_server.py.
 
+Searches by artist ID (`arid:`) return every album by those artists, paged,
+for the prep sheet's Currents scan. `released` sets an album's first-release
+date (default 2020-01-01); `extra` adds release groups in the GROUPS shape.
+
 Switches: `busy` answers that many MusicBrainz requests with 503 and
 Retry-After 0, as MusicBrainz does when its limit is hit. `user_agents` keeps
 the User-Agent of every request.
@@ -66,6 +70,8 @@ class FakeSources:
     def __init__(self):
         self.busy = 0
         self.user_agents: list[str] = []
+        self.released: dict[str, str] = {}
+        self.extra: list[tuple] = []
         self.app = Starlette(
             routes=[
                 Route("/ws/2/release-group/", self.find_groups),
@@ -90,14 +96,17 @@ class FakeSources:
             )
         return None
 
-    @staticmethod
-    def _group(row, *, genres: bool, score: int | None = None) -> dict:
+    @property
+    def groups(self) -> list[tuple]:
+        return GROUPS + self.extra
+
+    def _group(self, row, *, genres: bool, score: int | None = None) -> dict:
         title, names, found_score, votes = row
         data = {
             "id": mbid(title),
             "title": title,
             "primary-type": "Album",
-            "first-release-date": "2020-01-01",
+            "first-release-date": self.released.get(title, "2020-01-01"),
             "artist-credit": [
                 {"name": n, "artist": {"id": mbid(n), "name": n}} for n in names
             ],
@@ -112,13 +121,25 @@ class FakeSources:
         if refused := self._seen(request):
             return refused
         query = request.query_params.get("query", "")
+        wanted = set(re.findall(r"arid:([0-9a-f-]{36})", query))
+        if wanted:
+            found = [
+                self._group(row, genres=False, score=100)
+                for row in self.groups
+                if wanted & {mbid(n) for n in row[1]}
+            ]
+            offset = int(request.query_params.get("offset", 0))
+            limit = int(request.query_params.get("limit", 25))
+            return JSONResponse(
+                {"count": len(found), "release-groups": found[offset : offset + limit]}
+            )
         title, artist, tag = (
             _quoted(query, "releasegroup"),
             _quoted(query, "artist"),
             _quoted(query, "tag"),
         )
         found = []
-        for row in GROUPS:
+        for row in self.groups:
             if title and row[0].casefold() != title.casefold():
                 continue
             if artist and artist.casefold() not in {a.casefold() for a in row[1]}:
@@ -131,7 +152,7 @@ class FakeSources:
     async def group(self, request: Request):
         if refused := self._seen(request):
             return refused
-        for row in GROUPS:
+        for row in self.groups:
             if mbid(row[0]) == request.path_params["id"]:
                 return JSONResponse(self._group(row, genres=True))
         return JSONResponse({"error": "Not Found"}, status_code=404)
@@ -219,7 +240,7 @@ class FakeSources:
         if refused := self._seen(request):
             return refused
         name = _quoted(request.query_params.get("query", ""), "artist") or ""
-        names = {n for row in GROUPS for n in row[1]}
+        names = {n for row in self.groups for n in row[1]}
         found = [
             {"id": mbid(n), "name": n, "score": 100}
             for n in names

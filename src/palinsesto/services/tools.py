@@ -233,6 +233,42 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
             if logged
             else {},
         },
+        "ratings_book": _ratings_book(data),
+    }
+
+
+def _ratings_book(data: dict) -> dict:
+    """The desk's ratings book, with names the Producer can read."""
+    book = data["ratings"]
+    return {
+        "window_weeks": book["window_weeks"],
+        "closed_weeks": book["closed_weeks"],
+        "aired": book["aired"],
+        "rated": book["rated"],
+        "lane_verdicts": book["lanes"],
+        "daily_verdicts": book["daily"],
+        "policy_held": [
+            {k: row[k] for k in ("label", "met", "weeks", "average")}
+            for row in book["policy"]
+        ],
+        "wearing_out_artists": [
+            {
+                "artist": untrusted(a["name"]),
+                "plays": a["plays"],
+                "verdicts": a["verdicts"],
+            }
+            for a in book["worn_artists"]
+        ],
+        "wearing_out_genres": book["worn_genres"],
+        "gold_due": [
+            _album(
+                data,
+                g["album_id"],
+                due_in_weeks=g["due_in"],
+                heavy_week=g["heavy_week"],
+            )
+            for g in book["gold_due"]
+        ],
     }
 
 
@@ -738,7 +774,8 @@ TOOLS: tuple[CatalogTool, ...] = (
         "read_taste",
         "The owner's guidance and mix sliders, the memories they approved, and facts "
         "computed from the log book: heavy rotation, kept and pulled artists, "
-        "genre mix.",
+        "genre mix, and the 12-week ratings book (verdicts by lane, how often "
+        "each policy rule held, artists and genres wearing out, Gold due back).",
         NoInput,
         read_taste,
     ),

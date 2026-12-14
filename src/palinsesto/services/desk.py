@@ -23,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
-from palinsesto.domains import flow
+from palinsesto.domains import flow, ratings
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
 from palinsesto.domains.show_sheet import Slot, day_cover, day_story
@@ -76,17 +76,21 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
         ),
         policy=policy,
         days=tuple(
-            r.Day(
-                date.fromisoformat(day),
-                tuple(
-                    r.Entry(album_id, "manual", "", m["verdict"])
-                    for album_id, m in mix["marks"].items()
-                    if m.get("verdict") and album_id in data["albums"]
-                ),
-            )
+            r.Day(date.fromisoformat(day), daily_entries(mix, data["albums"]))
             for day, mix in sorted(data["daily"].items())
-            if mix["marks"]
+            if mix["sent"] or mix["marks"]
         ),
+    )
+
+
+def daily_entries(mix: dict, albums: dict) -> tuple[r.Entry, ...]:
+    """What a day aired, with its aircheck verdicts. Unrated albums count only
+    in the ratings book; the engine reads verdicts."""
+    aired = [*(mix["sent"] or {}).get("album_ids", ()), *mix["marks"]]
+    return tuple(
+        r.Entry(a, "manual", "", mix["marks"].get(a, {}).get("verdict"))
+        for a in dict.fromkeys(aired)
+        if a in albums
     )
 
 
@@ -139,6 +143,7 @@ def view(data: dict, policy: r.Policy) -> dict:
         "week_numbers": {w.id: w.number for w in desk.weeks},
         "candidates": [asdict(c) for c in p.candidates(desk, picks_of(data))],
         "checks": [asdict(c) for c in r.checks(desk, current)],
+        "ratings": asdict(ratings.book(desk)),
         "spotify": public_connection(connection),
         "sync": public_sync(data.pop("sync", None)),
         "tagging": public_sync(data.pop("tagging", None)),

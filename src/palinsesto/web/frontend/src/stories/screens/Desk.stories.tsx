@@ -13,6 +13,7 @@ import {
   withCurrentWeek,
   withDailyMix,
   withTagging,
+  withWornRatings,
 } from "../mocks/api";
 
 // The whole app as the browser sees it: sign-in gate, then the desk.
@@ -52,6 +53,11 @@ export const LogSequenced: Story = {
   },
 };
 export const LogBook: Story = { args: { screen: "book" } };
+/** The ratings book with an artist and a genre wearing out, and rated daily mixes. */
+export const LogBookWearingOut: Story = {
+  args: { screen: "book" },
+  parameters: { msw: mockApi({ desk: withWornRatings() }) },
+};
 /** After a week closes: the latest closed week and this week's sent daily mixes,
  *  some rated. The header lamp stays amber until every album has a verdict. */
 export const Aircheck: Story = {

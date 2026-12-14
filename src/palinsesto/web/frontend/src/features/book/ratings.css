@@ -1,0 +1,178 @@
+.rb-window {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--dim);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.rb-line {
+  margin: 0;
+  padding: 2px 16px 6px;
+  font-size: 14px;
+}
+.rb-lanes {
+  padding: 4px 16px 2px;
+  display: grid;
+  gap: 7px;
+}
+.rb-lane {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 24px;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+}
+.rb-lane .mono {
+  text-align: right;
+}
+.rb-bar {
+  display: flex;
+  gap: 1px;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--well);
+}
+.rb-bar i,
+.rb-key i {
+  display: block;
+}
+.rb .heavy {
+  background: var(--amber);
+}
+.rb .keep {
+  background: var(--mint);
+}
+.rb .pulled {
+  background: var(--red);
+}
+.rb .unrated {
+  background: var(--line);
+}
+.rb-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+.rb-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.rb-key i:first-child {
+  margin-left: 0;
+}
+.rb-rule em {
+  font-style: normal;
+  color: var(--dim);
+  font-size: 13px;
+}
+.ra .rb-miss {
+  color: var(--amber);
+}
+.rb-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.rb-gold > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-gold em {
+  font-style: normal;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.ra.rb-gold > span:last-child {
+  flex: none;
+}
+.ra .rb-due {
+  color: var(--amber);
+}
+@media (hover: hover) {
+  .rb-gold:hover em {
+    text-decoration: underline;
+  }
+}
+.rb-more {
+  margin: 4px 16px 0;
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.rb-standing {
+  margin: 18px 0 0;
+  padding: 14px 16px 0;
+  border-top: 1px solid var(--line);
+  font: 600 16px / 1 var(--cond);
+  letter-spacing: .02em;
+}
+
+/* On a phone the log book stacks: the ratings book first, then the weeks. */
+@media (max-width: 760px) {
+  main.v-book {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  main.v-book .pane {
+    overflow: visible;
+    border-right: 0;
+    min-height: auto;
+    min-width: 0;
+  }
+  /* A week row: number, dates, then only what still needs a verdict. */
+  main.v-book .wk {
+    grid-template-columns: 64px minmax(0, 1fr) auto 16px;
+    gap: 10px;
+    height: 48px;
+  }
+  main.v-book .wk > :is(.mono, .strip),
+  main.v-book .wk > span:nth-child(4),
+  main.v-book .wk .vc > span:not(.unrated) {
+    display: none;
+  }
+  main.v-book .wk.draft .vc > span {
+    display: inline;
+  }
+  main.v-book .sent {
+    margin-left: 16px;
+    overflow-wrap: anywhere;
+  }
+  main.v-book .wi {
+    grid-template-columns: 24px minmax(0, 1fr) 10px auto;
+    padding: 10px 16px;
+  }
+  main.v-book .wi > .vs {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  main.v-book .wi > .vs button {
+    flex: 1;
+    height: 40px;
+  }
+  main.v-book .pane.rot {
+    order: -1;
+    border-bottom: 1px solid var(--line);
+  }
+  main.v-book .ph {
+    position: static;
+  }
+  .rb-lane {
+    grid-template-columns: 96px minmax(0, 1fr) 28px;
+  }
+  .rb .ra {
+    padding: 8px 16px;
+  }
+}

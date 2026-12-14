@@ -376,3 +376,19 @@ export function sequenceDraft(): SequenceDraft {
     ],
   };
 }
+/** The demo desk's ratings book with an artist and a genre wearing out and
+ *  daily mixes rated, so every section of the report has rows. */
+export function withWornRatings(): Desk {
+  const [artist] = Object.values(demoDesk.artists);
+  return {
+    ...demoDesk,
+    ratings: {
+      ...demoDesk.ratings,
+      daily: { plays: 9, heavy: 2, keep: 3, pulled: 1, unrated: 3 },
+      worn_artists: [
+        { id: artist.id, name: artist.name, plays: 4, verdicts: ["heavy", "keep", "pulled"] },
+      ],
+      worn_genres: [{ genre: "jazz", name: "Jazz", before: 83, after: 40 }],
+    },
+  };
+}

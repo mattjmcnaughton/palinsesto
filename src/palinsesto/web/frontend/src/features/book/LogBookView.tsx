@@ -4,12 +4,12 @@ import {
   type Desk,
   VERDICTS,
   type Verdict,
+  addDays,
   type Week,
   artistNames,
   currentWeek,
   fmtClock,
   fmtDur,
-  fmtHM,
   genreColor,
   genreName,
   laneName,
@@ -19,25 +19,44 @@ import {
   weekSeconds,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { RatingsBook } from "./RatingsBook";
 
-/** Artist standing from the latest verdict on any of their albums in a closed week. */
+/** Artist standing from the latest verdict on any of their albums, in a closed
+ *  week or on a daily mix's aircheck. */
 export function rotationGroups(desk: Desk) {
-  const latest: Record<string, { verdict: Verdict; week: number }> = {};
-  for (const w of desk.weeks) {
-    if (!w.closed) continue;
-    for (const e of w.entries) {
-      if (!e.verdict) continue;
-      for (const id of desk.albums[e.album_id]?.artist_ids ?? [])
-        latest[id] = { verdict: e.verdict, week: weekNumber(desk, w) };
-    }
+  const marks = [
+    ...desk.weeks
+      .filter((w) => w.closed)
+      .flatMap((w) =>
+        w.entries.map((e) => ({
+          when: addDays(w.starts_on, 6),
+          album: e.album_id,
+          verdict: e.verdict,
+          label: `Week ${weekNumber(desk, w)}`,
+        })),
+      ),
+    ...Object.entries(desk.daily).flatMap(([day, mix]) =>
+      Object.entries(mix.marks).map(([album, m]) => ({
+        when: day,
+        album,
+        verdict: m.verdict,
+        label: shortDate(day),
+      })),
+    ),
+  ].sort((a, b) => a.when.localeCompare(b.when));
+  const latest: Record<string, { verdict: Verdict; when: string; label: string }> = {};
+  for (const m of marks) {
+    if (!m.verdict) continue;
+    for (const id of desk.albums[m.album]?.artist_ids ?? [])
+      latest[id] = { verdict: m.verdict, when: m.when, label: m.label };
   }
   return VERDICTS.map(([v, label]) => ({
     v,
     label,
     list: Object.entries(latest)
       .filter(([, m]) => m.verdict === v)
-      .map(([id, m]) => ({ id, name: desk.artists[id]?.name ?? id, week: m.week }))
-      .sort((a, b) => b.week - a.week || a.name.localeCompare(b.name)),
+      .map(([id, m]) => ({ id, name: desk.artists[id]?.name ?? id, when: m.when, label: m.label }))
+      .sort((a, b) => b.when.localeCompare(a.when) || a.name.localeCompare(b.name)),
   }));
 }
 
@@ -63,9 +82,6 @@ export function LogBookView() {
     );
   };
 
-  const rated = closed.flatMap((w) => w.entries).filter((e) => e.verdict);
-  const heavy = rated.filter((e) => e.verdict === "heavy").length;
-  const hours = closed.reduce((t, w) => t + weekSeconds(desk, w), 0);
   const entryPath = (w: Week, albumId: string) => `/weeks/${w.id}/entries/${albumId}`;
 
   return (
@@ -189,23 +205,11 @@ export function LogBookView() {
 
       <section className="pane rot">
         <div className="ph">
-          <h2>Rotation</h2>
-          <span>From your verdicts</span>
+          <h2>Ratings book</h2>
+          <span>What your verdicts say</span>
         </div>
-        <div className="stats">
-          <div>
-            <b>{closed.length}</b>
-            <span>weeks logged</span>
-          </div>
-          <div>
-            <b>{fmtHM(hours).replace(" min", "m").replace(" h ", "h ")}</b>
-            <span>programmed</span>
-          </div>
-          <div>
-            <b>{rated.length ? Math.round((heavy / rated.length) * 100) : 0}%</b>
-            <span>heavy rotation</span>
-          </div>
-        </div>
+        <RatingsBook desk={desk} />
+        <h2 className="rb-standing">Standing</h2>
         {rotationGroups(desk).map((g) => (
           <div key={g.v}>
             <h3>
@@ -215,7 +219,7 @@ export function LogBookView() {
             {g.list.map((x) => (
               <div key={x.id} className="ra">
                 {x.name}
-                <span>Week {x.week}</span>
+                <span>{x.label}</span>
               </div>
             ))}
           </div>

@@ -122,6 +122,10 @@ a {
   .app .producer-toggle {
     min-height: 36px;
   }
+  /* Key hints need a keyboard. */
+  .app footer .keys {
+    display: none;
+  }
 }
 
 /* Header */

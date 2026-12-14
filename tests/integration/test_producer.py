@@ -108,6 +108,7 @@ def test_memories_are_kept_only_after_approval():
             )
         )
         assert taste["memories"] == [{"owner_text": "I love 70s dub"}]
+        assert taste["ratings_book"]["window_weeks"] == 12
         forgotten = await h.call("POST", f"/producer/memories/{memory['id']}/dismiss")
         assert forgotten["state"] == "dismissed"
 

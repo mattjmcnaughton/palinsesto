@@ -159,6 +159,27 @@ export interface DailyMix {
   /** Flow checks: genre runs, opener and closer. */
   flow: Check[];
 }
+export interface Tally {
+  plays: number;
+  heavy: number;
+  keep: number;
+  pulled: number;
+  unrated: number;
+}
+/** The last twelve weeks of verdicts (palinsesto/domains/ratings.py). */
+export interface RatingsBook {
+  window_weeks: number;
+  starts_on: string;
+  closed_weeks: number;
+  aired: number;
+  rated: number;
+  lanes: (Tally & { lane: Lane })[];
+  daily: Tally;
+  policy: { id: string; label: string; met: number; weeks: number; average: number | null }[];
+  worn_artists: { id: string; name: string; plays: number; verdicts: Verdict[] }[];
+  worn_genres: { genre: GenreId; name: string; before: number; after: number }[];
+  gold_due: { album_id: string; heavy_week: number; off: number; due_in: number }[];
+}
 export interface Desk {
   mix_settings: MixSettings;
   daily: Record<string, DailyMix>;
@@ -175,6 +196,7 @@ export interface Desk {
   checks: Check[];
   /** Flow checks for the open week's air order. */
   flow: Check[];
+  ratings: RatingsBook;
   spotify: SpotifyStatus;
   sync: SyncRun | null;
   tagging: TagRun | null;

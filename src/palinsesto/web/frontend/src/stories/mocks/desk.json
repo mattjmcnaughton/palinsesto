@@ -2270,6 +2270,204 @@
       "value": "Floating Points"
     }
   ],
+  "ratings": {
+    "window_weeks": 12,
+    "starts_on": "2026-08-24",
+    "closed_weeks": 7,
+    "aired": 33,
+    "rated": 31,
+    "lanes": [
+      {
+        "plays": 2,
+        "heavy": 1,
+        "keep": 0,
+        "pulled": 1,
+        "unrated": 0,
+        "lane": "current"
+      },
+      {
+        "plays": 9,
+        "heavy": 2,
+        "keep": 4,
+        "pulled": 2,
+        "unrated": 1,
+        "lane": "first"
+      },
+      {
+        "plays": 19,
+        "heavy": 16,
+        "keep": 3,
+        "pulled": 0,
+        "unrated": 0,
+        "lane": "gold"
+      },
+      {
+        "plays": 3,
+        "heavy": 1,
+        "keep": 1,
+        "pulled": 0,
+        "unrated": 1,
+        "lane": "recurrent"
+      }
+    ],
+    "daily": {
+      "plays": 0,
+      "heavy": 0,
+      "keep": 0,
+      "pulled": 0,
+      "unrated": 0
+    },
+    "policy": [
+      {
+        "id": "len",
+        "label": "4 to 8 hours",
+        "met": 2,
+        "weeks": 7,
+        "average": null
+      },
+      {
+        "id": "current",
+        "label": "At least 2 currents",
+        "met": 0,
+        "weeks": 7,
+        "average": 0.3
+      },
+      {
+        "id": "first",
+        "label": "At least 1 first play",
+        "met": 4,
+        "weeks": 7,
+        "average": 1.3
+      },
+      {
+        "id": "gold",
+        "label": "At least 1 from gold",
+        "met": 7,
+        "weeks": 7,
+        "average": 2.7
+      },
+      {
+        "id": "genre",
+        "label": "No genre over 40%",
+        "met": 4,
+        "weeks": 7,
+        "average": null
+      },
+      {
+        "id": "artist",
+        "label": "No artist twice",
+        "met": 6,
+        "weeks": 7,
+        "average": null
+      }
+    ],
+    "worn_artists": [],
+    "worn_genres": [],
+    "gold_due": [
+      {
+        "album_id": "c0d86a7f-456d-55c1-9dbb-7c110b3b03e7",
+        "heavy_week": 40,
+        "off": 7,
+        "due_in": -1
+      },
+      {
+        "album_id": "b38889d8-783e-5c06-8957-d675fc0ad937",
+        "heavy_week": 40,
+        "off": 7,
+        "due_in": -1
+      },
+      {
+        "album_id": "08fe643b-f27d-5c22-a023-c49f1b7a4795",
+        "heavy_week": 40,
+        "off": 7,
+        "due_in": -1
+      },
+      {
+        "album_id": "014e8654-14d0-5796-862e-4e07a9ed70a6",
+        "heavy_week": 41,
+        "off": 6,
+        "due_in": 0
+      },
+      {
+        "album_id": "3c499f8d-475a-5744-b7f2-c0886f387cf2",
+        "heavy_week": 41,
+        "off": 6,
+        "due_in": 0
+      },
+      {
+        "album_id": "879ff22d-0f76-5916-94f2-cf390de088ad",
+        "heavy_week": 41,
+        "off": 6,
+        "due_in": 0
+      },
+      {
+        "album_id": "a2e6a675-2c31-5334-8230-3e014179c610",
+        "heavy_week": 42,
+        "off": 5,
+        "due_in": 1
+      },
+      {
+        "album_id": "8307c3c6-cfca-57f7-9ab3-88b283f558a8",
+        "heavy_week": 42,
+        "off": 5,
+        "due_in": 1
+      },
+      {
+        "album_id": "c12628bf-c802-5ee3-b59e-a83b54eb75a3",
+        "heavy_week": 42,
+        "off": 5,
+        "due_in": 1
+      },
+      {
+        "album_id": "72538d92-7812-53af-9604-2affa5b4e8af",
+        "heavy_week": 42,
+        "off": 5,
+        "due_in": 1
+      },
+      {
+        "album_id": "d86ea462-3416-5e4c-b6dd-b7f55504bb33",
+        "heavy_week": 43,
+        "off": 4,
+        "due_in": 2
+      },
+      {
+        "album_id": "030872e1-c302-5f8d-bdc3-515588e4a320",
+        "heavy_week": 43,
+        "off": 4,
+        "due_in": 2
+      },
+      {
+        "album_id": "ba7e3742-1e1f-5613-b572-9aeb672a9ea0",
+        "heavy_week": 43,
+        "off": 4,
+        "due_in": 2
+      },
+      {
+        "album_id": "9cd7ad0d-72b2-5039-83ad-6e148a1b1b8d",
+        "heavy_week": 44,
+        "off": 3,
+        "due_in": 3
+      },
+      {
+        "album_id": "268c9365-2613-5059-aaa4-0cce6752c148",
+        "heavy_week": 44,
+        "off": 3,
+        "due_in": 3
+      },
+      {
+        "album_id": "0704f7e0-82cc-5c4f-b3a5-43160ac8e835",
+        "heavy_week": 45,
+        "off": 2,
+        "due_in": 4
+      },
+      {
+        "album_id": "f9eecee1-f3f3-5e5e-97f9-ae05fd205d83",
+        "heavy_week": 45,
+        "off": 2,
+        "due_in": 4
+      }
+    ]
+  },
   "spotify": {
     "state": "connected",
     "client_id": "0123456789abcdef0123456789abcdef",

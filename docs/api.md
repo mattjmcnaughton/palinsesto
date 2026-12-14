@@ -20,16 +20,18 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`).
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `weeks` (oldest first, the last open), `policy`, `current_week_id`, `week_numbers`, `candidates`, `checks`, `flow` (the open week's flow checks: genre runs, opener and closer), `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `steps`, `counts`, `error_code`, `created_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`).
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens this week if none is open |
 | PUT | `/mix-settings` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), daily target (1–12 hours). |
-| PUT | `/daily/{day}` | `{album_ids}` | Save up to 100 distinct Library albums in order for a YYYY-MM-DD date. An empty list clears the draft only. |
+| PUT | `/daily/{day}` | `{album_ids, opener?, closer?}` | Save up to 100 distinct Library albums in order for a YYYY-MM-DD date. An empty list clears the draft only. Leave out both `opener` and `closer` to keep the stored pins (dropped when their album leaves); a pin outside the order, or one album as both, answers 422 `invalid_slots`. The desk returns `daily[day]` with `opener`, `closer` and `flow`. |
 | POST | `/log/entries` | `{album_id}` | Add to the open week, with the engine's lane and reason |
 | DELETE | `/log/entries/{album_id}` | | Pull from the open week |
 | POST | `/log/move` | `{album_id, to}` | Reorder |
+| PUT | `/log/order` | `{album_ids, opener?, closer?}` | The open week's whole log in a new order, with its pins (null unpins). 409 `stale_order` when the albums differ from the log's; 422 `invalid_slots` as for daily mixes. Each week returns `opener` and `closer`. |
+| POST | `/sequence` | `{album_ids, opener?, closer?}` | Draft an air order for 2 to 40 Library albums; writes nothing. Returns `{source: "producer" or "rules", note, steps: [{album_id, segue, energy}], opener, closer, flow}`. The Producer makes one request on the User's model key, with no tools or web search; `note` says why the rules drafted it instead. Browser only. |
 | PUT | `/log/brief` | `{brief}` | The open week's brief: one line of mood, up to 200 characters, folded to one line; `""` clears it. The Producer reads it each turn, and `read_desk` returns it. |
 | POST | `/log/skip` | `{album_id}` or `{}` | Skip for this week, or bring every skipped album back |
 | POST | `/log/close` | | Close the open week (409 if empty) and open the next |

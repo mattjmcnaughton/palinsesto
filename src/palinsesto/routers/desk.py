@@ -6,8 +6,9 @@ Every write returns the whole desk, the same shape GET returns.
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
+from palinsesto.db import async_session
 from palinsesto.domains.rotation import Policy
 from palinsesto.dtos.desk import (
     AlbumInput,
@@ -17,11 +18,13 @@ from palinsesto.dtos.desk import (
     EntryInput,
     MixSettingsInput,
     MoveInput,
+    OrderInput,
     PolicyInput,
+    SequenceInput,
     SkipInput,
 )
 from palinsesto.routers.authentication import Session, Token
-from palinsesto.services import desk
+from palinsesto.services import desk, sequence
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["desk"])
 
@@ -45,7 +48,7 @@ async def daily(
     workspace_id: UUID, day: date, body: DailyMixInput, session: Session, token: Token
 ):
     return await desk.write(
-        session, token, workspace_id, desk.save_daily(day, body.album_ids)
+        session, token, workspace_id, desk.save_daily(day, body.album_ids, body.slots())
     )
 
 
@@ -68,6 +71,30 @@ async def remove(workspace_id: UUID, album_id: UUID, session: Session, token: To
 async def move(workspace_id: UUID, body: MoveInput, session: Session, token: Token):
     change = desk.move_entry(body.album_id, body.to)
     return await desk.write(session, token, workspace_id, change)
+
+
+@router.put("/log/order")
+async def order(workspace_id: UUID, body: OrderInput, session: Session, token: Token):
+    slots = {"opener": body.opener, "closer": body.closer}
+    change = desk.set_order(body.album_ids, slots)
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.post("/sequence")
+async def draft_sequence(
+    workspace_id: UUID, body: SequenceInput, request: Request, token: Token
+):
+    """Draft an air order for these albums. Writes nothing; PUT the order to apply."""
+    state = request.app.state
+    return await sequence.draft(
+        getattr(state, "sessions", async_session),
+        token,
+        workspace_id,
+        body,
+        state.auth_settings,
+        # Tests put a pydantic-ai FunctionModel here.
+        model_override=getattr(state, "sequence_model", None),
+    )
 
 
 @router.post("/log/skip")

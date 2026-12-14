@@ -16,17 +16,18 @@ import { useRef, useState } from "react";
 import { Cover } from "../../components/Cover";
 import {
   type Album,
+  LANES,
   addDays,
   artistNames,
   fmtDur,
   fmtHM,
   genreName,
-  LANES,
   spotifyLink,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { autoFill } from "./autoFill";
+import { AirOrder } from "../flow/AirOrder";
 import { MixControls } from "./MixControls";
+import { autoFill } from "./autoFill";
 import "@fontsource-variable/dm-sans/index.css";
 import "./daily.css";
 
@@ -278,6 +279,17 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
               </button>
             </div>
           ))}
+          <AirOrder
+            order={ids}
+            opener={mix?.opener ?? null}
+            closer={mix?.closer ?? null}
+            checks={mix?.flow ?? []}
+            apply={async (album_ids, opener, closer) => {
+              const saved = await act("PUT", `/daily/${day}`, { album_ids, opener, closer });
+              if (saved) setUndo(ids);
+              return saved;
+            }}
+          />
         </section>
         <section>
           <div className="tools">

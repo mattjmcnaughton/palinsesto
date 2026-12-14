@@ -11,7 +11,14 @@
  * and are logged to the browser console.
  */
 import { http, HttpResponse, delay } from "msw";
-import type { Desk, SpotifyErrorCode, SpotifyStatus, SyncRun, TagRun } from "../../lib/desk";
+import type {
+  Desk,
+  SequenceDraft,
+  SpotifyErrorCode,
+  SpotifyStatus,
+  SyncRun,
+  TagRun,
+} from "../../lib/desk";
 import type { Message, Overview } from "../../lib/producer";
 import fixture from "./desk.json";
 
@@ -276,6 +283,9 @@ export function withAircheck(rated = false): Desk {
         .slice(0, rated ? albums.length : marked)
         .map((id, i) => [id, { verdict: verdicts[i % 3], note: i ? "" : "Better at night." }]),
     ),
+    opener: null,
+    closer: null,
+    flow: [],
   });
   const weeks = demoDesk.weeks.map((w, i) =>
     i === demoDesk.weeks.length - 2 && rated
@@ -289,5 +299,80 @@ export function withAircheck(rated = false): Desk {
       [before(1)]: mix(before(1), ids.slice(10, 13), 1),
       [before(3)]: mix(before(3), ids.slice(14, 18), 0),
     },
+  };
+}
+
+/** The demo desk with today's daily mix pinned and three jazz albums in a row,
+ *  so the run lamp is red. Flow checks come from the server; these are typed in. */
+export function withDailyMix(): Desk {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: session.workspace.time_zone });
+  const albums = Object.values(demoDesk.albums);
+  const jazz = albums.filter((a) => a.genre === "jazz").slice(0, 3);
+  const other = albums.filter((a) => a.genre !== "jazz" && a.genre !== "unsorted").slice(0, 2);
+  const ids = [other[0], ...jazz, other[1]].map((a) => a.id);
+  return {
+    ...demoDesk,
+    daily: {
+      [today]: {
+        album_ids: ids,
+        sent: null,
+        marks: {},
+        opener: ids[0],
+        closer: null,
+        flow: [
+          {
+            id: "run",
+            label: "No more than 2 of a genre in a row",
+            ok: false,
+            value: "Jazz, 2 to 4",
+          },
+          {
+            id: "opener",
+            label: "Opener airs first",
+            ok: true,
+            value: demoDesk.albums[ids[0]].title,
+          },
+          { id: "closer", label: "Closer airs last", ok: false, value: "Not set" },
+        ],
+      },
+    },
+  };
+}
+
+const SEGUES = [
+  "Both lean on long, patient builds, so the room stays still.",
+  "A deliberate lift: brighter tempo after the slow opener.",
+  "Same label and era; the horns carry straight across.",
+  "Drops the energy for a breather before the peak.",
+  "The peak of the show: the most driving record here.",
+  "Eases down with warm, unhurried grooves.",
+  "Lands the night on its quietest, longest record.",
+];
+
+/** What Sequence answers for the open week: its log reversed, with synthetic
+ *  segues and energy, as the Producer would draft it. */
+export function sequenceDraft(): SequenceDraft {
+  const week = demoDesk.weeks[demoDesk.weeks.length - 1];
+  const ids = week.entries.map((e) => e.album_id).reverse();
+  return {
+    source: "producer",
+    note: null,
+    steps: ids.map((album_id, i) => ({
+      album_id,
+      segue: i ? SEGUES[(i - 1) % SEGUES.length] : null,
+      energy: [2, 3, 4, 2, 5, 4, 1][i % 7],
+    })),
+    opener: ids[0],
+    closer: ids[ids.length - 1],
+    flow: [
+      { id: "run", label: "No more than 2 of a genre in a row", ok: true, value: "" },
+      { id: "opener", label: "Opener airs first", ok: true, value: demoDesk.albums[ids[0]].title },
+      {
+        id: "closer",
+        label: "Closer airs last",
+        ok: true,
+        value: demoDesk.albums[ids[ids.length - 1]].title,
+      },
+    ],
   };
 }

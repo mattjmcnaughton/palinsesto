@@ -1,0 +1,83 @@
+"""Flow checks and the rules draft of an air order."""
+
+from datetime import date
+
+from palinsesto.domains import flow
+from palinsesto.domains import rotation as r
+
+
+def album(id_, genre, artist=None, year=2000):
+    return r.Album(id_, id_.title(), (artist or id_,), date(year, 1, 1), 2400, genre)
+
+
+def lamp(order, opener=None, closer=None):
+    return {c.id: (c.ok, c.value) for c in flow.checks(order, opener, closer)}
+
+
+def test_a_third_album_of_a_genre_in_a_row_trips_the_run_lamp():
+    two = [album("a", "rock"), album("b", "jazz"), album("c", "jazz")]
+    two.append(album("d", "rock"))
+    assert lamp(two)["run"] == (True, "")
+    three = [album("a", "rock"), *(album(x, "jazz") for x in "bcd"), album("e", "rock")]
+    assert lamp(three)["run"] == (False, "Jazz, 2 to 4")
+
+
+def test_unsorted_never_counts_toward_a_run_and_breaks_one():
+    broken = [album("a", "jazz"), album("b", "jazz"), album("u", "unsorted")]
+    broken.append(album("c", "jazz"))
+    assert lamp(broken)["run"] == (True, "1 Unsorted")
+    untagged = [album(x, "unsorted") for x in "abcd"]
+    assert lamp(untagged)["run"] == (True, "4 Unsorted")
+
+
+def test_opener_and_closer_lamps_follow_their_pins():
+    order = [album("a", "jazz"), album("b", "rock"), album("c", "folk")]
+    assert lamp(order, "a", "c") == {
+        "run": (True, ""),
+        "opener": (True, "A"),
+        "closer": (True, "C"),
+    }
+    moved = lamp(order, "b", "a")
+    assert moved["opener"] == (False, "B at 2")
+    assert moved["closer"] == (False, "A at 1")
+    # A pin whose album left the order is no pin.
+    assert lamp(order, "gone", None)["opener"] == (False, "Not set")
+    assert flow.checks([], "a", "b") == []
+
+
+def test_the_rules_draft_keeps_pins_and_breaks_up_runs_and_artists():
+    order = [
+        album("j1", "jazz", "miles"),
+        album("j2", "jazz", "miles"),
+        album("j3", "jazz"),
+        album("r1", "rock"),
+        album("f1", "folk"),
+        album("end", "ambient"),
+    ]
+    drafted = flow.rules_draft(order, opener="j2", closer="j1")
+    ids = [s.album_id for s in drafted]
+    assert ids[0] == "j2"
+    assert ids[-1] == "j1"
+    assert sorted(ids) == sorted(a.id for a in order)
+    by_id = {a.id: a for a in order}
+    placed = [by_id[i] for i in ids]
+    assert lamp(placed, "j2", "j1")["run"][0]
+    assert drafted[0].segue is None
+    assert all(s.segue and s.energy is None for s in drafted[1:])
+
+
+def test_the_rules_draft_leaves_an_order_alone_when_nothing_can_improve():
+    order = [album(x, "jazz") for x in "abcd"]
+    assert [s.album_id for s in flow.rules_draft(order, None, None)] == list("abcd")
+
+
+def test_segues_say_what_changes():
+    old = album("a", "jazz", year=1959)
+    new = album("b", "electronic", year=1999)
+    assert flow.segue(old, new) == "Jazz into Electronic. Forward 40 years."
+    assert flow.segue(new, album("c", "electronic", year=1994)) == (
+        "Stays in Electronic. Both from the 1990s."
+    )
+    assert flow.segue(old, album("u", "unsorted", year=1965)).startswith(
+        "Genre unknown"
+    )

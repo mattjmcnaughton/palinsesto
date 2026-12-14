@@ -56,6 +56,9 @@ export interface Week {
   skipped: string[];
   /** One line of mood the Producer reads, or "". */
   brief: string;
+  /** The pinned opener and closer, album IDs. */
+  opener: string | null;
+  closer: string | null;
   entries: Entry[];
 }
 export interface Candidate {
@@ -69,6 +72,23 @@ export interface Check {
   label: string;
   ok: boolean;
   value: string;
+}
+/** One album in a drafted air order, with how it follows the one before. */
+export interface Step {
+  album_id: string;
+  segue: string | null;
+  /** The Producer's estimate, 1 (still) to 5 (driving); null from the rules. */
+  energy: number | null;
+}
+/** What Sequence returns: a draft the owner applies or discards. */
+export interface SequenceDraft {
+  source: "producer" | "rules";
+  /** Why the rules drafted it instead of the Producer. */
+  note: string | null;
+  steps: Step[];
+  opener: string;
+  closer: string;
+  flow: Check[];
 }
 export interface Policy {
   min_hours: number;
@@ -133,6 +153,11 @@ export interface DailyMix {
   sent: Sent | null;
   /** The aircheck: verdicts and notes by album, once the day is over. */
   marks: Record<string, Mark>;
+  /** The pinned opener and closer, album IDs. */
+  opener: string | null;
+  closer: string | null;
+  /** Flow checks: genre runs, opener and closer. */
+  flow: Check[];
 }
 export interface Desk {
   mix_settings: MixSettings;
@@ -148,6 +173,8 @@ export interface Desk {
   /** Albums the owner approved from the Producer, newest first. */
   picks: { album_id: string; reason: string; picked_on: string }[];
   checks: Check[];
+  /** Flow checks for the open week's air order. */
+  flow: Check[];
   spotify: SpotifyStatus;
   sync: SyncRun | null;
   tagging: TagRun | null;

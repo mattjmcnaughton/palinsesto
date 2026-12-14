@@ -7,11 +7,12 @@ const base = Object.values(demoDesk.albums)[0];
 const older = { ...base, id: "older", artist_ids: ["a"], released: "1960-01-01", seconds: 3600 };
 const newer = { ...older, id: "newer", artist_ids: ["b"], released: "2025-01-01" };
 const used = { ...newer, id: "used", released: "2026-01-01" };
+const unpinned = { opener: null, closer: null, flow: [] };
 const desk = {
   ...demoDesk,
   weeks: [],
   albums: { older, newer, used },
-  daily: { "2026-12-14": { album_ids: ["used"], sent: null, marks: {} } },
+  daily: { "2026-12-14": { album_ids: ["used"], sent: null, marks: {}, ...unpinned } },
 };
 
 it.each([
@@ -59,6 +60,7 @@ it("leaves out an artist pulled on a daily mix's aircheck until a later verdict"
       album_ids: ["older"],
       sent: null,
       marks: { older: { verdict: "pulled" as const, note: "" } },
+      ...unpinned,
     },
   };
   const pick = (d: Desk) => autoFill(d, [], [], [older, newer]);

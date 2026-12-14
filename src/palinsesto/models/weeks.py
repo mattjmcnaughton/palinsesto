@@ -27,6 +27,9 @@ daily_mixes = table(
     Column("sent", JSONB),
     # The aircheck: album UUID -> {verdict, note}, given once the day has aired.
     Column("marks", JSONB, nullable=False, server_default="{}"),
+    # The pinned opener and closer (album UUIDs); see domains/flow.py.
+    Column("opener_album_id", Uuid),
+    Column("closer_album_id", Uuid),
     UniqueConstraint("workspace_id", "day"),
 )
 
@@ -42,6 +45,9 @@ weeks = table(
     Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
     # One line of mood for the week, such as "long drives, nothing after 1990".
     Column("brief", Text, nullable=False, server_default=""),
+    # The pinned opener and closer (album UUIDs); see domains/flow.py.
+    Column("opener_album_id", Uuid),
+    Column("closer_album_id", Uuid),
     created_at(),
     UniqueConstraint("workspace_id", "starts_on"),
 )

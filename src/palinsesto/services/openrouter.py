@@ -87,8 +87,11 @@ def build(name: str, secret: str, web_tools: bool) -> "Model":
     )
 
 
-def resolve_model(config, key: SecretStr | None) -> "Model":
-    """The model for one User's turn; `key` is their OpenRouter key."""
+def resolve_model(config, key: SecretStr | None, *, web: bool | None = None) -> "Model":
+    """The model for one User's turn; `key` is their OpenRouter key.
+
+    `web` overrides PRODUCER_WEB_TOOLS, so Sequence never pays for a search.
+    """
     from palinsesto.services.stub_model import build_stub_model
 
     chosen = model_id(config)
@@ -99,7 +102,7 @@ def resolve_model(config, key: SecretStr | None) -> "Model":
             "You don't have an OpenRouter key yet. Ask the operator for one."
         )
     secret = key.get_secret_value()
-    web = bool(config.producer_web_tools)
+    web = bool(config.producer_web_tools) if web is None else web
     cached = (chosen, hashlib.sha256(secret.encode()).hexdigest(), web)
     if cached not in _cache:
         if len(_cache) >= MAX_CACHED:

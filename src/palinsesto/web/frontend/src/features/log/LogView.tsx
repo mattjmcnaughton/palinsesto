@@ -20,6 +20,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { AirOrder } from "../flow/AirOrder";
 import { WeekBrief } from "./WeekBrief";
 
 const Icon = {
@@ -543,7 +544,7 @@ export function ProgramLog({ sel, setSel }: Selection) {
 
 /** The meter bridge: the clock, the policy lamps, and the genre and category meters. */
 export function MeterBridge({ sel, setSel, ghost }: Selection) {
-  const { desk } = useStore();
+  const { desk, act } = useStore();
   const wk = currentWeek(desk);
   const onLog = new Set(wk.entries.map((e) => e.album_id));
   const total = weekSeconds(desk, wk);
@@ -591,6 +592,17 @@ export function MeterBridge({ sel, setSel, ghost }: Selection) {
             <span className="v">{c.value}</span>
           </div>
         ))}
+      </div>
+      <div className="sec">
+        <AirOrder
+          order={wk.entries.map((e) => e.album_id)}
+          opener={wk.opener}
+          closer={wk.closer}
+          checks={desk.flow}
+          apply={(album_ids, opener, closer) =>
+            act("PUT", "/log/order", { album_ids, opener, closer }, "The log is in its new order.")
+          }
+        />
       </div>
       <div className="sec">
         <h3>Genres</h3>

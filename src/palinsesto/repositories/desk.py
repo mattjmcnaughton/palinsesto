@@ -44,6 +44,14 @@ async def mix_settings(session, workspace_id: int) -> dict:
     }
 
 
+def slots_of(row) -> dict:
+    """The pinned opener and closer of a week or daily mix, as album UUIDs."""
+    return {
+        slot: row[f"{slot}_album_id"] and str(row[f"{slot}_album_id"])
+        for slot in ("opener", "closer")
+    }
+
+
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
     links = await rows(
@@ -141,6 +149,7 @@ async def load(session, workspace_id: int) -> dict:
                 "album_ids": [str(a) for a in m["album_ids"]],
                 "sent": m["sent"],
                 "marks": m["marks"],
+                **slots_of(m),
             }
             for m in await rows(
                 session,
@@ -155,6 +164,7 @@ async def load(session, workspace_id: int) -> dict:
                 "sent": w["sent"],
                 "skipped": [str(s) for s in w["skipped"]],
                 "brief": w["brief"],
+                **slots_of(w),
                 "entries": [
                     {
                         "album_id": album_uuid[e["album_id"]],

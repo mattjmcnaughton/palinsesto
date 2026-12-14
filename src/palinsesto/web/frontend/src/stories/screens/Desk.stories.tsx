@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { HttpResponse } from "msw";
 import { expect, userEvent, within } from "storybook/test";
 import { App } from "../../routes/__root";
 import {
@@ -7,8 +8,10 @@ import {
   demoDesk,
   mockApi,
   producer,
+  sequenceDraft,
   withAircheck,
   withCurrentWeek,
+  withDailyMix,
   withTagging,
 } from "../mocks/api";
 
@@ -31,7 +34,23 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const DailyMix: Story = { args: { screen: "daily" } };
+/** Today's mix with an opener pinned and a jazz run the lamp flags. */
+export const DailyMixAirOrder: Story = {
+  args: { screen: "daily" },
+  parameters: { msw: mockApi({ desk: withDailyMix() }) },
+};
 export const Log: Story = {};
+/** Sequence pressed: the Producer's draft with a segue line and energy per album. */
+export const LogSequenced: Story = {
+  parameters: {
+    msw: mockApi({ writes: { "/sequence": () => HttpResponse.json(sequenceDraft()) } }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Sequence" }));
+    await expect(await canvas.findByText("Use this order")).toBeInTheDocument();
+  },
+};
 export const LogBook: Story = { args: { screen: "book" } };
 /** After a week closes: the latest closed week and this week's sent daily mixes,
  *  some rated. The header lamp stays amber until every album has a verdict. */

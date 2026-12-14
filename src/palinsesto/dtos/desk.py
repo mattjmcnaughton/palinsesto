@@ -16,6 +16,34 @@ class AlbumRef(BaseModel):
 
 class DailyMixInput(BaseModel):
     album_ids: list[UUID] = Field(max_length=100)
+    # The pinned opener and closer. Leave both out to keep the stored pins.
+    opener: UUID | None = None
+    closer: UUID | None = None
+
+    def slots(self) -> dict | None:
+        if not {"opener", "closer"} & self.model_fields_set:
+            return None
+        return {"opener": self.opener, "closer": self.closer}
+
+
+class OrderInput(BaseModel):
+    """The open week's whole log in a new air order, with its pins."""
+
+    album_ids: list[UUID] = Field(max_length=100)
+    opener: UUID | None = None
+    closer: UUID | None = None
+
+
+# Sequencing one order is one model request; this bounds its size and cost.
+MAX_SEQUENCE = 40
+
+
+class SequenceInput(BaseModel):
+    """An air order to sequence: the albums as they stand, and their pins."""
+
+    album_ids: list[UUID] = Field(min_length=2, max_length=MAX_SEQUENCE)
+    opener: UUID | None = None
+    closer: UUID | None = None
 
 
 class MixSettingsInput(BaseModel):

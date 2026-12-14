@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
+from palinsesto.domains import flow
 from palinsesto.domains import picks as p
 from palinsesto.domains import rotation as r
 from palinsesto.domains.show_sheet import Slot, day_cover, day_story
@@ -114,13 +115,25 @@ def picks_of(data: dict) -> list[p.Pick]:
     ]
 
 
+def flow_of(desk: r.Desk, album_ids, slots: dict) -> list[dict]:
+    """The flow lamps for one air order, given as album IDs."""
+    order = [desk.albums[i] for i in album_ids if i in desk.albums]
+    return [asdict(c) for c in flow.checks(order, slots["opener"], slots["closer"])]
+
+
 def view(data: dict, policy: r.Policy) -> dict:
     """The desk as the browser reads it: records plus what the engine derives."""
     desk = domain(data, policy)
     current = desk.current
     connection = data.pop("connection")
+    on_desk = data["weeks"][-1]
     return {
         **data,
+        "daily": {
+            day: {**mix, "flow": flow_of(desk, mix["album_ids"], mix)}
+            for day, mix in data["daily"].items()
+        },
+        "flow": flow_of(desk, [e["album_id"] for e in on_desk["entries"]], on_desk),
         "policy": asdict(policy),
         "current_week_id": current.id,
         "week_numbers": {w.id: w.number for w in desk.weeks},
@@ -354,7 +367,36 @@ def save_mix_settings(settings: dict):
     return change
 
 
-def save_daily(day: date, album_ids: list[UUID]):
+def slot_values(album_ids: list[UUID], slots: dict | None, stored) -> dict:
+    """Opener and closer columns for a new order.
+
+    `slots` holds the pins the owner chose ({"opener": …, "closer": …}); None
+    keeps the stored ones. A pin whose album left the order is dropped.
+    """
+    chosen = (
+        slots
+        if slots is not None
+        else {
+            slot: stored and stored[f"{slot}_album_id"] for slot in ("opener", "closer")
+        }
+    )
+    opener, closer = chosen.get("opener"), chosen.get("closer")
+    if slots is not None and (
+        any(pin is not None and pin not in album_ids for pin in (opener, closer))
+        or (opener is not None and opener == closer and len(album_ids) > 1)
+    ):
+        raise RejectionError(
+            "invalid_slots", "Pin an opener and a different closer from the order.", 422
+        )
+    return {
+        "opener_album_id": opener if opener in album_ids else None,
+        "closer_album_id": closer if closer in album_ids else None,
+    }
+
+
+def save_daily(day: date, album_ids: list[UUID], slots: dict | None = None):
+    """Save a day's order; `slots` sets its opener and closer, None keeps them."""
+
     async def change(session, workspace):
         valid = await session.scalars(
             select(albums.c.uuid).where(
@@ -365,12 +407,53 @@ def save_daily(day: date, album_ids: list[UUID]):
             raise RejectionError(
                 "invalid_mix", "Choose distinct albums from your Library.", 422
             )
+        stored = (
+            (
+                await session.execute(
+                    select(
+                        daily_mixes.c.opener_album_id, daily_mixes.c.closer_album_id
+                    ).where(
+                        daily_mixes.c.workspace_id == workspace["id"],
+                        daily_mixes.c.day == day,
+                    )
+                )
+            )
+            .mappings()
+            .first()
+            if slots is None
+            else None
+        )
+        row = {"album_ids": album_ids, **slot_values(album_ids, slots, stored)}
         await session.execute(
             pg_insert(daily_mixes)
-            .values(workspace_id=workspace["id"], day=day, album_ids=album_ids)
-            .on_conflict_do_update(
-                index_elements=["workspace_id", "day"], set_={"album_ids": album_ids}
+            .values(workspace_id=workspace["id"], day=day, **row)
+            .on_conflict_do_update(index_elements=["workspace_id", "day"], set_=row)
+        )
+
+    return change
+
+
+def set_order(album_ids: list[UUID], slots: dict):
+    """Put the open week's log in this order, with its opener and closer."""
+
+    async def change(session, workspace):
+        week = await repo.open_week(session, workspace["id"])
+        entries = await repo.rows(
+            session,
+            select(log_entries.c.id, albums.c.uuid)
+            .join(albums, albums.c.id == log_entries.c.album_id)
+            .where(log_entries.c.week_id == week["id"]),
+        )
+        by_album = {e["uuid"]: e["id"] for e in entries}
+        if len(album_ids) != len(by_album) or set(album_ids) != set(by_album):
+            raise RejectionError(
+                "stale_order", "The log changed. Sequence it again.", 409
             )
+        await renumber(session, [by_album[a] for a in album_ids])
+        await session.execute(
+            update(weeks)
+            .where(weeks.c.id == week["id"])
+            .values(**slot_values(album_ids, slots, None))
         )
 
     return change
@@ -415,6 +498,12 @@ def remove_entry(album_uuid: UUID):
                 log_entries.c.week_id == week["id"], log_entries.c.album_id == album
             )
         )
+        # A pulled album is no longer the opener or closer.
+        for slot in ("opener_album_id", "closer_album_id"):
+            if week[slot] == album_uuid:
+                await session.execute(
+                    update(weeks).where(weeks.c.id == week["id"]).values({slot: None})
+                )
         await renumber(
             session, [e["id"] for e in await entries_of(session, week["id"])]
         )

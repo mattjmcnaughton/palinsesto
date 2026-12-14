@@ -79,8 +79,12 @@ async def load(session, workspace_id: int) -> dict:
         session, select(artists).where(artists.c.workspace_id == workspace_id)
     )
     artist_uuid = {r["id"]: str(r["uuid"]) for r in artist_rows}
+    # Oldest added first: the record crate's "Recently added" reads this order.
     album_rows = await rows(
-        session, select(albums).where(albums.c.workspace_id == workspace_id)
+        session,
+        select(albums)
+        .where(albums.c.workspace_id == workspace_id)
+        .order_by(albums.c.id),
     )
     album_uuid = {r["id"]: str(r["uuid"]) for r in album_rows}
     credit_rows = await rows(

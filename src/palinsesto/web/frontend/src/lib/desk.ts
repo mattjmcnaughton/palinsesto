@@ -213,6 +213,7 @@ export interface Desk {
   playlist_names: PlaylistNames;
   daily: Record<string, DailyMix>;
   artists: Record<string, Artist>;
+  /** Oldest added first. */
   albums: Record<string, Album>;
   /** Oldest first; the last one is on the desk. */
   weeks: Week[];

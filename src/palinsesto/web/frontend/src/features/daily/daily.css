@@ -166,6 +166,7 @@ main.daily {
   margin: 0 auto 0 0;
   gap: 10px;
   font-weight: 780;
+  white-space: nowrap;
 }
 .tools h2 svg {
   width: 25px;
@@ -174,6 +175,8 @@ main.daily {
 }
 .daily .fill,
 .tools > label,
+.tools .sort,
+.tools .shuffle,
 .filters button,
 .filters select {
   border: 1px solid var(--rule);
@@ -211,6 +214,21 @@ main.daily {
 }
 .tools label svg {
   flex: none;
+}
+.tools .sort {
+  background: var(--surface);
+  min-width: 0;
+  max-width: 172px;
+  padding-right: 10px;
+}
+.tools .shuffle {
+  flex: none;
+  padding: 9px 10px;
+}
+.tools .shuffle[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
 }
 .mix-row {
   border-top: 1px solid var(--rule);
@@ -380,6 +398,7 @@ main.daily {
     font-size: 16px;
   }
   .workbench .tools > button,
+  .workbench .tools .sort,
   .filters button,
   .filters select,
   .mix-row button,
@@ -387,8 +406,11 @@ main.daily {
     min-width: 44px;
     min-height: 44px;
   }
-  .filters select {
+  .filters select,
+  .tools .sort {
     font-size: 16px;
+  }
+  .filters select {
     width: 92px;
   }
   .tools .tune {
@@ -491,6 +513,13 @@ main.daily {
   }
   .tools > label {
     padding: 9px;
+  }
+  .workbench .tools {
+    flex-wrap: wrap;
+  }
+  .tools .sort {
+    flex: 1;
+    max-width: none;
   }
 
   .filters {

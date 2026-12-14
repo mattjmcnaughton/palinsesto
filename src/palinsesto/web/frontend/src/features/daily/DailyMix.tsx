@@ -25,6 +25,7 @@ import {
   spotifyLink,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { CRATE_ORDERS, orderCrate, saveCrateOrder, savedCrateOrder } from "../crate/crateOrder";
 import { AirOrder } from "../flow/AirOrder";
 import { MixControls } from "./MixControls";
 import { autoFill } from "./autoFill";
@@ -43,6 +44,8 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
   const [filter, setFilter] = useState("");
   const [undo, setUndo] = useState<string[]>();
   const [limit, setLimit] = useState(12);
+  const [order, setOrder] = useState(savedCrateOrder);
+  const [seed, setSeed] = useState(Math.random);
   const index = weekday(day);
   const dates = days.map((_, i) => addDays(day, i - index));
   const mix = desk.daily[day];
@@ -61,6 +64,11 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
       (!filter || `genre:${a.genre}` === filter || lanes.get(a.id) === filter) &&
       `${a.title} ${artistNames(desk, a)}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const sorted = orderCrate(desk, matches, order, seed);
+  const sortBy = (next: typeof order) => {
+    setOrder(next);
+    saveCrateOrder(next);
+  };
   const choose = (date: string) => {
     setDay(date);
     setUndo(undefined);
@@ -306,6 +314,30 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
+            <select
+              className="sort"
+              aria-label="Sort crate"
+              value={order}
+              onChange={(e) => sortBy(e.target.value as typeof order)}
+            >
+              {CRATE_ORDERS.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="shuffle"
+              aria-label="Shuffle crate"
+              aria-pressed={order === "shuffle"}
+              onClick={() => {
+                setSeed(Math.random());
+                sortBy("shuffle");
+              }}
+            >
+              <Shuffle />
+            </button>
           </div>
           <div className="filters">
             <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
@@ -336,7 +368,7 @@ export function DailyMix({ timeZone }: { timeZone: string }) {
             </select>
           </div>
           <div className="sleeves">
-            {matches.slice(0, limit).map((a) => (
+            {sorted.slice(0, limit).map((a) => (
               <button
                 key={a.id}
                 type="button"

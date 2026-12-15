@@ -85,15 +85,26 @@ def test_current_window_edges():
     assert reason == "3 more albums by A in your Library. Out 26 Oct."
 
 
-def test_pulled_artist_hides_every_album_but_not_currents():
+def test_not_for_me_hides_every_album_by_the_artist_new_releases_too():
     old = album("old", "a")
     other = album("other", "a")
     new = album("new", "a", released=MONDAY - timedelta(days=2))
+    # The same shape for an artist with no verdict: its new release is offered.
+    liked = album("liked", "b")
+    liked_new = album("liked_new", "b", released=MONDAY - timedelta(days=2))
     d = desk(
-        [old, other, new],
-        past=[week(3, [r.Entry("old", "first_play", "", "not_for_me")])],
+        [old, other, new, liked, liked_new],
+        past=[
+            week(
+                3,
+                [
+                    r.Entry("old", "first_play", "", "not_for_me"),
+                    r.Entry("liked", "first_play", ""),
+                ],
+            )
+        ],
     )
-    assert lanes(d) == {"new": "new_release"}
+    assert lanes(d) == {"liked_new": "new_release"}
 
 
 def test_keep_fills_recurrents_with_unlogged_albums_only():

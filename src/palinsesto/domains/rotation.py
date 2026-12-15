@@ -203,7 +203,15 @@ def classify(
     logged = h.album_last.get(album.id)
     days = (session.starts_on - album.released).days
 
-    # Currents: a new release by an artist with other albums in the Library.
+    # Not for me comes first: no lane offers the artist, new releases included.
+    not_for_me = (logged and logged.verdict == "not_for_me") or any(
+        (m := h.artist_verdict.get(a)) and m.verdict == "not_for_me"
+        for a in album.artist_ids
+    )
+    if not_for_me:
+        return None
+
+    # New releases: out within the window, by an artist with other Library albums.
     known = max(album.artist_ids, key=lambda a: in_library.get(a, 0), default=None)
     others = in_library.get(known, 0) - 1 if known else 0
     if not logged and -6 <= days <= policy.current_window_days and others > 0:
@@ -214,13 +222,6 @@ def classify(
             f"Out {short_date(album.released)}.",
             -days,
         )
-
-    pulled = (logged and logged.verdict == "not_for_me") or any(
-        (m := h.artist_verdict.get(a)) and m.verdict == "not_for_me"
-        for a in album.artist_ids
-    )
-    if pulled:
-        return None
 
     kept = next(
         (

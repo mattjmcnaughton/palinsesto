@@ -56,7 +56,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 
 ## Public profile
 
-`GET /p/{handle}` serves the page as a file written on the last desk read or write, and on each start. It opens no database connection, reads no cookie and sets none. An unknown handle and a profile that is off both answer the same 404; more than 120 requests a minute from one address answer 429. The page has no script, a policy that allows only its own style block, `noindex`, and a 5-minute public cache with an ETag.
+`GET /p/{handle}` serves the page as a file written on the last desk read or write, and on each start. It opens no database connection, reads no cookie and sets none. An unknown handle and a profile that is off both answer the same 404; more than 300 requests a minute from one address, pages and covers together, answer 429. Covers are small JPEG copies at `/p/covers/{name}.jpg`, saved once from the album's cover (Spotify's image server or the Cover Art Archive, never Spotify's API) the first time a page shows it; until then the album shows its genre colour. The page has no script, a policy that allows only its own style block and images from Palinsesto, `noindex`, and a 5-minute public cache with an ETag.
 
 ## Spotify
 

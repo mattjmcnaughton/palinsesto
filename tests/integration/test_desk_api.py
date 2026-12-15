@@ -21,7 +21,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from palinsesto.app import create_app
-from palinsesto.config import Settings
+from palinsesto.config import Settings, settings
 from palinsesto.db import get_session
 from palinsesto.domains import spotify_budget as budget
 from palinsesto.integrations import spotify as spotify_client
@@ -40,6 +40,7 @@ from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
+from palinsesto.services import profile as profile_files
 from palinsesto.services.browser_auth import DEFAULT_TIME_ZONE, provision
 from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
@@ -1176,10 +1177,22 @@ def test_automated_and_manual_spotify_requests_have_separate_caps(monkeypatch):
 
 
 def test_public_profile_shows_only_what_the_owner_turned_on(tmp_path, monkeypatch):
-    from palinsesto.config import settings
-    from palinsesto.services import profile as profile_files
 
     monkeypatch.setattr(settings, "public_profile_dir", str(tmp_path))
+    png = BytesIO()
+    Image.new("RGB", (640, 640), "#3366aa").save(png, "PNG")
+    broken: set[str] = set()
+    fetched: list[str] = []
+
+    def covers(request):
+        fetched.append(str(request.url))
+        if str(request.url) in broken:
+            return httpx.Response(404)
+        return httpx.Response(200, content=png.getvalue())
+
+    monkeypatch.setattr(profile_files, "cover_transport", httpx.MockTransport(covers))
+    monkeypatch.setattr(profile_files, "COVER_HOSTS", ("i.scdn.test",))
+    monkeypatch.setattr(profile_files, "failed", set())
 
     async def scenario(h):
         await h.provision()
@@ -1192,6 +1205,7 @@ def test_public_profile_shows_only_what_the_owner_turned_on(tmp_path, monkeypatc
         desk = await h.run_jobs()
         ids = {a["title"]: a["id"] for a in desk["albums"].values()}
         lamps, harbour, ferry = (ids[t] for t in titles)
+        broken.add(desk["albums"][harbour]["image_url"])
         played = desk["open_spin_session_id"]
         for album in (lamps, harbour):
             await h.call("POST", "/spin-session/entries", json={"album_id": album})
@@ -1224,6 +1238,7 @@ def test_public_profile_shows_only_what_the_owner_turned_on(tmp_path, monkeypatc
             "on": True, "handle": f"matt-{mine}", "name": "<b>Matt</b>",
             "sections": ["most_played", "session", "five_stars"],
         })  # fmt: skip
+        await asyncio.gather(*profile_files.fetching.values())
         assert desk["public_profile"]["sections"] == [
             "session", "five_stars", "most_played"
         ]  # fmt: skip
@@ -1250,6 +1265,19 @@ def test_public_profile_shows_only_what_the_owner_turned_on(tmp_path, monkeypatc
         assert page.headers["x-robots-tag"] == "noindex, nofollow"
         assert "default-src 'none'" in page.headers["content-security-policy"]
         assert "set-cookie" not in page.headers
+        assert "img-src 'self'" in page.headers["content-security-policy"]
+        # Lamps' cover is a saved copy; Harbour's failed, so it shows its genre.
+        lamps_row = five.split("Tidal Lamps")[0].rsplit("<li>", 1)[1]
+        cover = lamps_row.split('src="')[1].split('"')[0]
+        assert cover.startswith("/p/covers/")
+        harbour_row = lineup.split("Paper Harbour")[0].rsplit("<li>", 1)[1]
+        assert "<img" not in harbour_row and 'class="dot tile' in harbour_row
+        assert f'src="{cover}"' in lineup.split("Tidal Lamps")[0].rsplit("<li>", 1)[1]
+        image = await h.browser.get(cover)
+        assert image.headers["content-type"] == "image/jpeg"
+        assert Image.open(BytesIO(image.content)).size == (160, 160)
+        assert all(u.startswith("https://i.scdn.test/") for u in fetched)
+        assert (await h.browser.get("/p/covers/../owners.jpg")).status_code == 404
         again = await visit("matt", **{"If-None-Match": page.headers["etag"]})
         assert again.status_code == 304
         assert (await visit("someone")).status_code == 404

@@ -43,6 +43,16 @@ PALETTE = {
 class Page:
     handle: str
     body: bytes
+    # Covers the page shows but has no saved copy of yet: name to source URL.
+    wanted: dict[str, str]
+
+
+# A cover's saved copy: 24 hex characters from its source URL.
+COVER = re.compile(r"[0-9a-f]{24}")
+
+
+def cover_name(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:24]
 
 
 def headers(style: bytes, body: bytes) -> dict[str, str]:
@@ -67,20 +77,35 @@ def settings_of(stored: dict | None) -> dict:
     }
 
 
-def page(data: dict, stored: dict | None, today: date) -> Page | None:
-    """The page for a Workspace's desk records, or None while it is off."""
+def page(
+    data: dict, stored: dict | None, today: date, covers: frozenset[str] = frozenset()
+) -> Page | None:
+    """The page for a Workspace's desk records, or None while it is off.
+
+    `covers` names the saved cover copies; an album without one shows its genre."""
     profile = settings_of(stored)
     if not profile["on"] or not HANDLE.fullmatch(profile["handle"]):
         return None
     genres: dict[str, str] = {}
+    wanted: dict[str, str] = {}
+
+    def swatch(album: dict) -> str:
+        """The album's saved cover, or its genre's colour until one is saved."""
+        url = album.get("image_url") or ""
+        if url.startswith("https://"):
+            name = cover_name(url)
+            if name in covers:
+                return f'<img class="cover" src="/p/covers/{name}.jpg" alt="">'
+            wanted[name] = url
+        return f'<i class="dot tile {css(album["genre"])}"></i>'
 
     def css(genre: str) -> str:
         """A class per genre on the page, so no slug reaches the markup."""
         return genres.setdefault(genre, f"g{len(genres)}")
 
     parts = {
-        "session": latest_session(data, css),
-        "five_stars": five_stars(data, today, css),
+        "session": latest_session(data, css, swatch),
+        "five_stars": five_stars(data, today, swatch),
         "most_played": most_played(data, today, css),
     }
     sections = "".join(parts[s] for s in profile["sections"])
@@ -97,10 +122,10 @@ def page(data: dict, stored: dict | None, today: date) -> Page | None:
         f'<div><h1>{esc(name)}</h1><div class="sub">Palinsesto</div></div></header>'
         f"{sections}</main></body></html>"
     ).encode()
-    return Page(profile["handle"], body)
+    return Page(profile["handle"], body, wanted)
 
 
-def latest_session(data: dict, css) -> str:
+def latest_session(data: dict, css, swatch) -> str:
     sent = [s for s in data["spin_sessions"] if s["sent"]]
     if not sent:
         return ""
@@ -118,7 +143,7 @@ def latest_session(data: dict, css) -> str:
     meta = f"{day_label(day)} · {count} · {length(seconds)}"
     rows = "".join(
         row(
-            dot(css(a["genre"])),
+            swatch(a),
             a["title"],
             f"{artists(data, a)} · {a['released'][:4]}",
         )
@@ -160,7 +185,7 @@ def played(data: dict):
                     yield day, e
 
 
-def five_stars(data: dict, today: date, css) -> str:
+def five_stars(data: dict, today: date, swatch) -> str:
     since = today - timedelta(weeks=FIVE_STAR_WEEKS)
     latest: dict[str, date] = {}
     for day, e in played(data):
@@ -171,7 +196,7 @@ def five_stars(data: dict, today: date, css) -> str:
     newest = sorted(latest.items(), key=lambda item: item[1], reverse=True)[:10]
     rows = "".join(
         row(
-            dot(css(data["albums"][i]["genre"])),
+            swatch(data["albums"][i]),
             data["albums"][i]["title"],
             artists(data, data["albums"][i]),
             month_abbr[day.month],
@@ -242,10 +267,10 @@ def dot(css: str) -> str:
     return f'<i class="dot {css}"></i>'
 
 
-def row(swatch: str, title: str, sub: str, side: str = "") -> str:
+def row(lead: str, title: str, sub: str, side: str = "") -> str:
     end = f'<span class="n">{esc(side)}</span>' if side else ""
     return (
-        f'<li>{swatch}<div class="t"><b>{esc(title)}</b><span>{esc(sub)}</span></div>'
+        f'<li>{lead}<div class="t"><b>{esc(title)}</b><span>{esc(sub)}</span></div>'
         f"{end}</li>"
     )
 
@@ -282,7 +307,8 @@ def esc(text: str) -> str:
 
 def csp(style_digest: str) -> str:
     return (
-        f"default-src 'none'; style-src 'sha256-{style_digest}'; base-uri 'none'; "
+        f"default-src 'none'; style-src 'sha256-{style_digest}'; img-src 'self'; "
+        "base-uri 'none'; "
         "form-action 'none'; frame-ancestors 'none'"
     )
 
@@ -319,6 +345,9 @@ STYLE = (
     "ol,ul{list-style:none;margin:10px 0 0;padding:0}"
     "li{display:flex;gap:10px;align-items:center;padding:7px 0;"
     "border-top:1px solid var(--rule)}li:first-child{border-top:0}"
+    ".cover{width:40px;height:40px;border-radius:6px;flex:none;object-fit:cover;"
+    "background:var(--well)}"
+    ".dot.tile{width:40px;height:40px;border-radius:6px}"
     ".dot{width:10px;height:10px;border-radius:3px;flex:none;background:var(--c)}"
     ".t{flex:1;min-width:0}.t b{display:block;font-weight:600;white-space:nowrap;"
     "overflow:hidden;text-overflow:ellipsis}.t span,.n{color:var(--muted);"

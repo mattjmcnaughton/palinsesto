@@ -21,6 +21,29 @@ def address(request: Request) -> str:
     )
 
 
+@router.api_route(
+    "/p/covers/{name}.jpg", methods=["GET", "HEAD"], include_in_schema=False
+)
+async def public_cover(name: str, request: Request) -> Response:
+    if not limiter.allow(address(request)):
+        return PlainTextResponse(
+            "Too many requests.", 429, {"Retry-After": "60", **MISSING}
+        )
+    image = profile.read_cover(name)
+    if image is None:
+        return PlainTextResponse("Not found.", 404, MISSING)
+    return Response(
+        image,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
+    )
+
+
 @router.api_route("/p/{handle}", methods=["GET", "HEAD"], include_in_schema=False)
 async def public_page(handle: str, request: Request) -> Response:
     if not limiter.allow(address(request)):

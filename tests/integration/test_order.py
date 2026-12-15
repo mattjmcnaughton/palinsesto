@@ -463,3 +463,79 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         assert (await h.call("GET", refine))["turns"] == []
 
     run(scenario)
+
+
+def test_refine_keeps_what_the_owner_names_across_turns():
+    """The owner's own messages from a session that went wrong. The model
+    named albums by title instead of their number, the ones it had dropped
+    were no longer offered, and every one of them was reported missing."""
+
+    async def scenario(h):
+        albums = await library(h)
+        ids = {t: a["id"] for t, a in albums.items()}
+        start = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
+        lineup = [*start, ids["Saltmarsh"]]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": lineup})
+        refine = "/spin-session/refine"
+        rows_sent = []
+
+        def first(messages, info):
+            refs, _, rows = sent_to(messages)
+            rows_sent.append(rows)
+            body = {
+                "reply": "Absolutely, Paper Harbour opens the day.",
+                "lineup": [
+                    {"ref": refs["Paper Harbour"], "why": "Worship first."},
+                    {"ref": refs["Brass Weather"]},
+                    {"ref": refs["Tidal Lamps"]},
+                    {"artist": "Kygo", "title": "Cloud Nine", "why": "Tropical house."},
+                ],
+                "removed": [{"ref": refs["Saltmarsh"], "why": "Room for house."}],
+                "opener": True,
+            }
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        h.app.state.refine_model = FunctionModel(first)
+        message = (
+            "We need to start the day with worship album. I want more tropical house."
+        )
+        await h.call("POST", refine, json={"message": message}, status=202)
+        await h.run_jobs()
+        one = (await h.call("GET", refine))["turns"][-1]
+        assert one["album_ids"][0] == ids["Paper Harbour"]
+        assert ids["Saltmarsh"] not in one["album_ids"]
+        assert one["text"].endswith("I couldn't add Cloud Nine by Kygo yet.")
+
+        def second(messages, info):
+            refs, _, rows = sent_to(messages)
+            rows_sent.append(rows)
+            # As the real model did: albums named by artist and title, one
+            # of them dropped last turn and one still in the lineup.
+            named = [
+                {"artist": rows[t]["artist"], "title": t, "why": "As asked."}
+                for t in ("Saltmarsh", "Brass Weather")
+            ]
+            body = {
+                "reply": "Saltmarsh leads now.",
+                "lineup": [*named, {"ref": refs["Paper Harbour"]}],
+                "opener": True,
+            }
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        h.app.state.refine_model = FunctionModel(second)
+        message = "Keep Saltmarsh as the lead in, and do less country."
+        await h.call("POST", refine, json={"message": message}, status=202)
+        await h.run_jobs()
+        # The album dropped last turn is offered again, by its number.
+        assert rows_sent[1]["Saltmarsh"]["ref"].startswith("C")
+        two = (await h.call("GET", refine))["turns"][-1]
+        assert two["state"] == "done", two
+        assert two["album_ids"] == [
+            ids["Saltmarsh"],
+            ids["Brass Weather"],
+            ids["Paper Harbour"],
+        ]
+        assert two["opener"] == ids["Saltmarsh"]
+        assert two["text"] == "Saltmarsh leads now."
+
+    run(scenario)

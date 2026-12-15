@@ -7,6 +7,10 @@ import "./refine.css";
 
 const SIGN = { added: "+", removed: "−", moved: "↕" } as const;
 
+/** What a reply changed, without albums that only shifted along with others. */
+const shown = (changes?: RefineChange[]) =>
+  (changes ?? []).filter((c) => c.change !== "moved" || c.why);
+
 /** A lineup with its pins, as the server keeps it. */
 export interface Lineup {
   album_ids: string[];
@@ -123,11 +127,11 @@ export function Refine({
           {turns.map((t) => (
             <li key={t.id} data-role={t.role} data-state={t.state}>
               <p>{t.state === "pending" ? "Thinking…" : t.text}</p>
-              {!!t.changes?.length && (
+              {!!shown(t.changes).length && (
                 <>
                   <h4>Changes</h4>
                   <ul>
-                    {t.changes.map((c) => {
+                    {shown(t.changes).map((c) => {
                       const a = desk.albums[c.album_id];
                       if (!a) return null;
                       return (

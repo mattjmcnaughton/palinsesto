@@ -175,7 +175,7 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
         reply = (await h.call("GET", "/spin-session/refine"))["turns"][-1]
         assert reply["state"] == "done", reply
         assert reply["text"].startswith("Paper Harbour opens the day now")
-        assert "I couldn't find Glass Choir by Ivo Lantern." in reply["text"]
+        assert "I couldn't add Glass Choir by Ivo Lantern yet." in reply["text"]
         desk = await h.call("GET", "/desk")
         found = {a["title"]: a["id"] for a in desk["albums"].values()}["Night Ferry"]
         assert reply["album_ids"] == [

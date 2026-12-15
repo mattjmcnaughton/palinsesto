@@ -326,11 +326,16 @@ class Guided:
         """The Library album for each outside album, or None where MusicBrainz
         or Spotify can't confirm it; stops looking after FIND_SECONDS."""
         found: list[str | None] = [None] * len(slots)
-        if not slots or blocked():
+        if not slots:
+            return found
+        if blocked():
+            log.info("guided_find", outcome="spotify_blocked", asked=len(slots))
             return found
         try:
             api = await self.spotify().workspace_api(workspace_id, background=True)
-        except (RejectionError, SpotifyError):
+        except (RejectionError, SpotifyError) as error:
+            code = getattr(error, "code", type(error).__name__)
+            log.info("guided_find", outcome="spotify_refused", code=code)
             return found
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(FIND_SECONDS):

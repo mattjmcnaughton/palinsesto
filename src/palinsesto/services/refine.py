@@ -69,28 +69,38 @@ REF = re.compile(r"\b([LC])(\d{1,3})\b")
 
 INSTRUCTIONS = """\
 You talk with the owner about one session of whole albums, played in order \
-from morning to evening. Answer their latest message briefly and warmly, in \
-one or two short sentences, the way a friend who knows music would. Name \
-albums by title and artist. Never write the L or C numbers, never list the \
-whole lineup, and never talk about the data you were given.
+from morning to evening. Answer their latest message in one or two short, \
+plain sentences, at most 40 words, the way a friend who knows music would: \
+say what you changed, by album title and artist. Don't open with \
+"Absolutely", "Sure" or "Got it", don't apologize more than a few words, \
+never write the L or C numbers, never list the whole lineup, and never talk \
+about the data or lists you were given.
 
 The lineup is numbered L1, L2, ...; other albums from the owner's Library are \
-numbered C1, C2, .... The numbers are only for the lineup and removed fields. \
-An album's lane and reason, when given, say why it was picked.
+numbered C1, C2, ..., including albums dropped earlier in this conversation. \
+Use these numbers in the lineup and removed fields whenever an album is \
+listed, even when the owner names it. An album's lane and reason, when \
+given, say why it was picked.
 
 When they ask why an album is there, answer from its reason, genre, year and \
 what you know of it, and leave lineup null. When they ask for any change, \
 give the whole revised lineup in play order in the lineup field: the reply \
-alone changes nothing. Change what they ask for and keep the rest in its \
-order. Keep to the Tune settings and guidance unless they ask otherwise, and \
-the length near the target. Use each album once and no artist twice.
+alone changes nothing, so never say you moved, added or dropped an album \
+the lineup field doesn't. Change what they ask for and keep the rest in its \
+order. Every wish the owner made earlier in this conversation still holds \
+unless they change it: an album they asked to keep stays, a style they \
+ruled out stays out, and an opener they chose stays first. Keep to the Tune \
+settings and guidance unless they ask otherwise, and the length near the \
+target. Use each album once and no artist twice, unless the owner asks for \
+both.
 
 Genre labels in the lists are broad: judge an album by what you know of it \
 too. When they ask for a genre, style or mood the lists don't have, never \
 say the data doesn't have it and never put something unrelated in its place: \
-add real albums that fit, from what you know, by artist and exact album \
-title with an empty ref, at most six. Name only albums you are sure exist \
-and are on Spotify.
+add real albums that fit, from what you know or find on the web, by artist \
+and exact album title with an empty ref, at most six. Name only albums you \
+are sure exist and are on Spotify. Never say you checked or confirmed \
+something you didn't.
 
 A pinned opener stays first and a pinned closer last unless they ask \
 otherwise. Set opener to true when they say what plays first, and closer to \
@@ -196,7 +206,9 @@ def prompt(order, offered, why, artists, opener, closer, settings, history, mess
     )
 
 
-def offered_for(desk: r.Desk, data: dict, lineup: set[str], rng) -> tuple[list, dict]:
+def offered_for(
+    desk: r.Desk, data: dict, lineup: set[str], rng, earlier=()
+) -> tuple[list, dict]:
     """Up to OFFERED Library albums to bring in: the engine's candidates
     first, then guided Generate's spread of a few from every genre, all of
     them albums Generate may add. Also each candidate's lane and reason, for
@@ -207,7 +219,14 @@ def offered_for(desk: r.Desk, data: dict, lineup: set[str], rng) -> tuple[list, 
     free = g.addable(data) - lineup
     every = r.candidates(desk)
     why = {c.album_id: {"lane": c.lane, "reason": c.reason} for c in every}
-    chosen = [c.album_id for c in every if c.album_id in free][:CANDIDATES]
+    # Albums this conversation had in a lineup first, so "keep X" finds X.
+    playable = {k for k in sendable(data) if k in desk.albums}
+    chosen: list[str] = [
+        k for k in dict.fromkeys(earlier) if k in playable and k not in lineup
+    ]
+    chosen += [
+        c.album_id for c in every if c.album_id in free and c.album_id not in chosen
+    ][:CANDIDATES]
     chosen += [
         k
         for k in guided.offered_for(data, [], rng)
@@ -216,11 +235,46 @@ def offered_for(desk: r.Desk, data: dict, lineup: set[str], rng) -> tuple[list, 
     return [desk.albums[k] for k in chosen[:OFFERED]], why
 
 
+def sendable(data: dict) -> set[str]:
+    """Library albums a lineup can hold: on Spotify and not kicked."""
+    return {
+        k
+        for k, a in data["albums"].items()
+        if not a["kicked"] and any(x["service"] == "spotify" for x in a["links"])
+    }
+
+
+def library_match(data: dict):
+    """Finds a Library album the answer named by artist and title instead of
+    its number, as it does for one the owner named."""
+    from palinsesto.services.sources import title_key
+
+    by_title: dict[str, list[tuple[str, str]]] = {}
+    for k in sendable(data):
+        a = data["albums"][k]
+        names = " ".join(
+            data["artists"].get(x, {}).get("name", "") for x in a["artist_ids"]
+        ).casefold()
+        by_title.setdefault(title_key(a["title"]), []).append((k, names))
+
+    def match(artist: str, title: str) -> str | None:
+        found = by_title.get(title_key(title), [])
+        artist = artist.casefold().strip()
+        fits = [k for k, names in found if artist and artist in names]
+        if not fits and len(found) == 1:
+            fits = [found[0][0]]
+        return fits[0] if fits else None
+
+    return match
+
+
 def tidy(text: str) -> str:
     return " ".join(text.split())
 
 
-async def checked(answer: Revision, ids, refs: dict, opener, closer, find):
+async def checked(
+    answer: Revision, ids, refs: dict, opener, closer, find, match=lambda a, t: None
+):
     """The revised lineup as album IDs with the pins it leaves, each change's
     why, and the outside albums found and missed. Unknown and repeated albums
     are left out, and a pinned album the answer moved goes back in place.
@@ -235,9 +289,14 @@ async def checked(answer: Revision, ids, refs: dict, opener, closer, find):
         if ref in refs and refs[ref] not in slots:
             slots.append(refs[ref])
             why[refs[ref]] = tidy(slot.why)
-        elif not ref and slot.artist.strip() and slot.title.strip():
-            wanted.append((len(slots), slot))
-            slots.append("")
+        elif slot.title.strip():
+            named = match(slot.artist, slot.title)
+            if named and named not in slots:
+                slots.append(named)
+                why[named] = tidy(slot.why)
+            elif not named and slot.artist.strip():
+                wanted.append((len(slots), slot))
+                slots.append("")
     asked = wanted[:OUTSIDE]
     found: list[str] = []
     for (at, slot), album_id in zip(
@@ -281,7 +340,7 @@ def spoken(reply: str, refs: dict, titles: dict, missed: list) -> str:
     text = REF.sub(lambda m: titles.get(refs.get(m.group(0)), m.group(0)), reply)
     if missed:
         names = ", ".join(f"{s.title.strip()} by {s.artist.strip()}" for s in missed)
-        text += f" I couldn't find {names}."
+        text += f" I couldn't add {names} yet."
     return tidy(text)
 
 
@@ -327,7 +386,8 @@ async def ask_model(
             model_settings=OpenRouterModelSettings(
                 max_tokens=3000,
                 temperature=0.3,
-                openrouter_reasoning={"effort": "low"},
+                # Low effort lost earlier wishes across turns.
+                openrouter_reasoning={"effort": "medium"},
             ),
         ),
         timeout,
@@ -356,7 +416,17 @@ def available(config, key, model_override) -> None:
 
 
 async def revise(
-    data, rules, settings, base, history, message, config, key, model_override, find
+    data,
+    rules,
+    settings,
+    base,
+    history,
+    message,
+    config,
+    key,
+    model_override,
+    find,
+    earlier=(),
 ) -> dict:
     """The Producer's reply to one turn, and the lineup it leaves, with what
     changed. Adds outside albums it finds to the Library through `find`;
@@ -368,7 +438,7 @@ async def revise(
     order = [desk.albums[i] for i in ids]
     opener = ordering.pinned(order, base.get("opener"))
     closer = ordering.pinned(order, base.get("closer"))
-    offered, why = offered_for(desk, data, set(ids), random.Random())
+    offered, why = offered_for(desk, data, set(ids), random.Random(), earlier)
     text = prompt(
         order, offered, why, desk.artists, opener, closer, settings, history, message
     )
@@ -378,7 +448,7 @@ async def revise(
     refs = {f"L{i + 1}": a.id for i, a in enumerate(order)}
     refs |= {f"C{i + 1}": a.id for i, a in enumerate(offered)}
     after, opener, closer, notes, found, missed = await checked(
-        answer, ids, refs, opener, closer, find
+        answer, ids, refs, opener, closer, find, library_match(data)
     )
     titles = {k: a["title"] for k, a in data["albums"].items()}
     log.info(
@@ -709,6 +779,15 @@ class Refine:
                 key,
                 override,
                 find,
+                [
+                    a
+                    for t in earlier
+                    for d in [t["draft"] or {}]
+                    for a in [
+                        *d.get("base", {}).get("album_ids", []),
+                        *d.get("album_ids", []),
+                    ]
+                ],
             )
             if found.pop("found"):
                 async with self.sessions() as session:

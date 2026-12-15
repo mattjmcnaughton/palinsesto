@@ -42,6 +42,7 @@ from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories import producer as producer_repo
+from palinsesto.services import profile as public_profile
 from palinsesto.services.access import (
     AuthenticatedActor,
     RejectionError,
@@ -301,6 +302,7 @@ async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_session(session, workspace)
         data = await load(session, workspace["id"])
+    public_profile.publish(workspace["uuid"], data, today_of(workspace))
     return view(data, rules_of(workspace["policy"]))
 
 
@@ -337,6 +339,8 @@ async def write(session, actor, workspace_uuid, change) -> dict:
                 select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
             )
             data = await load(session, workspace["id"])
+    # Committed: the public page follows, while the database is awake.
+    public_profile.publish(workspace["uuid"], data, today_of(workspace))
     return view(data, rules_of(stored))
 
 
@@ -550,6 +554,32 @@ def save_playlist_names(templates: dict):
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])
             .values(playlist_names={**stored, **templates})
+        )
+
+    return change
+
+
+def save_public_profile(setting: dict):
+    """Save the public profile; an address another Workspace's page is on at
+    is refused."""
+
+    async def change(session, workspace):
+        if setting["on"]:
+            taken = await session.scalar(
+                select(workspaces.c.id).where(
+                    workspaces.c.id != workspace["id"],
+                    workspaces.c.public_profile["on"].as_boolean(),
+                    workspaces.c.public_profile["handle"].astext == setting["handle"],
+                )
+            )
+            if taken:
+                raise RejectionError(
+                    "handle_taken", "That address is taken. Try another.", 409
+                )
+        await session.execute(
+            update(workspaces)
+            .where(workspaces.c.id == workspace["id"])
+            .values(public_profile=setting)
         )
 
     return change

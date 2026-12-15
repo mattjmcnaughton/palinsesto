@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     producer_daily_messages: int = 200
     producer_reply_timeout: int = 90
 
+    # Where the public profile pages are written; served from disk alone.
+    public_profile_dir: str = "public-profiles"
+
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/palinsesto"
     )

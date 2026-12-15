@@ -3,9 +3,10 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from palinsesto.domains.playlist_names import TEMPLATE_LIMIT, has_token
+from palinsesto.domains.profile import HANDLE, SECTIONS
 
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
@@ -91,6 +92,41 @@ class PlaylistNamesInput(BaseModel):
         if not has_token(value):
             raise ValueError("Use at least one date token, such as YYYY or DD.")
         return value
+
+
+class PublicProfileInput(BaseModel):
+    """The public profile: on or off, its address, its name and its sections."""
+
+    on: bool
+    handle: str = Field(max_length=30)
+    name: str = Field(max_length=60)
+    sections: list[Literal["session", "five_stars", "most_played"]] = Field(
+        max_length=len(SECTIONS)
+    )
+
+    @field_validator("handle")
+    @classmethod
+    def address(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value and not HANDLE.fullmatch(value):
+            raise ValueError("Use 2 to 30 lowercase letters, digits or hyphens.")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("sections")
+    @classmethod
+    def unique(cls, value: list[str]) -> list[str]:
+        return [s for s in SECTIONS if s in value]
+
+    @model_validator(mode="after")
+    def addressed(self):
+        if self.on and not self.handle:
+            raise ValueError("Choose an address first.")
+        return self
 
 
 class BriefInput(BaseModel):

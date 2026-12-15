@@ -22,6 +22,7 @@ from palinsesto.dtos.desk import (
     MoveInput,
     OrderInput,
     PlaylistNamesInput,
+    PublicProfileInput,
     RefineInput,
     RulesInput,
     SequenceInput,
@@ -61,6 +62,17 @@ async def playlist_names(
 ):
     return await desk.write(
         session, token, workspace_id, desk.save_playlist_names(body.model_dump())
+    )
+
+
+@router.put("/public-profile")
+async def public_profile(
+    workspace_id: UUID, body: PublicProfileInput, session: Session, token: Token
+):
+    """Turn the public page on or off and choose what it shows. It is rewritten
+    with every desk read and write while it is on."""
+    return await desk.write(
+        session, token, workspace_id, desk.save_public_profile(body.model_dump())
     )
 
 

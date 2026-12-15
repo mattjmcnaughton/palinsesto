@@ -216,12 +216,21 @@ export interface Stats {
   worn_genres: { genre: GenreId; name: string; before: number; after: number }[];
   five_stars_due: { album_id: string; rated_on: string; off: number; due_in: number }[];
 }
+export type ProfileSection = "session" | "five_stars" | "most_played";
+/** The public page at /p/{handle}, written as a file (palinsesto/domains/profile.py). */
+export interface PublicProfile {
+  on: boolean;
+  handle: string;
+  name: string;
+  sections: ProfileSection[];
+}
 export interface Desk {
   tune: Tune;
   /** Name templates for sent playlists (lib/playlistNames.ts). */
   playlist_names: PlaylistNames;
   /** Albums waiting on Discover for Interested or Not for me. */
   discover_waiting: number;
+  public_profile: PublicProfile;
   artists: Record<string, Artist>;
   /** Oldest added first. */
   albums: Record<string, Album>;

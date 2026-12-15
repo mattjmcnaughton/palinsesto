@@ -1165,3 +1165,113 @@ def test_automated_and_manual_spotify_requests_have_separate_caps(monkeypatch):
         await Meter(h.sessions, workspace_id, automated=True).charge()
 
     run(scenario)
+
+
+def test_public_profile_shows_only_what_the_owner_turned_on(tmp_path, monkeypatch):
+    from palinsesto.config import settings
+    from palinsesto.services import profile as profile_files
+
+    monkeypatch.setattr(settings, "public_profile_dir", str(tmp_path))
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        titles = ("Tidal Lamps", "Paper Harbour", "Night Ferry")
+        h.spotify.saved = [h.spotify.by_title(t)["id"] for t in titles]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        lamps, harbour, ferry = (ids[t] for t in titles)
+        played = desk["open_spin_session_id"]
+        for album in (lamps, harbour):
+            await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        await h.call("PUT", "/spin-session/brief", json={"brief": "secret brief"})
+        await h.call("POST", "/spotify/send")
+        await h.call("POST", "/spin-session/next")
+        rated = f"/spin-sessions/{played}/entries"
+        await h.call("PATCH", f"{rated}/{lamps}", json={"stars": 5, "note": "hush"})
+        await h.call("PATCH", f"{rated}/{harbour}", json={"stars": 1})
+        await h.call("PATCH", f"/albums/{ferry}", json={"note": "private note"})
+        # The open session, not sent yet, stays private.
+        await h.call("POST", "/spin-session/entries", json={"album_id": ferry})
+
+        # The test database keeps other runs' Workspaces, so addresses are unique.
+        mine = uuid4().hex[:8]
+
+        async def visit(handle, **headers):
+            return await h.browser.get(f"/p/{handle}-{mine}", headers=headers)
+
+        # Off: no page, the same 404 as an address that never existed.
+        assert (await visit("matt")).status_code == 404
+        assert list(tmp_path.glob("*.html")) == []
+        await h.call("PUT", "/public-profile", status=422, json={
+            "on": True, "handle": "", "name": "", "sections": []
+        })  # fmt: skip
+        await h.call("PUT", "/public-profile", status=422, json={
+            "on": True, "handle": "../etc", "name": "", "sections": []
+        })  # fmt: skip
+        desk = await h.call("PUT", "/public-profile", json={
+            "on": True, "handle": f"matt-{mine}", "name": "<b>Matt</b>",
+            "sections": ["most_played", "session", "five_stars"],
+        })  # fmt: skip
+        assert desk["public_profile"]["sections"] == [
+            "session", "five_stars", "most_played"
+        ]  # fmt: skip
+
+        # Visitors read the file alone: a broken database changes nothing.
+        async def no_database():
+            raise AssertionError("a visitor opened the database")
+            yield
+
+        h.app.dependency_overrides[get_session] = no_database
+        h.app.state.sessions = None
+        page = await visit("matt")
+        assert page.status_code == 200, page.text
+        text = page.text
+        for shown in ("Latest session", "Five stars", "Most played", "Tidal Lamps"):
+            assert shown in text
+        assert "&lt;b&gt;Matt&lt;/b&gt;" in text and "<b>Matt" not in text
+        lineup = text.split("Five stars")[0]
+        assert "Paper Harbour" in lineup and "Night Ferry" not in text
+        five = text.split("Five stars")[1].split("Most played")[0]
+        assert "Tidal Lamps" in five and "Paper Harbour" not in five
+        for private in ("secret brief", "hush", "private note", "spotify", "<script"):
+            assert private not in text.lower()
+        assert page.headers["x-robots-tag"] == "noindex, nofollow"
+        assert "default-src 'none'" in page.headers["content-security-policy"]
+        assert "set-cookie" not in page.headers
+        again = await visit("matt", **{"If-None-Match": page.headers["etag"]})
+        assert again.status_code == 304
+        assert (await visit("someone")).status_code == 404
+        assert profile_files.read(f"../owners/{h.workspace}") is None
+
+        # Sections off leave the page; turning it off deletes it at once.
+        h.app.dependency_overrides.pop(get_session)
+        h.app.state.sessions = h.sessions
+
+        async def session_dependency():
+            async with h.sessions() as db:
+                yield db
+
+        h.app.dependency_overrides[get_session] = session_dependency
+        await h.call("PUT", "/public-profile", json={
+            "on": True, "handle": f"matt-{mine}", "name": "Matt",
+            "sections": ["most_played"],
+        })  # fmt: skip
+        text = (await visit("matt")).text
+        assert "Most played" in text and "Latest session" not in text
+        assert "Five stars" not in text
+        await h.call("PUT", "/public-profile", json={
+            "on": True, "handle": f"matt-m-{mine}", "name": "Matt", "sections": []
+        })  # fmt: skip
+        assert (await visit("matt")).status_code == 404
+        assert (await visit("matt-m")).status_code == 200
+        await h.call("PUT", "/public-profile", json={
+            "on": False, "handle": f"matt-m-{mine}", "name": "Matt", "sections": []
+        })  # fmt: skip
+        assert (await visit("matt-m")).status_code == 404
+        assert list(tmp_path.glob("*.html")) == []
+
+    run(scenario)

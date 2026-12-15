@@ -39,7 +39,7 @@ from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services import desk as desk_service
-from palinsesto.services import model_keys
+from palinsesto.services import model_keys, profile
 from palinsesto.services import sequence as sequencing
 from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.discover import KIND as DISCOVER_KIND
@@ -543,6 +543,9 @@ class Schedules:
                         session, locked
                     )
                 tracks = await desk_service.deliver(session, locked, send)
+                # The database is awake: the public page follows the Send.
+                sent = await desk_service.load(session, workspace_id)
+            profile.publish(locked["uuid"], sent, desk_service.today_of(locked))
         except UnfinishedSendError as unfinished:
             async with self.sessions() as session:
                 await desk_service.keep_playlist(session, workspace_id, unfinished)

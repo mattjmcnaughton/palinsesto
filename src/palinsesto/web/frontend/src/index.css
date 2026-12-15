@@ -2253,6 +2253,22 @@ a.btn {
 .connected .kv dd {
   overflow-wrap: anywhere;
 }
+/* Settings > Public profile (features/settings/PublicProfile.tsx). */
+.names.profile {
+  display: flex;
+  flex-direction: column;
+}
+.profile-sections {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.profile-sections legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
 /* Settings > Playlist names (features/settings/PlaylistNames.tsx). */
 .names {
   display: grid;

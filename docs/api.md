@@ -51,7 +51,12 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | DELETE | `/albums/{album_id}/links/{service}` | | Remove a service link |
 | PUT | `/rules` | every key of `rules` | Replace the rules (422 `invalid_rules` if minimum ≥ maximum) |
 | PUT | `/playlist-names` | `{session}` | The name template for sent playlists; it needs a date token such as `YYYY` or `DD` (422 otherwise). Older `weekly` and `daily` templates are kept for library sync. The desk returns them as `playlist_names` |
+| PUT | `/public-profile` | `{on, handle, name, sections}` | The public profile at `/p/{handle}`. `sections` is any of `session`, `five_stars`, `most_played`; `on` needs a `handle` of 2 to 30 lowercase letters, digits or hyphens (422 otherwise), and another Workspace's handle answers 409 `handle_taken`. The desk returns it as `public_profile` |
 | DELETE | `/picks/{album_id}` | | Remove a Pick |
+
+## Public profile
+
+`GET /p/{handle}` serves the page as a file written on the last desk read or write, and on each start. It opens no database connection, reads no cookie and sets none. An unknown handle and a profile that is off both answer the same 404; more than 120 requests a minute from one address answer 429. The page has no script, a policy that allows only its own style block, `noindex`, and a 5-minute public cache with an ETag.
 
 ## Spotify
 

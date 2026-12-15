@@ -30,6 +30,8 @@ Runtime configuration lives on the deployment, never in Git:
 - Environment variable: `OIDC_ISSUER`, exactly as the provider's discovery document
   reports it. Auth0 issuers end with `/`.
 - Set by Amp: `PORT` and `AMP_DEPLOYMENT_URL`, which becomes `BROWSER_ORIGIN`.
+- Public profile pages are files in `box-release/public-profiles/` (`PUBLIC_PROFILE_DIR`).
+  A deploy replaces them; the new release rewrites each page that is on as it starts.
 
 Losing or rotating `CONNECTION_SECRET_KEY` makes stored Spotify secrets unreadable;
 each owner then re-enters their client secret and reconnects. Back it up outside

@@ -3,6 +3,7 @@ import type { Rules } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { ApiKeys } from "./ApiKeys";
 import { PlaylistNames } from "./PlaylistNames";
+import { PublicProfile } from "./PublicProfile";
 import { SchedulesPanel } from "./Schedules";
 import { Sources } from "./Sources";
 import { SpotifySetup } from "./SpotifySetup";
@@ -123,6 +124,9 @@ export function SettingsView() {
 
           <h2>Playlist names</h2>
           <PlaylistNames />
+
+          <h2>Public profile</h2>
+          <PublicProfile />
 
           <h2>Genre tagging</h2>
           <Sources />

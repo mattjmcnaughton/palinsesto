@@ -60,6 +60,8 @@ workspaces = table(
     Column("playlist_names", JSONB, nullable=False, server_default="{}"),
     # What the owner asks Discover for, such as "Japanese jazz from the 70s".
     Column("discover_guidance", Text, nullable=False, server_default=""),
+    # The public profile: {on, handle, name, sections}; see domains/profile.
+    Column("public_profile", JSONB, nullable=False, server_default="{}"),
     created_at(),
 )
 sessions = table(

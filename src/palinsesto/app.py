@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -19,11 +20,13 @@ from palinsesto.routers import (
     discover,
     health,
     producer,
+    profile,
     schedules,
     sources,
     spotify,
     trails,
 )
+from palinsesto.services import profile as public_profile
 from palinsesto.services.access import RejectionError
 from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.jobs import JobRunner
@@ -62,6 +65,11 @@ async def lifespan(app: FastAPI):
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
+    # Public pages that are on, written once per start; visitors read only files.
+    try:
+        await public_profile.publish_all(sessions)
+    except Exception:
+        structlog.get_logger(__name__).warning("public_profiles_unpublished")
     # Starts due schedules and Monday's Prep; the runner does the work.
     schedule = asyncio.create_task(
         schedules.schedules_for(app).run_forever(runner.wake)
@@ -134,6 +142,7 @@ def create_app() -> FastAPI:
     app.include_router(sources.router)
     app.include_router(trails.router)
     app.include_router(discover.router)
+    app.include_router(profile.router)
 
     # MCP at /mcp, dispatched before routing so the SPA never answers it.
     # Factories read app state on each call, so tests can swap the database.

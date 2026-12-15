@@ -43,6 +43,8 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
   - Missed takes an album out of what was played: it stays a First play, is left out of Stats and the cooldown, and goes Up next.
   - No data moves (migration 0031, expand only). The old `spin_entry.verdict` stays and is read as 5, 4, 3 or 1 stars, and an unmarked artist's latest verdict other than Neutral as their mark, so artists already Not for me stay blocked. Rating an album that has a verdict pins its artists' marks, then clears the verdict. The lane values `favourite` and `kept_artist` and the rules keys keep their names.
 
+- **Public profile (decided, built):** Matt approved the [proposal](https://ampcode.com/artifacts/public-profile-proposal-9d26c700-1803-4f15-9de9-f0f8feb9ec4e) on 2026-12-15: Latest session, Five stars (albums given five stars in the last 8 weeks, since Favourite became an artist mark) and Most played, at `/p/matt`, kept out of search engines and off until he turns it on. Covers stay out, so visitors load nothing from Spotify. The page is a file written while the database is already awake (desk reads and writes, scheduled Sends, start), so visitors and crawlers never wake Neon.
+
 ## Data sources (decided)
 
 Spotify is the Library's source and the place Matt plays from. Matt later approved more sources for discovery (the Producer redesign notes): MusicBrainz, ListenBrainz, Wikidata and web page fetch. Last.fm is out, and Discogs stays out unless he approves its token.

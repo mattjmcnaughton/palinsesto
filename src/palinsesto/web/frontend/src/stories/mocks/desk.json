@@ -1689,6 +1689,7 @@
   },
   "playlist_names": {},
   "discover_waiting": 0,
+  "public_profile": { "on": false, "handle": "", "name": "", "sections": [] },
   "spin_sessions": [
     {
       "id": "687d8f2a-8ad7-54bc-8e5d-f1648045ba4c",

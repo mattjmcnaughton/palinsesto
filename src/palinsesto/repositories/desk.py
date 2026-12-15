@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import String, any_, bindparam, func, insert, select
 from sqlalchemy.dialects.postgresql import ARRAY
 
+from palinsesto.domains import profile
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.discovery import discoveries
@@ -26,9 +27,9 @@ async def rows(session, query):
     return (await session.execute(query)).mappings().all()
 
 
-async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int]:
-    """The Workspace's Tune settings, playlist names, time zone and how many
-    Discover albums wait, in one read."""
+async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int, dict]:
+    """The Workspace's Tune settings, playlist names, time zone, how many
+    Discover albums wait and the public profile, in one read."""
     waiting = (
         select(func.count())
         .select_from(discoveries)
@@ -38,7 +39,7 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int]:
         )
         .scalar_subquery()
     )
-    tuned, rules, stored, time_zone, discover_waiting = (
+    tuned, rules, stored, time_zone, discover_waiting, public = (
         await session.execute(
             select(
                 workspaces.c.mix_settings,
@@ -46,10 +47,11 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int]:
                 workspaces.c.playlist_names,
                 workspaces.c.time_zone,
                 waiting,
+                workspaces.c.public_profile,
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return tune_of(tuned, rules), stored, time_zone, discover_waiting
+    return tune_of(tuned, rules), stored, time_zone, discover_waiting, public
 
 
 async def tune(session, workspace_id: int) -> dict:
@@ -96,7 +98,9 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
-    tuned, named, time_zone, discover_waiting = await settings(session, workspace_id)
+    tuned, named, time_zone, discover_waiting, public = await settings(
+        session, workspace_id
+    )
     today = today_in(time_zone, datetime.now(UTC))
     links = await rows(
         session,
@@ -206,6 +210,7 @@ async def load(session, workspace_id: int) -> dict:
         "tune": tuned,
         "playlist_names": named,
         "discover_waiting": discover_waiting,
+        "public_profile": profile.settings_of(public),
         "spin_sessions": [
             session_of(w, entries_by_session.get(w["id"], []), album_uuid)
             for w in session_rows

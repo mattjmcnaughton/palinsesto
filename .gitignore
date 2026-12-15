@@ -65,3 +65,6 @@ palinsesto-export-*.json
 # Amp Box build output
 box-release/
 .box-build/
+
+# Public profile pages, written at runtime
+public-profiles/

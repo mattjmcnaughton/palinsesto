@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Logo } from "../../components/Logo";
 import { toRate } from "../../lib/desk";
 import { useStore } from "../../lib/store";
@@ -33,9 +33,14 @@ export function Shell({
   const connected = desk.spotify.state === "connected";
   const today = new Date().toLocaleDateString("sv-SE", { timeZone });
   const unrated = toRate(desk, today).unrated;
-  // Discover's own read, once that screen has loaded it, is fresher than the desk's.
-  const discover = useQuery<Discover>({ queryKey: ["discover", workspaceId], enabled: false });
-  const waiting = discover.data?.waiting.length ?? desk.discover_waiting;
+  // Discover's own read, once that screen has loaded it, is fresher than the
+  // desk's. Read from the cache, so the header never fetches it or sets its options.
+  const client = useQueryClient();
+  const discover = useSyncExternalStore(
+    (changed) => client.getQueryCache().subscribe(changed),
+    () => client.getQueryData<Discover>(["discover", workspaceId]),
+  );
+  const waiting = discover?.waiting.length ?? desk.discover_waiting;
 
   useEffect(() => {
     if (!toast) return;

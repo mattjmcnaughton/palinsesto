@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Cover } from "../../components/Cover";
 import {
   type Album,
@@ -23,28 +23,79 @@ import { KickDialog, kickedFor, useBringBack } from "./Kick";
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
 const ROW = 56;
 
+/** Rows mounted beyond each edge of the screen; the window moves in steps this size. */
+const SPARE = 12;
+/** Where the Library stacks into one scrolling column (index.css, main.v-lib). */
+const STACKED = "(max-width: 760px)";
+
 export function LibraryView({ albumId }: { albumId?: string }) {
   const { desk } = useStore();
   const [q, setQ] = useState("");
   const [kickedOnly, setKickedOnly] = useState(false);
-  const library = Object.values(desk.albums).sort(
-    (a, b) =>
-      artistNames(desk, a).localeCompare(artistNames(desk, b)) ||
-      a.released.localeCompare(b.released),
+  // Sorted once per desk, each album with the text the filter searches.
+  const library = useMemo(
+    () =>
+      Object.values(desk.albums)
+        .map((a) => {
+          const artists = artistNames(desk, a);
+          const text = `${artists} ${a.title} ${a.label ?? ""} ${genreName(a.genre)}`;
+          return { a, artists, text: text.toLowerCase() };
+        })
+        .sort(
+          (x, y) => x.artists.localeCompare(y.artists) || x.a.released.localeCompare(y.a.released),
+        ),
+    [desk],
   );
-  const kicked = library.filter((a) => a.kicked);
+  const kicked = useMemo(() => library.filter((r) => r.a.kicked), [library]);
   const all = kickedOnly ? kicked : library;
-  const list = q
-    ? all.filter((a) =>
-        `${artistNames(desk, a)} ${a.title} ${a.label ?? ""} ${genreName(a.genre)}`
-          .toLowerCase()
-          .includes(q.toLowerCase()),
-      )
-    : all;
-  const a = (albumId && desk.albums[albumId]) || all[0];
+  const needle = q.toLowerCase();
+  const list = useMemo(
+    () => (needle ? all.filter((r) => r.text.includes(needle)) : all),
+    [all, needle],
+  );
+  const a = (albumId && desk.albums[albumId]) || all[0]?.a;
+
+  // Only the rows on screen are mounted; spacers keep the list its full height.
+  const main = useRef<HTMLElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ from: 0, to: 4 * SPARE, h: 44 });
+  // On a phone the album page sits above the list: opening one scrolls up to
+  // it, and closing it returns to where the list was.
+  const listAt = useRef(0);
+  useLayoutEffect(() => {
+    const m = main.current;
+    if (m && window.matchMedia(STACKED).matches) m.scrollTop = albumId ? 0 : listAt.current;
+  }, [albumId]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: opening or closing an album moves the list
+  useLayoutEffect(() => {
+    const m = main.current;
+    const box = rows.current;
+    if (!m || !box) return;
+    const place = () => {
+      const h = box.querySelector<HTMLElement>(".row")?.offsetHeight || view.h;
+      const top = box.getBoundingClientRect().top;
+      const step = (i: number) => Math.min(list.length, Math.max(0, i - (i % SPARE)));
+      const from = step(Math.floor(-top / h) - SPARE);
+      const to = step(Math.ceil((window.innerHeight - top) / h) + 2 * SPARE);
+      setView((v) => (v.from === from && v.to === to && v.h === h ? v : { from, to, h }));
+    };
+    const scrolled = (e: Event) => {
+      if (e.target === m && m.dataset.open !== "true") listAt.current = m.scrollTop;
+      place();
+    };
+    place();
+    // Capture hears the list pane scroll too, where the panes sit side by side.
+    m.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      m.removeEventListener("scroll", scrolled, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [list, albumId, view.h]);
+  const from = Math.min(view.from, list.length);
 
   return (
-    <main className="v-lib" data-open={!!albumId}>
+    <main className="v-lib" data-open={!!albumId} ref={main}>
       <section className="pane">
         <div className="ph">
           <h2>Library</h2>
@@ -68,21 +119,25 @@ export function LibraryView({ albumId }: { albumId?: string }) {
             </button>
           )}
         </div>
-        {list.map((x) => (
-          <a key={x.id} className="row" href={`#/library/${x.id}`} aria-selected={x.id === a?.id}>
-            <Cover album={x} className="thumb" />
-            <span className="t">
-              {artistNames(desk, x)}
-              <em>{x.title}</em>
-            </span>
-            {x.kicked ? (
-              <span className="y kicked-tag">{kickedFor(x)}</span>
-            ) : (
-              <span className="y">{year(x.released)}</span>
-            )}
-            <span className="d">{fmtDur(x.seconds)}</span>
-          </a>
-        ))}
+        <div ref={rows}>
+          <div style={{ height: from * view.h }} />
+          {list.slice(from, view.to).map(({ a: x, artists }) => (
+            <a key={x.id} className="row" href={`#/library/${x.id}`} aria-selected={x.id === a?.id}>
+              <Cover album={x} className="thumb" />
+              <span className="t">
+                {artists}
+                <em>{x.title}</em>
+              </span>
+              {x.kicked ? (
+                <span className="y kicked-tag">{kickedFor(x)}</span>
+              ) : (
+                <span className="y">{year(x.released)}</span>
+              )}
+              <span className="d">{fmtDur(x.seconds)}</span>
+            </a>
+          ))}
+          <div style={{ height: Math.max(0, list.length - view.to) * view.h }} />
+        </div>
         {!list.length && (
           <p className="lane-empty">
             {q

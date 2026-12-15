@@ -5,9 +5,11 @@ leaves the process.
 """
 
 import json
+from decimal import Decimal
 
 from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RequestUsage
 from sqlalchemy import update
 
 from palinsesto.models.jobs import runs as job_runs
@@ -281,7 +283,9 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             ]
             tool = info.output_tools[0].name
             args = {"reply": "Less  jazz.", "lineup": lineup, "notes": notes}
-            return ModelResponse(parts=[ToolCallPart(tool, args)])
+            # OpenRouter reports what a request cost, which arrives as a Decimal.
+            usage = RequestUsage(input_tokens=900, cost=Decimal("0.0012"))
+            return ModelResponse(parts=[ToolCallPart(tool, args)], usage=usage)
 
         h.app.state.refine_model = FunctionModel(revise)
         asked = await h.call(

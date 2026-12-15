@@ -22,11 +22,11 @@ the owner applies it in the browser, and can undo it there.
 
 import asyncio
 import json
-import logging
 import random
 from difflib import SequenceMatcher
 from uuid import UUID
 
+import structlog
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, insert, select, update
 
@@ -49,7 +49,7 @@ from palinsesto.services.openrouter import (
 )
 from palinsesto.services.producer import browser_only
 
-log = logging.getLogger(__name__)
+log = structlog.get_logger(__name__)
 
 # Albums offered from the Library: enough to answer most feedback, few enough
 # that one request stays small.
@@ -261,7 +261,9 @@ async def ask_model(
         ),
         timeout,
     )
-    return result.output, getattr(result.usage, "cost", None)
+    # OpenRouter's reported cost arrives as a Decimal, which JSONB can't hold.
+    cost = result.usage.cost
+    return result.output, None if cost is None else float(cost)
 
 
 def available(config, key, model_override) -> None:
@@ -622,7 +624,7 @@ class Refine:
         except RejectionError as error:
             values = {"state": "failed", "error": error.code, "text": error.message}
         except Exception as error:  # noqa: BLE001 - any failure is one safe answer
-            log.warning("refine_failed", extra={"error": type(error).__name__})
+            log.warning("refine_failed", error=type(error).__name__)
             values = {"state": "failed", "error": "refine_failed", "text": FAILED}
         async with self.sessions() as session, session.begin():
             # Gone if the owner started over meanwhile.

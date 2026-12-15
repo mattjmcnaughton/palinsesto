@@ -12,7 +12,7 @@ scan. `released` sets an album's first-release date (default 2020-01-01);
 
 Switches: `busy` answers that many MusicBrainz requests with 503 and
 Retry-After 0, as MusicBrainz does when its limit is hit. `user_agents` keeps
-the User-Agent of every request.
+the User-Agent of every request, and `paths` its path.
 """
 
 import re
@@ -71,6 +71,7 @@ class FakeSources:
     def __init__(self):
         self.busy = 0
         self.user_agents: list[str] = []
+        self.paths: list[str] = []
         self.released: dict[str, str] = {}
         self.extra: list[tuple] = []
         # Spotify album ID -> the GROUPS title whose release MusicBrainz links.
@@ -93,6 +94,7 @@ class FakeSources:
 
     def _seen(self, request: Request) -> JSONResponse | None:
         self.user_agents.append(request.headers.get("user-agent", ""))
+        self.paths.append(request.url.path)
         if request.url.path.startswith("/ws/2") and self.busy:
             self.busy -= 1
             return JSONResponse(

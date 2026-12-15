@@ -149,12 +149,15 @@ class Sources:
         self, title: str, artist: str | None, mbid: str | None = None
     ) -> ReleaseGroup | None:
         """The release group for an album, with its genres, or None."""
-        if mbid:
-            return await self.musicbrainz.album(mbid)
+        mbid = mbid or await self.find(title, artist)
+        return await self.musicbrainz.album(mbid) if mbid else None
+
+    async def find(self, title: str, artist: str | None) -> str | None:
+        """The release group ID of the best confident search hit, or None."""
         found = await self.musicbrainz.find_albums(plain_title(title), artist, 5)
         fits = [g for g in found if g.score >= MIN_SCORE and same_title(g.title, title)]
         fits.sort(key=lambda g: (g.primary_type != "Album", -g.score))
-        return await self.musicbrainz.album(fits[0].mbid) if fits else None
+        return fits[0].mbid if fits else None
 
     # --- reads for the tool catalog ---------------------------------------------
 

@@ -8,9 +8,13 @@ Juniper Static has an old album and a new one.
 
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import event, insert, select, update
 
+from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
+from palinsesto.models.library import album_artists, albums, artists
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
+from tests.fakes import music_sources
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
 from tests.integration.test_trails import favourite_session
@@ -254,3 +258,124 @@ def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
         assert ref in {x["ref"] for x in desk["albums"][album["id"]]["links"]}
 
     run(scenario)
+
+
+async def grow(h, sessions: int, per_session: int) -> None:
+    """Synthetic history: closed sessions of albums by artists of their own."""
+    async with h.sessions() as db, db.begin():
+        ws = await db.scalar(
+            select(workspaces.c.id).where(workspaces.c.uuid == h.workspace)
+        )
+        for k in range(sessions):
+            session_id = await db.scalar(
+                insert(spin_sessions)
+                .values(
+                    workspace_id=ws,
+                    starts_on=date(2001, 1, 1) + timedelta(weeks=k),
+                    closed_at=datetime.now(UTC),
+                )
+                .returning(spin_sessions.c.id)
+            )
+            for p in range(per_session):
+                artist = await db.scalar(
+                    insert(artists)
+                    .values(workspace_id=ws, name=f"Synthetic {k}-{p}")
+                    .returning(artists.c.id)
+                )
+                album = await db.scalar(
+                    insert(albums)
+                    .values(
+                        workspace_id=ws,
+                        title=f"Album {k}-{p}",
+                        released=date(2001, 1, 1),
+                        tracks=8,
+                        seconds=2400,
+                        genre="jazz",
+                    )
+                    .returning(albums.c.id)
+                )
+                await db.execute(
+                    insert(album_artists).values(
+                        album_id=album, artist_id=artist, position=0
+                    )
+                )
+                await db.execute(
+                    insert(spin_entries).values(
+                        session_id=session_id,
+                        album_id=album,
+                        position=p,
+                        lane="manual",
+                        reason="Added by hand.",
+                        verdict="keep",
+                    )
+                )
+
+
+def test_a_batch_reads_the_same_however_long_the_history(monkeypatch):
+    """Each lead is checked with a few small reads, never the whole desk, and
+    MusicBrainz is asked nothing about a lead named twice or an album
+    Discover has already shown."""
+    from palinsesto.services import stub_model
+
+    found = {}
+    night_ferry, glass_choir = stub_model.DISCOVER_LEADS
+    # Night Ferry twice, as a model sometimes repeats itself, and an album
+    # already in the Library.
+    harbour = {**night_ferry, "artist": "The Quiet Ferns", "title": "Paper Harbour"}
+    monkeypatch.setattr(
+        stub_model, "DISCOVER_LEADS", [night_ferry, glass_choir, night_ferry, harbour]
+    )
+
+    def batch(name, sessions):
+        async def scenario(h):
+            await favourite_session(h)
+            await grow(h, sessions, 6)
+            recent = (date.today() - timedelta(days=30)).isoformat()
+            h.sources.released |= {"Night Ferry": recent, "Paper Harbour": recent}
+            h.sources.extra.append(
+                ("Static Bloom", ["Juniper Static"], 100, [("ambient", 3)])
+            )
+            h.sources.released["Static Bloom"] = recent
+            statements = 0
+
+            def count(*_):
+                nonlocal statements
+                statements += 1
+
+            costs = []
+            for _ in range(2):
+                await h.call("POST", "/discover", status=202)
+                h.sources.paths.clear()
+                statements = 0
+                event.listen(h.engine.sync_engine, "before_cursor_execute", count)
+                await h.run_jobs()
+                event.remove(h.engine.sync_engine, "before_cursor_execute", count)
+                costs.append(
+                    (
+                        statements,
+                        h.sources.paths.count("/ws/2/release-group/"),
+                        [
+                            x
+                            for x in h.sources.paths
+                            if x.startswith("/ws/2/release-group/")
+                            and x != "/ws/2/release-group/"
+                        ],
+                    )
+                )
+            found[name] = costs
+            waiting = (await h.call("GET", "/discover"))["waiting"]
+            assert [c["title"] for c in waiting] == ["Night Ferry", "Static Bloom"]
+
+        return scenario
+
+    run(batch("short", 1))
+    run(batch("long", 25))
+    assert found["short"] == found["long"]
+    (first, searches, fetched), (again, searched_again, fetched_again) = found["long"]
+    # Three searches for three different leads; each new album fetched once.
+    assert searches == 3 and len(fetched) == len(set(fetched)) == 3, found
+    # The next batch: Night Ferry is known before any fetch. The Library's
+    # Paper Harbour has no MusicBrainz link, so only its title rules it out.
+    harbour_group = f"/ws/2/release-group/{music_sources.mbid('Paper Harbour')}"
+    assert (searched_again, fetched_again) == (3, [harbour_group]), found
+    assert (first, again) == (97, 83), found

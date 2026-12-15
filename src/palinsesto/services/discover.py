@@ -17,7 +17,8 @@ phases, each one bounded step at a time:
 4. match: one lead a step. MusicBrainz confirms the album, its first-release
    date (within NEW_DAYS, or the period asked for), genres, track count and
    length, so Interested needs no lookup and an invented album never reaches
-   a card.
+   a card. Each lead is checked with a few small reads: an album already
+   shown or in the Library is dropped before MusicBrainz is asked about it.
 
 Interested makes the album a Library album (linked to MusicBrainz, and to
 Spotify when one search finds it) and a Pick marked Up next, with the card's
@@ -31,7 +32,8 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, exists, func, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import candidates as r
@@ -42,7 +44,7 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.discovery import discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
-from palinsesto.models.spin_sessions import spin_entries
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -137,24 +139,6 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         .all()
     )
     library_artists = {a["name"].casefold() for a in data["artists"].values()}
-    # Every album row, kicked or not, read from the tables: an album already
-    # in the Library never becomes a card.
-    held = await session.execute(
-        select(albums.c.title, artists.c.name)
-        .join(album_artists, album_artists.c.album_id == albums.c.id)
-        .join(artists, artists.c.id == album_artists.c.artist_id)
-        .where(albums.c.workspace_id == workspace_id)
-    )
-    library = {(title_key(title), name.casefold()) for title, name in held}
-    library_mbids = set(
-        await session.scalars(
-            select(service_links.c.ref).where(
-                service_links.c.workspace_id == workspace_id,
-                service_links.c.service == "musicbrainz",
-                service_links.c.album_id.is_not(None),
-            )
-        )
-    )
     not_for_me = {
         domain.artists[a].casefold()
         for a, mark in history.artist_verdict.items()
@@ -205,10 +189,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
             for g, count in passed_genres.items()
             if count >= 3 and g not in liked_genres and g != "unsorted"
         ),
-        "known": {x["mbid"] for x in rows},
         "known_artists": {n.casefold() for x in rows for _, n in x["artists"]},
-        "library": library,
-        "library_mbids": library_mbids,
         "library_artists": library_artists,
         "waiting": sum(1 for x in rows if x["state"] == "waiting"),
     }
@@ -559,7 +540,13 @@ class Discover:
             cost = getattr(usage, "cost", None)
             if cost:
                 counts["cost_microusd"] = round(float(cost) * 1_000_000)
+            # A model sometimes names an album twice; ask MusicBrainz once.
+            seen: set[tuple[str, str]] = set()
             for lead in result.output.albums:
+                same = (title_key(lead.title), lead.artist.strip().casefold())
+                if same in seen:
+                    continue
+                seen.add(same)
                 url = lead.url if (lead.url or "").startswith("https://") else None
                 leads.append(
                     {
@@ -643,7 +630,15 @@ class Discover:
             # A missing seed or an unreachable ListenBrainz leaves the web leads.
             log.warning("discover_similar", error=f"{error.service}_{error.code}")
         log.info("discover_similar", seeds=min(len(seeds), SEEDS), leads=len(leads))
-        return Step({}, False, {**self._next(cursor), "leads": cursor["leads"] + leads})
+        return Step(
+            {},
+            False,
+            {
+                **self._next(cursor),
+                "leads": cursor["leads"] + leads,
+                "avoid": taste["avoid_genres"],
+            },
+        )
 
     async def _busy(self, cursor: dict) -> Step:
         streak = cursor.get("busy", 0) + 1
@@ -655,13 +650,20 @@ class Discover:
     async def _match(self, run: JobRun, cursor: dict) -> Step:
         if not cursor["leads"]:
             return Step({}, True, cursor)
-        async with self.sessions() as session, session.begin():
-            taste = await _taste(session, run.workspace_id)
-        if taste["waiting"] >= TARGET:
+        async with self.sessions() as session:
+            waiting = await session.scalar(
+                select(func.count()).where(
+                    discoveries.c.workspace_id == run.workspace_id,
+                    discoveries.c.state == "waiting",
+                )
+            )
+        if waiting >= TARGET:
             return Step({}, True, cursor)
         lead, rest = cursor["leads"][0], cursor["leads"][1:]
         try:
-            row = await self._confirm(lead, taste, window(cursor))
+            row = await self._confirm(
+                run.workspace_id, lead, window(cursor), cursor.get("avoid", [])
+            )
         except SourceError as error:
             if error.code == "busy":
                 return await self._busy(cursor)
@@ -680,15 +682,15 @@ class Discover:
         return Step({"found": done.rowcount}, False, nxt)
 
     async def _confirm(
-        self, lead: dict, taste: dict, dates: tuple[str, str]
+        self, workspace_id: int, lead: dict, dates: tuple[str, str], avoid: list[str]
     ) -> dict | None:
         """The card for a lead once MusicBrainz confirms it is an album first
-        released between `dates`."""
+        released between `dates` that the owner has not seen or passed on."""
         sources = self.sources()
         mb = sources.musicbrainz
         since, until = dates
         if lead["via"] == "web":
-            group = await sources.match(lead["title"], lead["artist"])
+            mbid = await sources.find(lead["title"], lead["artist"])
         else:
             found = [
                 g
@@ -697,24 +699,25 @@ class Discover:
             ]
             if not found:
                 return None
-            newest = max(found, key=lambda g: full_date(g.first_release or ""))
-            group = await mb.album(newest.mbid)
+            mbid = max(found, key=lambda g: full_date(g.first_release or "")).mbid
+        async with self.sessions() as session:
+            if not mbid or await _known(session, workspace_id, mbid):
+                return None
+        group = await mb.album(mbid)
         if group is None or not group.first_release or group.secondary_types:
             return None
         if not since <= full_date(group.first_release) <= until:
             return None
-        if group.mbid in taste["known"]:
-            return None
         names = [n for _, n in group.artists]
-        folded = {n.casefold() for n in names}
-        if not names or folded & taste["passed_artists"]:
+        if not names:
             return None
-        if group.mbid in taste["library_mbids"] or any(
-            (title_key(group.title), n) in taste["library"] for n in folded
-        ):
-            return None
+        async with self.sessions() as session:
+            if group.mbid != mbid and await _known(session, workspace_id, group.mbid):
+                return None
+            if await _closed_to(session, workspace_id, group.title, names):
+                return None
         genre = genre_from(group.genres) or "unsorted"
-        if lead["via"] == "similar" and genre in taste["avoid_genres"]:
+        if lead["via"] == "similar" and genre in avoid:
             return None
         releases = await mb.releases(group.mbid)
         dated = (
@@ -739,6 +742,88 @@ class Discover:
             "source_url": lead.get("url"),
             "via": lead["via"],
         }
+
+
+async def _known(session, workspace_id: int, mbid: str) -> bool:
+    """Whether Discover already showed this release group, or a Library album
+    is linked to it."""
+    return bool(
+        await session.scalar(
+            select(
+                or_(
+                    exists().where(
+                        discoveries.c.workspace_id == workspace_id,
+                        discoveries.c.mbid == mbid,
+                    ),
+                    exists().where(
+                        service_links.c.workspace_id == workspace_id,
+                        service_links.c.service == "musicbrainz",
+                        service_links.c.album_id.is_not(None),
+                        service_links.c.ref == mbid,
+                    ),
+                )
+            )
+        )
+    )
+
+
+async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -> bool:
+    """Whether an album with this title by these artists is already in the
+    Library, or one of them was passed on Discover or last marked Not for me.
+
+    Reads only rows that name one of the artists, so it costs the same however
+    long the history; names compare casefolded, as everywhere in Discover."""
+    folded = {n.casefold() for n in names}
+    lowered = sorted({n.lower() for n in names})
+    held = await session.execute(
+        select(albums.c.title, artists.c.name)
+        .join(album_artists, album_artists.c.album_id == albums.c.id)
+        .join(artists, artists.c.id == album_artists.c.artist_id)
+        .where(
+            albums.c.workspace_id == workspace_id,
+            func.lower(artists.c.name).in_(lowered),
+        )
+    )
+    key = title_key(title)
+    if any(title_key(t) == key and n.casefold() in folded for t, n in held):
+        return True
+    credit = func.jsonb_array_elements(
+        discoveries.c.artists, type_=JSONB
+    ).column_valued("credit")
+    passed = await session.scalars(
+        select(discoveries.c.artists).where(
+            discoveries.c.workspace_id == workspace_id,
+            discoveries.c.state == "passed",
+            exists(select(credit).where(func.lower(credit[1].astext).in_(lowered))),
+        )
+    )
+    if any(n.casefold() in folded for credited in passed for _, n in credited):
+        return True
+    # Each artist's latest verdict other than Neutral, as candidates.history
+    # reads it: closed sessions in play order, entries in lineup order.
+    latest = await session.execute(
+        select(artists.c.name, spin_entries.c.verdict)
+        .ext(distinct_on(artists.c.id))
+        .join(album_artists, album_artists.c.artist_id == artists.c.id)
+        .join(spin_entries, spin_entries.c.album_id == album_artists.c.album_id)
+        .join(spin_sessions, spin_sessions.c.id == spin_entries.c.session_id)
+        .where(
+            artists.c.workspace_id == workspace_id,
+            func.lower(artists.c.name).in_(lowered),
+            spin_sessions.c.closed_at.is_not(None),
+            spin_entries.c.verdict.is_not(None),
+            spin_entries.c.verdict != "neutral",
+        )
+        .order_by(
+            artists.c.id,
+            spin_sessions.c.starts_on.desc(),
+            spin_sessions.c.id.desc(),
+            spin_entries.c.position.desc(),
+        )
+    )
+    return any(
+        verdict == "not_for_me" and n.casefold() in folded for n, verdict in latest
+    )
 
 
 def asked(draft) -> dict[str, Any]:

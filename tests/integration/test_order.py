@@ -1,6 +1,6 @@
 """Order checks, opener and closer pins, and Sequence, on real Postgres.
 
-The Producer's side of Sequence is a pydantic-ai FunctionModel, so no request
+The Maestro's side of Sequence is a pydantic-ai FunctionModel, so no request
 leaves the process.
 """
 
@@ -78,24 +78,24 @@ def test_order_checks_pins_and_a_sequenced_order():
         }
 
         # Without a model key (the harness runs the stub), it is drafted without
-        # the Producer.
+        # the Maestro.
         body = {"album_ids": lineup, "closer": ids["Low Orbit"]}
         drafted = await h.call("POST", "/sequence", json=body)
         assert drafted["source"] == "rules"
-        assert drafted["note"] == "Drafted without the Producer."
+        assert drafted["note"] == "Drafted without the Maestro."
         order = [s["album_id"] for s in drafted["steps"]]
         assert sorted(order) == sorted(lineup) and order[-1] == ids["Low Orbit"]
         assert drafted["closer"] == ids["Low Orbit"]
         assert all(ok for ok, _ in results(drafted["order_checks"]).values())
 
-        # The Producer drafts it in one request, with energy and segues.
+        # The Maestro drafts it in one request, with energy and segues.
         h.app.state.sequence_model, calls = model_answering(
             lambda titles: sorted(titles, reverse=True)
         )
         body = {"album_ids": lineup, "opener": lineup[-1], "closer": lineup[0]}
         drafted = await h.call("POST", "/sequence", json=body)
         assert len(calls) == 1 and len(calls[0]) == 5
-        assert drafted["source"] == "producer" and drafted["note"] is None
+        assert drafted["source"] == "maestro" and drafted["note"] is None
         assert [s["album_id"] for s in drafted["steps"]] == lineup[::-1]
         assert drafted["steps"][0]["segue"] is None
         assert drafted["steps"][1] == {
@@ -207,7 +207,7 @@ def test_sequence_keeps_a_feature_together_in_its_order():
             at = order.index(block[0])
             return order[at : at + 2] == block
 
-        # A draft without the Producer keeps the block whole.
+        # A draft without the Maestro keeps the block whole.
         body = {"album_ids": lineup}
         drafted = await h.call("POST", "/sequence", json=body)
         assert drafted["source"] == "rules"
@@ -216,7 +216,7 @@ def test_sequence_keeps_a_feature_together_in_its_order():
         # The model sees the Feature and keeps it: its draft stands.
         h.app.state.sequence_model, calls = model_answering(sorted)
         drafted = await h.call("POST", "/sequence", json=body)
-        assert drafted["source"] == "producer"
+        assert drafted["source"] == "maestro"
         assert [s["album_id"] for s in drafted["steps"]] == lineup
         # A draft that reverses the block's albums falls back.
         h.app.state.sequence_model, calls = model_answering(
@@ -346,7 +346,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         other, rows = sent[1]
         assert other[-3:] == [
             'Owner: "less jazz"',
-            'Producer: "Less jazz. added Saltmarsh: Folk to replace it.'
+            'Maestro: "Less jazz. added Saltmarsh: Folk to replace it.'
             ' removed Tidal Lamps: Jazz, as asked."',
             'Owner: "why Saltmarsh?"',
         ]

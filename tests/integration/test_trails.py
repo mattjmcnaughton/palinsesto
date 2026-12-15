@@ -93,7 +93,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
         await h.call(
             "POST", "/spin-session/entries", json={"album_id": titles["Low Orbit"]}
         )
-        desk = await h.call("POST", f"/producer/proposals/{feature['id']}/apply")
+        desk = await h.call("POST", f"/maestro/proposals/{feature['id']}/apply")
         lineup = desk["spin_sessions"][-1]["entries"]
         named = {a["id"]: a["title"] for a in desk["albums"].values()}
         assert [(named[e["album_id"]], e["feature"]) for e in lineup] == [
@@ -121,7 +121,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
         ]
 
         # The owner dismisses a Pick; the other stays proposed.
-        await h.call("POST", f"/producer/proposals/{brass['id']}/dismiss")
+        await h.call("POST", f"/maestro/proposals/{brass['id']}/dismiss")
         left = (await h.call("GET", "/desk"))["proposals"]
         assert [p["title"] for p in left] == ["Saltmarsh"]
 

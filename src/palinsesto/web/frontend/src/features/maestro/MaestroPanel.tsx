@@ -12,11 +12,11 @@ import {
   type Proposal,
   TOOL_LABELS,
   streamTurn,
-} from "../../lib/producer";
+} from "../../lib/maestro";
 import { useStore } from "../../lib/store";
 import { SessionBrief } from "../session/SessionBrief";
 import { Markdown } from "./Markdown";
-import "./producer.css";
+import "./maestro.css";
 
 const SUGGESTIONS = [
   "Find three picks for the next session from my Library",
@@ -24,13 +24,13 @@ const SUGGESTIONS = [
   "In the mood for reggae. What fits?",
 ];
 
-/** The Producer: a right-hand drawer beside every screen. It proposes; you approve. */
-export function ProducerPanel({ onClose }: { onClose: () => void }) {
+/** The Maestro: a right-hand drawer beside every screen. It proposes; you approve. */
+export function MaestroPanel({ onClose }: { onClose: () => void }) {
   const { workspaceId } = useStore();
   const [tab, setTab] = useState<"chat" | "prep" | "memory">("chat");
-  const base = `/api/workspaces/${workspaceId}/producer`;
+  const base = `/api/workspaces/${workspaceId}/maestro`;
   const overview = useQuery({
-    queryKey: ["producer", workspaceId],
+    queryKey: ["maestro", workspaceId],
     queryFn: () => fetchJson<Overview>(base),
   });
   const pending = (overview.data?.memories ?? []).filter((m) => m.state === "proposed").length;
@@ -42,10 +42,10 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <aside className="producer" aria-label="Producer">
-      <div className="producer-h">
-        <h2>Producer</h2>
-        <div className="producer-tabs" role="tablist">
+    <aside className="maestro" aria-label="Maestro">
+      <div className="maestro-h">
+        <h2>Maestro</h2>
+        <div className="maestro-tabs" role="tablist">
           <button
             type="button"
             role="tab"
@@ -71,7 +71,7 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
             Memory{pending ? <i>{pending}</i> : null}
           </button>
         </div>
-        <button type="button" className="producer-x" onClick={onClose} aria-label="Close">
+        <button type="button" className="maestro-x" onClick={onClose} aria-label="Close">
           ×
         </button>
       </div>
@@ -90,7 +90,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   const { workspaceId } = useStore();
   const client = useQueryClient();
   const history = useQuery({
-    queryKey: ["producer-conversation", workspaceId],
+    queryKey: ["maestro-conversation", workspaceId],
     queryFn: () => fetchJson<{ id: string | null; messages: Message[] }>(`${base}/conversation`),
   });
   const [live, setLive] = useState<Message[]>([]);
@@ -133,7 +133,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
       }));
     } finally {
       setRunning(false);
-      await client.invalidateQueries({ queryKey: ["producer"] });
+      await client.invalidateQueries({ queryKey: ["maestro"] });
       // A failed turn stores nothing, so keep it on screen until the next one.
       setLive((current) => (current[1]?.error ? current : []));
       await history.refetch();
@@ -150,9 +150,9 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   return (
     <>
       <SessionBrief />
-      <div className="producer-log" aria-live="polite">
+      <div className="maestro-log" aria-live="polite">
         {!messages.length && (
-          <div className="producer-empty">
+          <div className="maestro-empty">
             {SUGGESTIONS.map((s) => (
               <button type="button" key={s} onClick={() => void send(s)} disabled={running}>
                 {s}
@@ -167,19 +167,17 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
         ))}
         <div ref={end} />
       </div>
-      {missingKey && (
-        <p className="producer-note">No Producer key yet. Ask the operator for one.</p>
-      )}
+      {missingKey && <p className="maestro-note">No Maestro key yet. Ask the operator for one.</p>}
       <form
-        className="producer-compose"
+        className="maestro-compose"
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
       >
         <textarea
-          aria-label="Message the Producer"
-          placeholder={overview?.web_tools ? "Ask, or paste a link to a list" : "Ask the Producer"}
+          aria-label="Message the Maestro"
+          placeholder={overview?.web_tools ? "Ask, or paste a link to a list" : "Ask the Maestro"}
           value={draft}
           maxLength={4000}
           rows={1}
@@ -190,7 +188,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
           {running ? "…" : "Send"}
         </button>
       </form>
-      <div className="producer-foot">
+      <div className="maestro-foot">
         {messages.length > 0 && !running && (
           <button type="button" onClick={() => void clear()}>
             Clear conversation
@@ -202,24 +200,24 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
 }
 
 function MessageView({ message, base }: { message: Message; base: string }) {
-  if (message.role === "owner") return <div className="producer-me">{message.content}</div>;
+  if (message.role === "owner") return <div className="maestro-me">{message.content}</div>;
   return (
-    <div className="producer-say">
+    <div className="maestro-say">
       {message.tools?.map((t) => (
-        <div key={t.name} className={`producer-tool ${t.status}`}>
+        <div key={t.name} className={`maestro-tool ${t.status}`}>
           {TOOL_LABELS[t.name] ?? t.name}
           {t.status === "started" ? "…" : t.status === "failed" ? ": refused" : ""}
         </div>
       ))}
       {message.content && (
-        <div className="producer-text">
+        <div className="maestro-text">
           <Markdown text={message.content} />
         </div>
       )}
       {message.cards.map((c) => (
         <CardView key={c.id} card={c} base={base} />
       ))}
-      {message.error && <div className="producer-error">{message.error}</div>}
+      {message.error && <div className="maestro-error">{message.error}</div>}
     </div>
   );
 }
@@ -237,15 +235,15 @@ function useSettle(base: string) {
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
-      client.invalidateQueries({ queryKey: ["producer", workspaceId] }),
-      client.invalidateQueries({ queryKey: ["producer-conversation", workspaceId] }),
+      client.invalidateQueries({ queryKey: ["maestro", workspaceId] }),
+      client.invalidateQueries({ queryKey: ["maestro-conversation", workspaceId] }),
     ]);
   return {
     // Applying returns the whole desk, which the store puts on screen.
     apply: async (p: Proposal) => {
       const ok = await act(
         "POST",
-        `/producer/proposals/${p.id}/apply`,
+        `/maestro/proposals/${p.id}/apply`,
         undefined,
         p.tool === "propose_pick"
           ? `${p.title} is in Picks.`
@@ -273,14 +271,14 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
   const [state, setState] = useState(p.state);
   const [busy, setBusy] = useState(false);
   return (
-    <div className="producer-card">
-      <div className="producer-card-row">
+    <div className="maestro-card">
+      <div className="maestro-card-row">
         {p.image_url ? (
           <img src={p.image_url} alt="" loading="lazy" />
         ) : (
           <span className="sleeve" />
         )}
-        <span className="producer-card-t">
+        <span className="maestro-card-t">
           <b>{p.title}</b>
           <span>
             {p.albums
@@ -291,8 +289,8 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
           </span>
         </span>
       </div>
-      <p className="producer-why">{p.reason}</p>
-      <div className="producer-actions">
+      <p className="maestro-why">{p.reason}</p>
+      <div className="maestro-actions">
         {state === "pending" ? (
           <>
             <button
@@ -325,7 +323,7 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
             </button>
           </>
         ) : (
-          <span className={`producer-state ${state}`}>
+          <span className={`maestro-state ${state}`}>
             {state === "applied"
               ? p.tool === "propose_pick"
                 ? "In Picks"
@@ -334,9 +332,9 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
           </span>
         )}
         {(p.interface === "mcp" || p.interface === "api") && (
-          <span className="producer-from">from an outside agent</span>
+          <span className="maestro-from">from an outside agent</span>
         )}
-        {p.interface === "trails" && <span className="producer-from">from Trails</span>}
+        {p.interface === "trails" && <span className="maestro-from">from Trails</span>}
       </div>
     </div>
   );
@@ -346,9 +344,9 @@ function MemoryCard({ memory: m, base }: { memory: Memory; base: string }) {
   const { post } = useSettle(base);
   const [state, setState] = useState(m.state);
   return (
-    <div className="producer-card memory">
+    <div className="maestro-card memory">
       <p>{m.text}</p>
-      <div className="producer-actions">
+      <div className="maestro-actions">
         {state === "proposed" ? (
           <>
             <button
@@ -372,7 +370,7 @@ function MemoryCard({ memory: m, base }: { memory: Memory; base: string }) {
             </button>
           </>
         ) : (
-          <span className={`producer-state ${state}`}>
+          <span className={`maestro-state ${state}`}>
             {state === "kept" ? "Remembered" : "Dismissed"}
           </span>
         )}
@@ -385,26 +383,26 @@ function MemoryCard({ memory: m, base }: { memory: Memory; base: string }) {
 function MemoryTab({ base }: { base: string }) {
   const { desk, workspaceId, act } = useStore();
   const overview = useQuery({
-    queryKey: ["producer", workspaceId],
+    queryKey: ["maestro", workspaceId],
     queryFn: () => fetchJson<Overview>(base),
   });
   const { post } = useSettle(base);
-  if (!overview.data) return <p className="producer-note">Loading…</p>;
+  if (!overview.data) return <p className="maestro-note">Loading…</p>;
   const { memories, proposals } = overview.data;
   const kept = memories.filter((m) => m.state === "kept");
   const proposed = memories.filter((m) => m.state === "proposed");
   return (
-    <div className="producer-log">
-      <section className="producer-sec">
+    <div className="maestro-log">
+      <section className="maestro-sec">
         <h3>Memories</h3>
         {proposed.map((m) => (
           <MemoryCard key={m.id} memory={m} base={base} />
         ))}
         {kept.length === 0 && proposed.length === 0 && (
-          <p className="producer-hint">Nothing yet. Tell the Producer what you like.</p>
+          <p className="maestro-hint">Nothing yet. Tell the Maestro what you like.</p>
         )}
         {kept.map((m) => (
-          <div key={m.id} className="producer-fact">
+          <div key={m.id} className="maestro-fact">
             <span>{m.text}</span>
             <button
               type="button"
@@ -416,21 +414,21 @@ function MemoryTab({ base }: { base: string }) {
         ))}
       </section>
       {proposals.length > 0 && (
-        <section className="producer-sec">
+        <section className="maestro-sec">
           <h3>Proposed</h3>
           {proposals.map((p) => (
             <ProposalCard key={p.id} proposal={p} base={base} />
           ))}
         </section>
       )}
-      <section className="producer-sec">
+      <section className="maestro-sec">
         <h3>Picks</h3>
-        {desk.picks.length === 0 && <p className="producer-hint">No Picks yet.</p>}
+        {desk.picks.length === 0 && <p className="maestro-hint">No Picks yet.</p>}
         {desk.picks.map((p) => {
           const album = desk.albums[p.album_id];
           if (!album) return null;
           return (
-            <div key={p.album_id} className="producer-fact">
+            <div key={p.album_id} className="maestro-fact">
               <span>
                 <b>{album.title}</b> {artistNames(desk, album)}
                 <em>{p.reason}</em>
@@ -452,8 +450,8 @@ function MemoryTab({ base }: { base: string }) {
 }
 
 const PREP_ERRORS: Record<string, string> = {
-  model_key_required: "No Producer key yet, so no Picks were proposed.",
-  producer_unavailable: "The Producer isn't configured, so no Picks were proposed.",
+  model_key_required: "No Maestro key yet, so no Picks were proposed.",
+  producer_unavailable: "The Maestro isn't configured, so no Picks were proposed.",
   timeout: "The model took too long, so no Picks were proposed this time.",
   upstream_error: "The model didn't answer, so no Picks were proposed this time.",
   musicbrainz_busy: "MusicBrainz was too busy to scan. Try again later.",
@@ -472,21 +470,21 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
   const { desk, workspaceId, say } = useStore();
   const client = useQueryClient();
   const prep = useQuery({
-    queryKey: ["producer-prep", workspaceId],
+    queryKey: ["maestro-prep", workspaceId],
     queryFn: () => fetchJson<Prep>(`${base}/prep`),
     // The job runs in the background; follow it until the sheet is ready.
     refetchInterval: (q) => (q.state.data?.sheet?.state === "preparing" ? 3000 : false),
   });
   const [starting, setStarting] = useState(false);
   const data = prep.data;
-  if (!data) return <p className="producer-note">Loading…</p>;
+  if (!data) return <p className="maestro-note">Loading…</p>;
   const sheet = data.sheet;
   const preparing = sheet?.state === "preparing";
   const start = async () => {
     setStarting(true);
     try {
       client.setQueryData(
-        ["producer-prep", workspaceId],
+        ["maestro-prep", workspaceId],
         await fetchJson<Prep>(`${base}/prep`, { method: "POST" }),
       );
     } catch (error) {
@@ -501,16 +499,16 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
   const hour = data.prep_hour;
   const when = `Mondays at ${hour} a.m.`;
   return (
-    <div className="producer-log prep">
+    <div className="maestro-log prep">
       {!sheet ? (
-        <div className="producer-empty">
+        <div className="maestro-empty">
           <p>No prep yet. Runs {when}</p>
         </div>
       ) : (
         <>
-          <section className="producer-sec">
+          <section className="maestro-sec">
             <h3>Week {sheet.week}</h3>
-            <p className="producer-hint" aria-live="polite">
+            <p className="maestro-hint" aria-live="polite">
               {preparing
                 ? `Preparing… ${sheet.scanned_artists} artists checked.`
                 : sheet.state === "failed"
@@ -518,24 +516,24 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                   : `Ready ${sheet.ready_at ? day(sheet.ready_at) : ""}.`}
             </p>
             {sheet.state === "ready" && sheet.error && (
-              <p className="producer-hint prep-warn">{PREP_ERRORS[sheet.error] ?? sheet.error}</p>
+              <p className="maestro-hint prep-warn">{PREP_ERRORS[sheet.error] ?? sheet.error}</p>
             )}
             {sheet.note && <p className="prep-note">{sheet.note}</p>}
           </section>
           {sheet.picks.length > 0 && (
-            <section className="producer-sec">
+            <section className="maestro-sec">
               <h3>Proposed</h3>
               {sheet.picks.map((p) => {
                 const card = pending.get(p.proposal_id);
                 return card ? (
                   <ProposalCard key={p.proposal_id} proposal={card} base={base} />
                 ) : (
-                  <div key={p.proposal_id} className="producer-fact">
+                  <div key={p.proposal_id} className="maestro-fact">
                     <span>
                       <b>{p.title}</b> {p.artists.join(", ")}
                       <em>{p.reason}</em>
                     </span>
-                    <span className={`producer-state ${p.state}`}>
+                    <span className={`maestro-state ${p.state}`}>
                       {p.state === "applied" ? "In Picks" : "Dismissed"}
                     </span>
                   </div>
@@ -545,15 +543,15 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
           )}
           {!preparing && (
             <>
-              <section className="producer-sec">
+              <section className="maestro-sec">
                 <h3>Not in your Library yet</h3>
                 {sheet.new_releases.length === 0 && (
-                  <p className="producer-hint">
+                  <p className="maestro-hint">
                     Nothing new from {sheet.scanned_artists} Library artists.
                   </p>
                 )}
                 {sheet.new_releases.map((c) => (
-                  <div key={c.mbid} className="producer-fact">
+                  <div key={c.mbid} className="maestro-fact">
                     <span>
                       <b>{c.title}</b> {c.artists.join(", ")}
                       <em>
@@ -564,13 +562,13 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                   </div>
                 ))}
               </section>
-              <section className="producer-sec">
+              <section className="maestro-sec">
                 <h3>Five stars coming back</h3>
-                {sheet.favourites.length === 0 && <p className="producer-hint">None this week.</p>}
+                {sheet.favourites.length === 0 && <p className="maestro-hint">None this week.</p>}
                 {sheet.favourites.map(
                   (g) =>
                     album(g.album_id) && (
-                      <div key={g.album_id} className="producer-fact">
+                      <div key={g.album_id} className="maestro-fact">
                         <span>
                           <b>{album(g.album_id).title}</b> {artistNames(desk, album(g.album_id))}
                           <em>{g.reason}</em>
@@ -580,15 +578,15 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                     ),
                 )}
               </section>
-              <section className="producer-sec">
+              <section className="maestro-sec">
                 <h3>Anniversaries</h3>
                 {sheet.anniversaries.length === 0 && (
-                  <p className="producer-hint">None this week.</p>
+                  <p className="maestro-hint">None this week.</p>
                 )}
                 {sheet.anniversaries.map(
                   (a) =>
                     album(a.album_id) && (
-                      <div key={a.album_id} className="producer-fact">
+                      <div key={a.album_id} className="maestro-fact">
                         <span>
                           <b>{album(a.album_id).title}</b> {artistNames(desk, album(a.album_id))}
                           <em>
@@ -603,9 +601,9 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
           )}
         </>
       )}
-      <section className="producer-sec prep-foot">
-        {sheet && <p className="producer-hint">Runs {when}</p>}
-        <div className="producer-actions">
+      <section className="maestro-sec prep-foot">
+        {sheet && <p className="maestro-hint">Runs {when}</p>}
+        <div className="maestro-actions">
           <button type="button" disabled={starting || preparing} onClick={() => void start()}>
             {preparing ? "Preparing…" : sheet ? "Prepare again now" : "Prepare this week now"}
           </button>

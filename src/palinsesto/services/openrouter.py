@@ -1,4 +1,4 @@
-"""The Producer's model: one OpenRouter model per User key, zero data retention.
+"""The Maestro's model: one OpenRouter model per User key, zero data retention.
 
 After Accanto's services/openrouter.py. Every request is routed only to
 zero-data-retention endpoints that do not collect data. The key is always the
@@ -54,22 +54,22 @@ DISCOVER_TOOLS = [
 ]
 
 
-class ProducerUnavailableError(Exception):
-    """The Producer cannot run with this configuration; the message is safe."""
+class MaestroUnavailableError(Exception):
+    """The Maestro cannot run with this configuration; the message is safe."""
 
 
 def model_id(config) -> str:
     """The configured model, refusing the stub on a public HTTPS origin."""
     chosen = config.producer_model.strip()
     if not chosen:
-        raise ProducerUnavailableError("An operator must set PRODUCER_MODEL.")
+        raise MaestroUnavailableError("An operator must set PRODUCER_MODEL.")
     if chosen == STUB_MODEL_ID:
         origin = urlsplit(config.browser_origin or "")
         host = origin.hostname or ""
         # Reserved test names only (RFC 2606), never a real public origin.
         local = host in {"localhost", "127.0.0.1"} or host.endswith(".test")
         if origin.scheme == "https" and not local:
-            raise ProducerUnavailableError("PRODUCER_MODEL=stub is for tests only.")
+            raise MaestroUnavailableError("PRODUCER_MODEL=stub is for tests only.")
     return chosen
 
 
@@ -82,7 +82,7 @@ def build(name: str, secret: str, server_tools: list[dict]) -> "Model":
     )
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-    class ProducerModel(OpenRouterModel):
+    class MaestroModel(OpenRouterModel):
         def _get_tool_choice(self, model_settings, model_request_parameters):
             tools, choice = super()._get_tool_choice(
                 model_settings, model_request_parameters
@@ -91,7 +91,7 @@ def build(name: str, secret: str, server_tools: list[dict]) -> "Model":
                 tools = [*tools, *server_tools]
             return tools, choice
 
-    return ProducerModel(
+    return MaestroModel(
         name,
         provider=OpenRouterProvider(api_key=secret),
         settings=OpenRouterModelSettings(
@@ -120,7 +120,7 @@ def resolve_model(
     if chosen == STUB_MODEL_ID:
         return build_stub_model()
     if key is None or not key.get_secret_value():
-        raise ProducerUnavailableError(
+        raise MaestroUnavailableError(
             "You don't have an OpenRouter key yet. Ask the operator for one."
         )
     secret = key.get_secret_value()
@@ -139,7 +139,7 @@ def provider_label(config) -> str:
     """What Settings says about where turns go."""
     try:
         chosen = model_id(config)
-    except ProducerUnavailableError:
+    except MaestroUnavailableError:
         return "Not configured"
     if chosen == STUB_MODEL_ID:
         return "Deterministic test model; nothing leaves Palinsesto"

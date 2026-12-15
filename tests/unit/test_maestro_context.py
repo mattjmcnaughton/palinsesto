@@ -1,16 +1,16 @@
-"""The Producer's context block: what the owner set reaches the model as such."""
+"""The Maestro's context block: what the owner set reaches the model as such."""
 
 from datetime import date
 
-from palinsesto.agents.producer import ProducerDeps, render_context
+from palinsesto.agents.maestro import MaestroDeps, render_context
 
 
 async def never(name: str, arguments: dict) -> dict:
     raise AssertionError(name)
 
 
-def deps(brief: str) -> ProducerDeps:
-    return ProducerDeps(
+def deps(brief: str) -> MaestroDeps:
+    return MaestroDeps(
         workspace_name="Desk",
         today=date(2026, 12, 14),
         session="Monday 14 Dec",

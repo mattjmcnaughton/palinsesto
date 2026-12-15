@@ -1,5 +1,5 @@
-/* The Producer drawer, in the shared theme (src/index.css). */
-.producer {
+/* The Maestro drawer, in the shared theme (src/index.css). */
+.maestro {
   position: fixed;
   z-index: 40;
   top: 0;
@@ -14,7 +14,7 @@
   box-shadow: -18px 0 40px var(--shadow);
   font: 500 14.5px / 1.45 var(--sans);
 }
-.producer button {
+.maestro button {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -22,29 +22,29 @@
   border: 0;
   padding: 0;
 }
-.producer button:disabled {
+.maestro button:disabled {
   cursor: default;
   opacity: 0.45;
 }
-.producer-h {
+.maestro-h {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 16px 18px 12px;
   border-bottom: 1px solid var(--rule);
 }
-.producer-h h2 {
+.maestro-h h2 {
   margin: 0;
   font-size: 21px;
   font-weight: 780;
   letter-spacing: -0.8px;
 }
-.producer-tabs {
+.maestro-tabs {
   display: flex;
   gap: 4px;
   margin-right: auto;
 }
-.producer-tabs button {
+.maestro-tabs button {
   white-space: nowrap;
   padding: 5px 11px;
   border-radius: 20px;
@@ -52,11 +52,11 @@
   font-weight: 650;
   font-size: 13.5px;
 }
-.producer-tabs button[aria-selected="true"] {
+.maestro-tabs button[aria-selected="true"] {
   background: var(--ink);
   color: var(--paper);
 }
-.producer-tabs i {
+.maestro-tabs i {
   font-style: normal;
   margin-left: 6px;
   background: var(--accent);
@@ -65,19 +65,19 @@
   padding: 0 6px;
   font-size: 11.5px;
 }
-.producer-x {
+.maestro-x {
   font-size: 24px;
   line-height: 1;
   width: 32px;
   height: 32px;
   border-radius: 50%;
 }
-.producer-x:hover,
-.producer-fact button:hover,
-.producer-foot button:hover {
+.maestro-x:hover,
+.maestro-fact button:hover,
+.maestro-foot button:hover {
   color: var(--accent);
 }
-.producer-log {
+.maestro-log {
   flex: 1;
   overflow: auto;
   padding: 16px 18px;
@@ -85,23 +85,23 @@
   flex-direction: column;
   gap: 12px;
 }
-.producer-empty p,
-.producer-hint,
-.producer-note {
+.maestro-empty p,
+.maestro-hint,
+.maestro-note {
   color: var(--muted);
   margin: 0;
   font-size: 13.5px;
 }
-.producer-note {
+.maestro-note {
   padding: 8px 18px;
 }
-.producer-empty {
+.maestro-empty {
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-items: flex-start;
 }
-.producer-empty button {
+.maestro-empty button {
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
@@ -111,7 +111,7 @@
   font-size: 13.5px;
   text-align: left;
 }
-.producer-me {
+.maestro-me {
   align-self: flex-end;
   max-width: 88%;
   background: var(--ink);
@@ -121,24 +121,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.producer-say {
+.maestro-say {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.producer-text {
+.maestro-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.producer-tool {
+.maestro-tool {
   color: var(--muted);
   font-size: 12.5px;
 }
-.producer-tool.failed,
-.producer-error {
+.maestro-tool.failed,
+.maestro-error {
   color: var(--error);
 }
-.producer-card {
+.maestro-card {
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: 12px;
@@ -147,16 +147,16 @@
   flex-direction: column;
   gap: 7px;
 }
-.producer-card p {
+.maestro-card p {
   margin: 0;
 }
-.producer-card-row {
+.maestro-card-row {
   display: flex;
   gap: 11px;
   align-items: center;
 }
-.producer-card-row img,
-.producer-card-row .sleeve {
+.maestro-card-row img,
+.maestro-card-row .sleeve {
   width: 46px;
   height: 46px;
   border-radius: 5px;
@@ -164,59 +164,59 @@
   object-fit: cover;
   background: var(--accent-soft);
 }
-.producer-card-t {
+.maestro-card-t {
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
-.producer-card-t b,
-.producer-card-t span {
+.maestro-card-t b,
+.maestro-card-t span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.producer-card-t span,
-.producer-why {
+.maestro-card-t span,
+.maestro-why {
   color: var(--muted);
   font-size: 13.5px;
 }
-.producer-actions {
+.maestro-actions {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
-.producer-actions button {
+.maestro-actions button {
   border: 1px solid var(--rule);
   border-radius: 18px;
   padding: 5px 13px;
   font-weight: 650;
   font-size: 13px;
 }
-.producer-actions button.primary {
+.maestro-actions button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
 }
-.producer-actions button:not(:disabled):hover {
+.maestro-actions button:not(:disabled):hover {
   border-color: var(--accent);
 }
-.producer-state {
+.maestro-state {
   flex: none;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 650;
   color: var(--muted);
 }
-.producer-state.applied,
-.producer-state.kept {
+.maestro-state.applied,
+.maestro-state.kept {
   color: var(--ok);
 }
-.producer-from {
+.maestro-from {
   font-size: 12px;
   color: var(--muted);
 }
-.producer-compose {
+.maestro-compose {
   display: flex;
   gap: 8px;
   align-items: flex-end;
@@ -226,10 +226,10 @@
   border-radius: 18px;
   background: var(--surface);
 }
-.producer-compose:focus-within {
+.maestro-compose:focus-within {
   border-color: var(--accent);
 }
-.producer-compose textarea {
+.maestro-compose textarea {
   flex: 1;
   border: 0;
   outline: 0;
@@ -242,14 +242,14 @@
   max-height: 160px;
   padding: 3px 0;
 }
-.producer-compose .send {
+.maestro-compose .send {
   background: var(--accent);
   color: var(--on-accent);
   border-radius: 14px;
   padding: 6px 14px;
   font-weight: 700;
 }
-.producer-foot {
+.maestro-foot {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -257,42 +257,42 @@
   color: var(--muted);
   font-size: 12px;
 }
-.producer-foot button {
+.maestro-foot button {
   white-space: nowrap;
 }
-.producer-sec {
+.maestro-sec {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--rule);
 }
-.producer-sec h3 {
+.maestro-sec h3 {
   margin: 0;
   font-size: 15.5px;
   font-weight: 750;
   letter-spacing: -0.3px;
 }
-.producer-fact {
+.maestro-fact {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   justify-content: space-between;
   font-size: 14px;
 }
-.producer-fact em {
+.maestro-fact em {
   display: block;
   font-style: normal;
   color: var(--muted);
   font-size: 13px;
 }
-.producer-fact button {
+.maestro-fact button {
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
   flex: none;
 }
-.producer-toggle {
+.maestro-toggle {
   white-space: nowrap;
 }
 /* The Monday prep sheet tab. */
@@ -318,14 +318,14 @@
   border-bottom: 0;
 }
 /* The open session's brief (features/session/SessionBrief.tsx), above the conversation. */
-.producer .brief {
+.maestro .brief {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
   padding: 10px 18px 12px;
   border-bottom: 1px solid var(--rule);
 }
-.producer .brief label {
+.maestro .brief label {
   color: var(--muted);
   font: inherit;
   font-weight: 650;
@@ -333,7 +333,7 @@
   letter-spacing: 0;
   text-transform: none;
 }
-.producer .brief input {
+.maestro .brief input {
   font-style: normal;
   font-size: 15px;
   font-weight: 600;
@@ -342,81 +342,81 @@
   border-radius: 10px;
   background: var(--surface);
 }
-.producer .brief input::placeholder {
+.maestro .brief input::placeholder {
   color: var(--muted);
   font-weight: 500;
 }
-.producer .brief input:focus {
+.maestro .brief input:focus {
   border-color: var(--accent);
 }
 @media (max-width: 560px) {
   /* Full screen on a phone, over the Daily mixes tabs below the hero. */
-  .producer {
+  .maestro {
     z-index: 100;
     width: 100vw;
     border-left: 0;
   }
-  .producer-h {
+  .maestro-h {
     gap: 8px;
     padding: 14px 12px 10px 16px;
   }
-  .producer-h h2 {
+  .maestro-h h2 {
     font-size: 19px;
   }
-  .producer-tabs {
+  .maestro-tabs {
     gap: 0;
   }
-  .producer-tabs button {
+  .maestro-tabs button {
     padding: 5px 9px;
   }
-  .producer-x {
+  .maestro-x {
     width: 44px;
     height: 44px;
     margin: -6px -6px -6px 0;
   }
   /* 16px keeps iOS from zooming into the field. */
-  .producer .brief input {
+  .maestro .brief input {
     font-size: 16px;
   }
 }
 
 /* Reply Markdown (Markdown.tsx), after Accanto's agent.css. */
-.producer .md {
+.maestro .md {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.producer .md p,
-.producer .md ul,
-.producer .md ol,
-.producer .md blockquote,
-.producer .md pre {
+.maestro .md p,
+.maestro .md ul,
+.maestro .md ol,
+.maestro .md blockquote,
+.maestro .md pre {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.producer .md ul,
-.producer .md ol {
+.maestro .md ul,
+.maestro .md ol {
   padding-left: 20px;
 }
-.producer .md blockquote {
+.maestro .md blockquote {
   border-left: 3px solid var(--rule);
   padding-left: 10px;
   color: var(--muted);
 }
-.producer .md code {
+.maestro .md code {
   font-family: var(--mono);
   font-size: 0.92em;
 }
-.producer .md a {
+.maestro .md a {
   color: var(--accent);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
-.producer .md-host,
-.producer .md-image {
+.maestro .md-host,
+.maestro .md-image {
   color: var(--muted);
 }
-.producer .md-table {
+.maestro .md-table {
   max-width: 100%;
   overflow-x: auto;
 }

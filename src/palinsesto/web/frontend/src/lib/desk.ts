@@ -2,7 +2,7 @@
 // The candidate engine and the rules run on the server
 // (palinsesto/domains/candidates.py); the browser only displays their results.
 import type { PlaylistNames } from "./playlistNames";
-import type { Proposal } from "./producer";
+import type { Proposal } from "./maestro";
 
 export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
 /** A lowercase slug such as "jazz" or "afrobeat". The list grows as albums are
@@ -77,7 +77,7 @@ export interface SpinSession {
   finalized: boolean;
   sent: Sent | null;
   skipped: string[];
-  /** One line of mood the Producer reads, or "". */
+  /** One line of mood the Maestro reads, or "". */
   brief: string;
   /** The pinned opener and closer, album IDs. */
   opener: string | null;
@@ -100,13 +100,13 @@ export interface Check {
 export interface Step {
   album_id: string;
   segue: string | null;
-  /** The Producer's estimate, 1 (still) to 5 (driving); null from the rules. */
+  /** The Maestro's estimate, 1 (still) to 5 (driving); null from the rules. */
   energy: number | null;
 }
 /** What Sequence returns: a draft the owner applies or discards. */
 export interface SequenceDraft {
-  source: "producer" | "rules";
-  /** Set when it was drafted without the Producer. */
+  source: "maestro" | "rules";
+  /** Set when it was drafted without the Maestro. */
   note: string | null;
   steps: Step[];
   opener: string;
@@ -188,7 +188,7 @@ export type SyncRun = JobRun<
 export type TagRun = JobRun<"checked" | "matched" | "sorted">;
 /** The latest run of Trails: five-star albums followed, Picks proposed. */
 export type TrailRun = JobRun<"followed" | "drafted">;
-/** The sliders and guidance that steer Generate and the Producer. */
+/** The sliders and guidance that steer Generate and the Maestro. */
 export interface Tune {
   guidance: string;
   discovery: number;
@@ -241,7 +241,7 @@ export interface Desk {
   rules: Rules;
   open_spin_session_id: string;
   candidates: Candidate[];
-  /** Albums the owner approved from the Producer, newest first. */
+  /** Albums the owner approved from the Maestro, newest first. */
   picks: { album_id: string; reason: string; picked_on: string; up_next: boolean }[];
   /** Up next, oldest first: albums for the next lineup Generate builds. */
   up_next: string[];
@@ -315,7 +315,7 @@ export const LANES: { id: Candidate["lane"]; name: string; desc: string }[] = [
   {
     id: "pick",
     name: "Picks",
-    desc: "Approved Producer finds",
+    desc: "Approved Maestro finds",
   },
 ];
 export const laneName = (l: Lane) =>

@@ -30,12 +30,12 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.library import albums
-from palinsesto.models.producer import proposals
+from palinsesto.models.maestro import proposals
 from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.discover import discover_for
-from palinsesto.routers.producer import prep_for
+from palinsesto.routers.maestro import prep_for
 from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for

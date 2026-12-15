@@ -1,6 +1,6 @@
 """Generate following the owner's guidance, on real Postgres.
 
-The Producer's plan is a pydantic-ai FunctionModel, so no request leaves the
+The Maestro's plan is a pydantic-ai FunctionModel, so no request leaves the
 process; MusicBrainz and Spotify are the fakes. The Library holds every fake
 Spotify album but Night Ferry, and Paper Harbour is the one worship album.
 """
@@ -119,7 +119,7 @@ def test_generate_follows_the_guidance_and_finds_what_the_library_lacks():
 
 def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style():
     """Matt's request: a worship album to start the day and more of a style
-    the Library lacks. The Producer answers in names, the revision opens with
+    the Library lacks. The Maestro answers in names, the revision opens with
     the worship album pinned, and the album it names from outside the
     Library is confirmed and added; one nobody knows is said to be missing."""
 
@@ -143,7 +143,7 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
         chosen = [ids["Brass Weather"], ids["Tidal Lamps"], worship]
         await h.call("PUT", "/spin-session/lineup", json={"album_ids": chosen})
 
-        def producer(messages, info):
+        def maestro(messages, info):
             text = next(
                 p.content
                 for m in messages
@@ -167,7 +167,7 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
             }
             return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
 
-        h.app.state.refine_model = FunctionModel(producer)
+        h.app.state.refine_model = FunctionModel(maestro)
         message = (
             "We need to start the day w/ a worship album. I want more tropical house."
         )
@@ -229,7 +229,7 @@ def test_refine_adds_what_musicbrainz_confirms_while_spotify_refuses():
             await db.execute(update(connections).values(blocked_until=later))
         h.spotify.calls.clear()
 
-        def producer(messages, info):
+        def maestro(messages, info):
             text = next(
                 p.content
                 for m in messages
@@ -246,7 +246,7 @@ def test_refine_adds_what_musicbrainz_confirms_while_spotify_refuses():
             body = {"reply": "Night Ferry closes it.", "lineup": lineup}
             return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
 
-        h.app.state.refine_model = FunctionModel(producer)
+        h.app.state.refine_model = FunctionModel(maestro)
         message = "I want more tropical house."
         await h.call(
             "POST", "/spin-session/refine", json={"message": message}, status=202
@@ -300,7 +300,7 @@ def test_send_leaves_out_what_spotify_cant_link_and_still_sends():
         ferry_on_spotify = h.spotify.by_title("Night Ferry")
         h.spotify.albums.pop(ferry_on_spotify["id"])
 
-        def producer(messages, info):
+        def maestro(messages, info):
             text = next(
                 p.content
                 for m in messages
@@ -318,7 +318,7 @@ def test_send_leaves_out_what_spotify_cant_link_and_still_sends():
             return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
 
         await h.call("PUT", "/spin-session/lineup", json={"album_ids": chosen})
-        h.app.state.refine_model = FunctionModel(producer)
+        h.app.state.refine_model = FunctionModel(maestro)
         await h.call(
             "POST", "/spin-session/refine", json={"message": "more"}, status=202
         )

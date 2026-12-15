@@ -1,4 +1,4 @@
-// The Producer as the API returns it, and its streamed turns.
+// The Maestro as the API returns it, and its streamed turns.
 import { ApiError, csrfToken } from "./api";
 
 export interface Proposal {
@@ -90,7 +90,7 @@ export async function streamTurn(
 ): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`/api/workspaces/${workspaceId}/producer/messages`, {
+    response = await fetch(`/api/workspaces/${workspaceId}/maestro/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
       body: JSON.stringify({ content }),
@@ -104,7 +104,7 @@ export async function streamTurn(
   }
   if (!response.ok || !response.body) {
     let code = `http_${response.status}`;
-    let message = "The Producer couldn't start.";
+    let message = "The Maestro couldn't start.";
     try {
       const detail = (await response.json())?.detail;
       if (detail?.code) code = detail.code;
@@ -141,7 +141,7 @@ export function parseFrame(frame: string): TurnEvent | null {
   return { event, data: JSON.parse(data) } as TurnEvent;
 }
 
-/** The Monday prep the Producer writes overnight (GET /producer/prep). */
+/** The Monday prep the Maestro writes overnight (GET /maestro/prep). */
 export interface PrepSheet {
   id: string;
   starts_on: string;

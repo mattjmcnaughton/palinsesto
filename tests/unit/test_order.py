@@ -1,4 +1,4 @@
-"""Order checks and the order drafted without the Producer."""
+"""Order checks and the order drafted without the Maestro."""
 
 from datetime import date
 

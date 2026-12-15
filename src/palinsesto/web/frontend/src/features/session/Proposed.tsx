@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type TrailRun, following } from "../../lib/desk";
-import type { Proposal } from "../../lib/producer";
+import type { Proposal } from "../../lib/maestro";
 import { deskKey, useStore } from "../../lib/store";
 
 /** Where a proposed Pick came from, shown before its reason. */
@@ -9,7 +9,7 @@ const SOURCE: Record<string, string> = {
   player: "Personnel trail",
   similar: "Similar artists trail",
   year: "Year trail",
-  producer: "Producer",
+  producer: "Maestro",
   mcp: "Outside agent",
   api: "Outside agent",
 };
@@ -46,7 +46,7 @@ export function Proposed() {
   const summary = trailSummary(desk.trails);
 
   const dismiss = async (p: Proposal) => {
-    if (await call("POST", `/producer/proposals/${p.id}/dismiss`)) {
+    if (await call("POST", `/maestro/proposals/${p.id}/dismiss`)) {
       say(`Dismissed ${p.title}.`);
       await client.invalidateQueries({ queryKey: deskKey(workspaceId) });
     }
@@ -105,7 +105,7 @@ export function Proposed() {
                 onClick={() =>
                   act(
                     "POST",
-                    `/producer/proposals/${p.id}/apply`,
+                    `/maestro/proposals/${p.id}/apply`,
                     undefined,
                     p.albums ? `${p.title} is in the lineup.` : `${p.title} is a Pick.`,
                   )

@@ -3,7 +3,7 @@
 Two credential kinds: browser sessions, and API keys (services/api_keys.py),
 which work only on the tool catalog over REST and MCP. Every service takes an
 AuthenticatedActor rather than an HTTP request. `interface` says who acts:
-the owner in the browser, the Producer, or an outside agent over MCP or REST.
+the owner in the browser, the Maestro, or an outside agent over MCP or REST.
 """
 
 import hashlib
@@ -16,7 +16,7 @@ from uuid import UUID
 from sqlalchemy import insert, select, update
 
 from palinsesto.models.accounts import sessions, workspaces
-from palinsesto.models.producer import api_keys
+from palinsesto.models.maestro import api_keys
 
 
 class RejectionError(Exception):

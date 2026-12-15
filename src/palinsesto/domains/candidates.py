@@ -21,7 +21,7 @@ GENRE_NAMES = {
     "hiphop": "Hip-hop",
     "unsorted": "Unsorted",
 }
-# Candidate lanes, then `pick` (an album the owner approved from the Producer,
+# Candidate lanes, then `pick` (an album the owner approved from the Maestro,
 # see domains/picks.py) and `manual` for an album added by search or by hand.
 # `favourite` is the Five stars lane and `kept_artist` Favourite artists; the
 # stored names stay (CONTEXT.md, "Stored names that differ").

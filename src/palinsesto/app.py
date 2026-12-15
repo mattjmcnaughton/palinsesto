@@ -19,7 +19,7 @@ from palinsesto.routers import (
     desk,
     discover,
     health,
-    producer,
+    maestro,
     profile,
     schedules,
     sources,
@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI):
             trails.trails_for(app),
             getattr(app.state, "sources_busy_pause", 20.0),
         ),
-        PREP_KIND: producer.prep_for(app).step_handler(),
+        PREP_KIND: maestro.prep_for(app).step_handler(),
         GENERATE_KIND: schedules.schedules_for(app).generate_step(),
         SEND_KIND: schedules.schedules_for(app).send_step(),
         DISCOVER_KIND: discover.discover_for(app).step_handler(),
@@ -137,7 +137,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(desk.router)
     app.include_router(spotify.router)
-    app.include_router(producer.router)
+    app.include_router(maestro.router)
     app.include_router(schedules.router)
     app.include_router(sources.router)
     app.include_router(trails.router)

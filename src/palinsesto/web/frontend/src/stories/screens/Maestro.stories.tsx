@@ -6,14 +6,14 @@ import {
   conversation,
   mockApi,
   prepReady,
-  producer,
+  maestro,
   withLineup,
   withOpenSession,
 } from "../mocks/api";
 
-// The Producer drawer, opened from the header on the Session screen.
+// The Maestro drawer, opened from the header on the Session screen.
 const meta = {
-  title: "Screens/Producer",
+  title: "Screens/Maestro",
   component: App,
   args: { screen: "session" },
   decorators: [withQueries],
@@ -23,9 +23,9 @@ type Story = StoryObj<typeof meta>;
 
 const open: Story["play"] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  // The header button: on a phone the Session screen has a Producer tab too.
-  await userEvent.click(await canvas.findByRole("button", { name: "Producer", expanded: false }));
-  await expect(await canvas.findByRole("complementary", { name: "Producer" })).toBeVisible();
+  // The header button: on a phone the Session screen has a Maestro tab too.
+  await userEvent.click(await canvas.findByRole("button", { name: "Maestro", expanded: false }));
+  await expect(await canvas.findByRole("complementary", { name: "Maestro" })).toBeVisible();
 };
 const openTab =
   (name: RegExp | string): Story["play"] =>
@@ -51,7 +51,7 @@ export const AddedToPicksPhone: Story = {
     await expect(await canvas.findByText(/is in Picks\./)).toBeInTheDocument();
   },
 };
-/** The session's brief at the top, which the Producer reads each turn. */
+/** The session's brief at the top, which the Maestro reads each turn. */
 export const WithBrief: Story = {
   parameters: {
     msw: mockApi({
@@ -75,6 +75,6 @@ export const Prep: Story = {
 export const PrepEmpty: Story = { play: openTab("Prep") };
 /** No model key yet: turns are refused until the operator provisions one. */
 export const NoModelKey: Story = {
-  parameters: { msw: mockApi({ producer: { ...producer, model_key: { state: "missing" } } }) },
+  parameters: { msw: mockApi({ maestro: { ...maestro, model_key: { state: "missing" } } }) },
   play: open,
 };

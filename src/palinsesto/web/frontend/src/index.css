@@ -314,7 +314,7 @@ nav a[aria-current="page"] {
   .outs .out-label {
     display: none;
   }
-  .producer-toggle {
+  .maestro-toggle {
     min-height: 36px;
   }
   /* Key hints need a keyboard. */
@@ -334,7 +334,7 @@ nav a[aria-current="page"] {
     width: 34px;
     height: 34px;
   }
-  .producer-toggle.btn {
+  .maestro-toggle.btn {
     padding: 0 12px;
   }
 }
@@ -845,13 +845,13 @@ main.v-settings {
 .btn:not(:disabled):active {
   transform: scale(0.97);
 }
-/* The header's Producer button: outlined in the accent, filled while open. */
-.producer-toggle.btn {
+/* The header's Maestro button: outlined in the accent, filled while open. */
+.maestro-toggle.btn {
   background: transparent;
   color: var(--accent);
   border-color: currentColor;
 }
-.producer-toggle.btn:is(:hover, [aria-expanded="true"]) {
+.maestro-toggle.btn:is(:hover, [aria-expanded="true"]) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
@@ -2034,7 +2034,7 @@ a.btn {
   }
 }
 /* On a phone all five screens fit in the nav, and the toast shows at the top,
-   over the full-screen Producer too, so it never covers a row or the composer. */
+   over the full-screen Maestro too, so it never covers a row or the composer. */
 @media (max-width: 620px) {
   .app nav {
     gap: 0;

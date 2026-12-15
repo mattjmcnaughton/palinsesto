@@ -67,7 +67,7 @@ export const NewWorkspace: Story = {
 };
 
 const refineTab = () => {
-  localStorage.setItem("palinsesto-session-panel", "producer");
+  localStorage.setItem("palinsesto-session-panel", "maestro");
   return () => localStorage.removeItem("palinsesto-session-panel");
 };
 /** Refine, read back from the server: a revised lineup to use, then a question
@@ -83,7 +83,7 @@ export const Refined: Story = {
     await expect(await canvas.findByText("Here's my answer.")).toBeInTheDocument();
   },
 };
-/** Back on the screen while the Producer is still answering. */
+/** Back on the screen while the Maestro is still answering. */
 export const Refining: Story = {
   beforeEach: refineTab,
   parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk(true) }) },
@@ -92,7 +92,7 @@ const refining = variants(Refining);
 export const RefiningDark: Story = refining.dark;
 export const RefiningPhone: Story = refining.phone;
 
-/** Sequence pressed: the Producer's draft with a reason and energy per album. */
+/** Sequence pressed: the Maestro's draft with a reason and energy per album. */
 export const Sequenced: Story = {
   parameters: {
     msw: mockApi({
@@ -134,7 +134,7 @@ export const WithBrief: Story = { parameters: { msw: mockApi({ desk: briefed }) 
 /** A Feature in the lineup: two albums under one title. */
 export const Feature: Story = { parameters: { msw: mockApi({ desk: withFeature() }) } };
 export const FeatureDark: Story = variants(Feature).dark;
-/** Proposed Picks under the Library's Picks filter, from Trails and the Producer. */
+/** Proposed Picks under the Library's Picks filter, from Trails and the Maestro. */
 export const ProposedPicks: Story = {
   parameters: { msw: mockApi({ desk: withTrailPicks() }) },
   play: async ({ canvasElement }) => {

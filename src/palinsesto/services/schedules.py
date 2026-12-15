@@ -14,7 +14,7 @@ the app was down is not made up.
   (closing the one before it, if it has albums) and Generate it from Tune
   (domains/generate.py), keeping albums the owner already put on it. At
   `send_at`, if set, it queues SEND_KIND: Sequence the session (the
-  Producer on the owner's own key, one short request, or a plain draft
+  Maestro on the owner's own key, one short request, or a plain draft
   without one; an order the owner finalized stands), finalize it and send it to
   Spotify, generating it first if it has no albums. Each time claims its own
   date (`last_run_on`, `last_sent_on`). A session the owner already
@@ -45,8 +45,8 @@ from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.guided import fill as guided_fill
 from palinsesto.services.jobs import Step, StepError
+from palinsesto.services.maestro import browser_only
 from palinsesto.services.prep import PREP_HOUR
-from palinsesto.services.producer import browser_only
 from palinsesto.services.sources import TAG_KIND
 from palinsesto.services.spotify import (
     SYNC_KIND,

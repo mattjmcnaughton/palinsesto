@@ -63,7 +63,7 @@ function lineupOf(desk: Desk): Lineup {
   return { album_ids: ids, opener: s.opener, closer: s.closer };
 }
 
-/** The open session: Generate it from Tune, Refine it with the Producer,
+/** The open session: Generate it from Tune, Refine it with the Maestro,
  *  Finalize it, then Send it to Spotify. */
 export function SessionView() {
   const { desk, workspaceId, busy, act, say } = useStore();
@@ -81,11 +81,14 @@ export function SessionView() {
   const title = sessionTitle(s);
 
   // Kept on the device, so coming back lands on the conversation left open.
-  const [panel, setPanel] = useState<"library" | "producer">(() =>
-    globalThis.localStorage?.getItem(PANEL) === "producer" ? "producer" : "library",
+  const [panel, setPanel] = useState<"library" | "maestro">(() =>
+    // "producer" is the panel's name from before Maestro.
+    ["maestro", "producer"].includes(globalThis.localStorage?.getItem(PANEL) ?? "")
+      ? "maestro"
+      : "library",
   );
   // Phone only: the lineup or the panel beside it.
-  const [browsing, setBrowsing] = useState(panel === "producer");
+  const [browsing, setBrowsing] = useState(panel === "maestro");
   const bench = useRef<HTMLDivElement>(null);
   const refine = useRef<RefineHandle>(null);
   // The lineup before the last edit, offered while the lineup is still the
@@ -117,7 +120,7 @@ export function SessionView() {
     saveLibraryOrder(next);
   };
 
-  function show(next: "library" | "producer", phone = true) {
+  function show(next: "library" | "maestro", phone = true) {
     setPanel(next);
     localStorage.setItem(PANEL, next);
     if (phone) setBrowsing(true);
@@ -175,7 +178,7 @@ export function SessionView() {
   const actions: Record<(typeof STEPS)[number], { run: () => unknown; off: boolean }> = {
     Generate: { run: generate, off: s.finalized || ids.length >= 100 },
     Refine: {
-      run: () => (s.finalized ? finalize(false) : show("producer")),
+      run: () => (s.finalized ? finalize(false) : show("maestro")),
       off: !ids.length,
     },
     Finalize: { run: () => finalize(true), off: s.finalized || !ids.length },
@@ -234,8 +237,8 @@ export function SessionView() {
                 disabled={busy}
                 aria-label={`Why ${a.title}?`}
                 onClick={() => {
-                  show("producer");
-                  // Refine mounts with the Producer tab; ask once it has.
+                  show("maestro");
+                  // Refine mounts with the Maestro tab; ask once it has.
                   const text = `Why is ${a.title} by ${artistNames(desk, a)} here?`;
                   requestAnimationFrame(() => refine.current?.ask(text));
                 }}
@@ -349,11 +352,11 @@ export function SessionView() {
           </button>
           <button
             type="button"
-            aria-pressed={browsing && panel === "producer"}
-            onClick={() => show("producer")}
+            aria-pressed={browsing && panel === "maestro"}
+            onClick={() => show("maestro")}
           >
             <Sparkles />
-            Producer
+            Maestro
           </button>
         </div>
       )}
@@ -497,15 +500,15 @@ export function SessionView() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={panel === "producer"}
-                onClick={() => show("producer", false)}
+                aria-selected={panel === "maestro"}
+                onClick={() => show("maestro", false)}
               >
                 <Sparkles />
-                Producer
+                Maestro
               </button>
             </div>
-            <div className="producer-pane">
-              {panel === "producer" && (
+            <div className="maestro-pane">
+              {panel === "maestro" && (
                 <Refine
                   key={s.id}
                   ref={refine}
@@ -514,7 +517,7 @@ export function SessionView() {
                   apply={(next, opener, closer) => save(next, opener, closer)}
                 />
               )}
-              {panel === "producer" && !ids.length && (
+              {panel === "maestro" && !ids.length && (
                 <p className="blank">Generate a lineup first.</p>
               )}
             </div>

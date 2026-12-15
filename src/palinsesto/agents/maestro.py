@@ -1,4 +1,4 @@
-"""The Producer, Palinsesto's built-in agent, after Accanto's sidebar agent.
+"""The Maestro, Palinsesto's built-in agent, after Accanto's sidebar agent.
 
 Built without a bound model: the turn service passes one each run, so tests
 use a FunctionModel. Its tools are the tool catalog, handed in as plain specs
@@ -43,7 +43,7 @@ Call = Callable[[str, dict], Awaitable[dict]]
 
 
 @dataclass(frozen=True)
-class ProducerDeps:
+class MaestroDeps:
     workspace_name: str
     today: date
     # The open session, such as "Monday 14 Dec".
@@ -61,7 +61,7 @@ class ProducerDeps:
 
 
 SYSTEM_PROMPT = """\
-You are the Producer, the built-in agent of Palinsesto. Palinsesto plans \
+You are the Maestro, the built-in agent of Palinsesto. Palinsesto plans \
 sessions of whole albums and sends each to Spotify as a playlist. The owner \
 plans one session at a time, on a cadence they pick, such as every Monday, \
 Wednesday and Friday. \
@@ -81,7 +81,7 @@ lists Grammy and other nominations. Each is slow (about a second a call), so \
 ask only what the request needs. Name the source in every reason.
 - You change nothing yourself. propose_pick, propose_feature, propose_genre and \
 propose_memory only draft a proposal; the owner applies or dismisses each one in the \
-Producer pane. Say so; never claim you added, set or remembered anything.
+Maestro pane. Say so; never claim you added, set or remembered anything.
 - A Feature is a named block of two or three albums that play together in \
 the session: a label hour, a year, a city, a producer. Propose one with \
 propose_feature only when the owner asks for a theme or a block.
@@ -125,7 +125,7 @@ can't open it and ask them to paste the list instead.\
 """
 
 
-def render_context(deps: ProducerDeps) -> str:
+def render_context(deps: MaestroDeps) -> str:
     lines = [
         "<context>",
         f"Workspace: {deps.workspace_name}",
@@ -172,8 +172,8 @@ def render_context(deps: ProducerDeps) -> str:
     return "\n".join(lines)
 
 
-def _tool(spec: ToolSpec) -> Tool[ProducerDeps]:
-    async def run(ctx: RunContext[ProducerDeps], **arguments: Any) -> dict:
+def _tool(spec: ToolSpec) -> Tool[MaestroDeps]:
+    async def run(ctx: RunContext[MaestroDeps], **arguments: Any) -> dict:
         try:
             return await ctx.deps.call(spec.name, arguments)
         except ToolRejectedError as error:
@@ -190,17 +190,17 @@ def _tool(spec: ToolSpec) -> Tool[ProducerDeps]:
     )
 
 
-def build_producer(specs: Sequence[ToolSpec]) -> Agent[ProducerDeps, str]:
+def build_maestro(specs: Sequence[ToolSpec]) -> Agent[MaestroDeps, str]:
     agent = Agent(
         output_type=str,
-        deps_type=ProducerDeps,
+        deps_type=MaestroDeps,
         instructions=SYSTEM_PROMPT,
         tools=[_tool(spec) for spec in specs],
         retries=2,
     )
 
     @agent.instructions
-    def _context(ctx: RunContext[ProducerDeps]) -> str:
+    def _context(ctx: RunContext[MaestroDeps]) -> str:
         return render_context(ctx.deps)
 
     return agent

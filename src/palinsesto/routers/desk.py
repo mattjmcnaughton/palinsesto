@@ -184,7 +184,7 @@ async def refine_conversation(workspace_id: UUID, request: Request, token: Token
 async def refine_ask(
     workspace_id: UUID, body: RefineInput, request: Request, token: Token
 ):
-    """Send the owner's message; the Producer's reply is answered by a job run
+    """Send the owner's message; the Maestro's reply is answered by a job run
     and read with GET. Writes nothing to the lineup; PUT it to apply."""
     found = await refine.refine_for(request.app).ask(token, workspace_id, body.message)
     wake_jobs(request)

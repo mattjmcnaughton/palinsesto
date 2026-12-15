@@ -10,7 +10,7 @@ export interface BriefHandle {
 
 const tidy = (brief: string) => brief.split(/\s+/).filter(Boolean).join(" ");
 
-/** The open session's brief: one line of mood the Producer reads beside the guidance. */
+/** The open session's brief: one line of mood the Maestro reads beside the guidance. */
 export function SessionBrief({
   disabled = false,
   onSaving,
@@ -91,7 +91,7 @@ export function SessionBrief({
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
-            // Undo the edit without closing the Producer drawer around it.
+            // Undo the edit without closing the Maestro drawer around it.
             e.stopPropagation();
             const input = e.currentTarget;
             setDraft(wk.brief);

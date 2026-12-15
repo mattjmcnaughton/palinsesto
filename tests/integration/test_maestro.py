@@ -1,7 +1,7 @@
-"""The Producer, API keys, the tool catalog over REST and MCP, and model keys.
+"""The Maestro, API keys, the tool catalog over REST and MCP, and model keys.
 
 Same harness as test_desk_api: real Postgres, synthetic sign-in, fake Spotify.
-The Producer runs on the stub model (services/stub_model.py), so every turn
+The Maestro runs on the stub model (services/stub_model.py), so every turn
 calls real catalog tools without a network.
 """
 
@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from palinsesto.models.producer import model_keys
+from palinsesto.models.maestro import model_keys
 from palinsesto.services import model_keys as model_key_service
 from palinsesto.services.tools import RENAMED
 from tests.integration.test_desk_api import CREDENTIALS, run
@@ -32,7 +32,7 @@ async def ready(h):
 async def say(h, text, status=200):
     """Send one message and return its SSE events as (name, data) pairs."""
     response = await h.browser.post(
-        h.path("/producer/messages"), headers=h.headers, json={"content": text}
+        h.path("/maestro/messages"), headers=h.headers, json={"content": text}
     )
     assert response.status_code == status, response.text
     if status != 200:
@@ -51,7 +51,7 @@ def picks(desk):
     }
 
 
-def test_the_producer_proposes_and_only_the_owner_applies():
+def test_the_maestro_proposes_and_only_the_owner_applies():
     async def scenario(h):
         desk = await ready(h)
         events = await say(h, "Find me a pick for this week")
@@ -65,11 +65,11 @@ def test_the_producer_proposes_and_only_the_owner_applies():
         assert picks(await h.call("GET", "/desk")) == {}
 
         # The card survives a reload with the reply.
-        talk = await h.call("GET", "/producer/conversation")
+        talk = await h.call("GET", "/maestro/conversation")
         assert [m["role"] for m in talk["messages"]] == ["owner", "producer"]
         assert talk["messages"][1]["cards"][0]["id"] == card["id"]
 
-        desk = await h.call("POST", f"/producer/proposals/{card['id']}/apply")
+        desk = await h.call("POST", f"/maestro/proposals/{card['id']}/apply")
         album = card["album_id"]
         assert picks(desk) == {album: "From your Library. Never played."}
         # A Pick keeps its lane and sourced reason on the lineup.
@@ -80,7 +80,9 @@ def test_the_producer_proposes_and_only_the_owner_applies():
             "From your Library. Never played.",
         )
         # Applying twice is refused; the pane no longer lists it.
-        await h.call("POST", f"/producer/proposals/{card['id']}/apply", status=409)
+        await h.call("POST", f"/maestro/proposals/{card['id']}/apply", status=409)
+        assert (await h.call("GET", "/maestro"))["proposals"] == []
+        # A tab opened before the rename still reaches it under /producer.
         assert (await h.call("GET", "/producer"))["proposals"] == []
         # Picks have no minimum: no check counts them.
         assert all("pick" not in c["label"].lower() for c in desk["checks"])
@@ -94,13 +96,13 @@ def test_memories_are_kept_only_after_approval():
         events = await say(h, "remember I love 70s dub")
         [memory] = [data for name, data in events if name == "memory"]
         assert memory["state"] == "proposed"
-        listed = (await h.call("GET", "/producer"))["memories"]
+        listed = (await h.call("GET", "/maestro"))["memories"]
         assert [(m["text"], m["state"]) for m in listed] == [
             ("I love 70s dub", "proposed")
         ]
-        kept = await h.call("POST", f"/producer/memories/{memory['id']}/keep")
+        kept = await h.call("POST", f"/maestro/memories/{memory['id']}/keep")
         assert kept["state"] == "kept"
-        await h.call("POST", f"/producer/memories/{memory['id']}/keep", status=409)
+        await h.call("POST", f"/maestro/memories/{memory['id']}/keep", status=409)
         # Read back through the tool catalog: approved memories are the owner's text.
         taste = json.loads(
             next(
@@ -114,7 +116,7 @@ def test_memories_are_kept_only_after_approval():
         assert {"tune", "history", "stats"} <= set(taste)
         assert {"five_star_albums", "blocked_artists"} <= set(taste["history"])
         assert {"played", "rules_held", "five_stars_due"} <= set(taste["stats"])
-        forgotten = await h.call("POST", f"/producer/memories/{memory['id']}/dismiss")
+        forgotten = await h.call("POST", f"/maestro/memories/{memory['id']}/dismiss")
         assert forgotten["state"] == "dismissed"
 
     run(scenario)
@@ -155,7 +157,7 @@ def test_api_keys_reach_the_tool_catalog_over_rest_and_mcp_but_never_apply():
             assert drafted.json()["proposed"] is True
             proposal = drafted.json()["proposal_id"]
             # A key is not a browser credential: it cannot apply its own draft.
-            refused = await agent.post(h.path(f"/producer/proposals/{proposal}/apply"))
+            refused = await agent.post(h.path(f"/maestro/proposals/{proposal}/apply"))
             assert refused.status_code == 401
             bad = await agent.post("/api/tools/propose_pick", json={"reason": "x"})
             assert bad.status_code == 422
@@ -193,10 +195,10 @@ def test_api_keys_reach_the_tool_catalog_over_rest_and_mcp_but_never_apply():
             assert browser.status_code == 403
 
             # The owner sees both drafts and applies the Pick, importing it.
-            pane = await h.call("GET", "/producer")
+            pane = await h.call("GET", "/maestro")
             assert [p["interface"] for p in pane["proposals"]] == ["api"]
             assert [m["interface"] for m in pane["memories"]] == ["mcp"]
-            desk = await h.call("POST", f"/producer/proposals/{proposal}/apply")
+            desk = await h.call("POST", f"/maestro/proposals/{proposal}/apply")
             titles = {desk["albums"][a]["title"] for a in picks(desk)}
             assert titles == {"Brass Weather"}
 
@@ -291,7 +293,7 @@ def test_a_real_model_needs_the_users_own_provisioned_key():
             )
 
         transport = httpx.MockTransport(openrouter)
-        session = await h.call("GET", "/producer")
+        session = await h.call("GET", "/maestro")
         assert session["model_key"] == {"state": "missing"}
         async with h.sessions() as db:
             from decimal import Decimal
@@ -304,7 +306,7 @@ def test_a_real_model_needs_the_users_own_provisioned_key():
             "limit_usd": "5",
             "limit_reset": "weekly",
         }
-        pane = await h.call("GET", "/producer")
+        pane = await h.call("GET", "/maestro")
         assert pane["model_key"]["hint"] == secret[-4:]
         assert secret not in json.dumps(pane)
         async with h.sessions() as db:
@@ -324,13 +326,13 @@ def test_a_real_model_needs_the_users_own_provisioned_key():
         assert decrypted.decode() == secret
 
         h.app.state.openrouter_transport = transport
-        spend = await h.call("GET", "/producer/usage")
+        spend = await h.call("GET", "/maestro/usage")
         assert (spend["usd_month"], spend["limit_usd"]) == (1.25, 5)
 
     run(scenario)
 
 
-def test_the_sessions_brief_reaches_the_producer_and_stays_with_it():
+def test_the_sessions_brief_reaches_the_maestro_and_stays_with_it():
     async def scenario(h):
         desk = await ready(h)
         session_id = desk["open_spin_session_id"]
@@ -366,7 +368,7 @@ def test_monday_prep_scans_drafts_and_only_proposes():
         from datetime import UTC, date, datetime, timedelta
 
         from palinsesto.repositories.desk import monday_of, today_in
-        from palinsesto.routers.producer import prep_for
+        from palinsesto.routers.maestro import prep_for
         from tests.fakes import spotify_server
 
         desk = await ready(h)
@@ -391,10 +393,10 @@ def test_monday_prep_scans_drafts_and_only_proposes():
         )
         h.spotify.albums[new["id"]] = new
 
-        assert (await h.call("GET", "/producer/prep"))["sheet"] is None
-        await h.call("POST", "/producer/prep", status=202)
+        assert (await h.call("GET", "/maestro/prep"))["sheet"] is None
+        await h.call("POST", "/maestro/prep", status=202)
         await h.run_jobs()
-        sheet = (await h.call("GET", "/producer/prep"))["sheet"]
+        sheet = (await h.call("GET", "/maestro/prep"))["sheet"]
 
         assert sheet["state"] == "ready", sheet
         assert sheet["starts_on"] == monday.isoformat()
@@ -413,18 +415,18 @@ def test_monday_prep_scans_drafts_and_only_proposes():
 
         # Drafted Picks are ordinary Proposals: nothing changes until applied.
         assert picks(await h.call("GET", "/desk")) == {}
-        pending = (await h.call("GET", "/producer"))["proposals"]
+        pending = (await h.call("GET", "/maestro"))["proposals"]
         assert {p["id"] for p in pending} == {p["proposal_id"] for p in sheet["picks"]}
         first = sheet["picks"][0]["proposal_id"]
-        desk = await h.call("POST", f"/producer/proposals/{first}/apply")
+        desk = await h.call("POST", f"/maestro/proposals/{first}/apply")
         assert "From Prep, option 1." in picks(desk).values()
-        sheet = (await h.call("GET", "/producer/prep"))["sheet"]
+        sheet = (await h.call("GET", "/maestro/prep"))["sheet"]
         assert sheet["picks"][0]["state"] == "applied"
 
         # Preparing again never proposes an album already proposed or picked.
-        await h.call("POST", "/producer/prep", status=202)
+        await h.call("POST", "/maestro/prep", status=202)
         await h.run_jobs()
-        again = (await h.call("GET", "/producer/prep"))["sheet"]
+        again = (await h.call("GET", "/maestro/prep"))["sheet"]
         assert again["state"] == "ready" and again["picks"] == []
         # Applying imported Harbour Lights, so it is a Library album now.
         assert again["new_releases"] == []
@@ -433,7 +435,7 @@ def test_monday_prep_scans_drafts_and_only_proposes():
         # once a week, from 3 a.m. in the Workspace's time zone. Other tests'
         # Workspaces share the database, so look only at this one's sheets.
         from palinsesto.models.accounts import workspaces
-        from palinsesto.models.producer import prep_sheets
+        from palinsesto.models.maestro import prep_sheets
 
         prep = prep_for(h.app)
         noon = datetime(2027, 1, 4, 12, tzinfo=UTC)  # a Monday

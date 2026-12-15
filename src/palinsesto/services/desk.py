@@ -36,12 +36,12 @@ from palinsesto.domains.playlist_names import playlist_name, session_template
 from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.library import album_artists, albums, artists, service_links
-from palinsesto.models.producer import picks, proposals
+from palinsesto.models.maestro import picks, proposals
 from palinsesto.models.schedules import schedules
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
-from palinsesto.repositories import producer as producer_repo
+from palinsesto.repositories import maestro as maestro_repo
 from palinsesto.services import profile as public_profile
 from palinsesto.services.access import (
     AuthenticatedActor,
@@ -259,12 +259,12 @@ async def load(session, workspace_id: int) -> dict:
     )
     data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
     data["trails"] = runs.get(TRAILS_KIND)
-    data["picks"] = await producer_repo.picks_of(session, workspace_id)
+    data["picks"] = await maestro_repo.picks_of(session, workspace_id)
     data["up_next"] = up_next_of(data)
     # Drafted Picks and Features from any agent or Trails, in the Picks lane.
     data["proposals"] = [
         proposal_view(row)
-        for row in await producer_repo.proposals_of(
+        for row in await maestro_repo.proposals_of(
             session, workspace_id, tools=("propose_pick", "propose_feature")
         )
     ]
@@ -940,7 +940,7 @@ def skip(album_uuid: UUID | None):
 
 
 def set_brief(brief: str):
-    """Set the session's brief: one line of mood the Producer reads."""
+    """Set the session's brief: one line of mood the Maestro reads."""
 
     async def change(session, workspace):
         on_desk = await repo.open_session(session, workspace["id"])

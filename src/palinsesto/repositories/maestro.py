@@ -1,11 +1,11 @@
-"""Reads for the Producer: Picks, proposals, memories and conversations."""
+"""Reads for the Maestro: Picks, proposals, memories and conversations."""
 
 from datetime import datetime
 
 from sqlalchemy import delete, func, insert, select, update
 
 from palinsesto.models.library import albums
-from palinsesto.models.producer import (
+from palinsesto.models.maestro import (
     conversations,
     memories,
     messages,

@@ -1,4 +1,4 @@
-"""Each User's own OpenRouter key, which pays for their Producer turns.
+"""Each User's own OpenRouter key, which pays for their Maestro turns.
 
 As in Aleph and Accanto: the operator provisions a key with a spend limit
 through OpenRouter's management API (`python -m palinsesto.model_keys`), and
@@ -22,7 +22,7 @@ from palinsesto.integrations.openrouter import (
     OpenRouterKeys,
 )
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.producer import model_keys
+from palinsesto.models.maestro import model_keys
 from palinsesto.services.access import RejectionError
 from palinsesto.services.spotify import cipher
 

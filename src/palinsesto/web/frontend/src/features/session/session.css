@@ -1,5 +1,5 @@
 /* The open session: the poster with its steps, the Lineup, and the
-   Library, Producer or playlist beside it, in the shared theme (src/index.css). */
+   Library, Maestro or playlist beside it, in the shared theme (src/index.css). */
 main.spin {
   display: block;
   padding-top: 21px;
@@ -686,7 +686,7 @@ main.spin {
   color: var(--warn);
 }
 
-/* Library or Producer beside the lineup. */
+/* Library or Maestro beside the lineup. */
 .panel-tabs {
   display: flex;
   gap: 22px;
@@ -710,7 +710,7 @@ main.spin {
   width: 20px;
   height: 20px;
 }
-.producer-pane .refine {
+.maestro-pane .refine {
   margin: 4px 0 0;
 }
 

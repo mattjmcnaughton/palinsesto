@@ -28,7 +28,7 @@ class Step:
     album_id: str
     # None for the opener.
     segue: str | None
-    # The Producer's estimate, 1 (still) to 5 (driving); None without it.
+    # The Maestro's estimate, 1 (still) to 5 (driving); None without it.
     energy: int | None = None
 
 
@@ -177,7 +177,7 @@ def rules_draft(
     closer: str | None,
     feature: Mapping[str, str | None] | None = None,
 ) -> list[Step]:
-    """The order drafted without the Producer, with a factual line for each segue."""
+    """The order drafted without the Maestro, with a factual line for each segue."""
     drafted = rules_order(order, opener, closer, feature)
     return [
         Step(a.id, segue(drafted[i - 1], a) if i else None)

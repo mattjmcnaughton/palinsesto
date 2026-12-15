@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import insert, select, update
 
-from palinsesto.models.producer import api_keys
+from palinsesto.models.maestro import api_keys
 from palinsesto.services.access import (
     AuthenticatedActor,
     RejectionError,

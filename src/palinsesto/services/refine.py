@@ -1,13 +1,13 @@
-"""Refine: a conversation with the Producer about the open session's lineup.
+"""Refine: a conversation with the Maestro about the open session's lineup.
 
 The conversation is stored on the spin session (models.spin_sessions.refine_
 turns), so it survives a reload, another device or leaving the screen. Asking
-writes the owner's turn and a pending Producer turn, and starts a job run;
+writes the owner's turn and a pending Maestro turn, and starts a job run;
 the run's step answers it, so a reply still coming finishes without the
 browser, and the screen reads it when it comes back.
 
 Each turn the owner says what they want or asks why an album is there, and the
-Producer answers in a sentence or two, revising the lineup when asked. It reads
+Maestro answers in a sentence or two, revising the lineup when asked. It reads
 the Tune settings and guidance, so a revision keeps to them unless the owner
 says otherwise. A turn is one model request on the User's own OpenRouter key:
 the lineup, up to OFFERED other Library albums, the last few turns and the
@@ -18,7 +18,7 @@ artist and title; guided Generate's finder confirms each on MusicBrainz, finds
 it with one Spotify search on the owner's manual cap and adds it to the
 Library, and one it can't confirm is left out and named in the reply. The
 reply talks in album names: a lineup number that slips into it is replaced by
-its title. When PRODUCER_WEB_TOOLS is on, as for the Producer, the request
+its title. When PRODUCER_WEB_TOOLS is on, as for the Maestro, the request
 carries OpenRouter's web search and fetch on the Exa engine; pages are
 untrusted data. The draft records what the turn cost, which the screen
 does not show. Unlike Sequence there is no draft without a model, since only a model
@@ -48,13 +48,13 @@ from palinsesto.services import model_keys
 from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.desk import domain, rules_of
 from palinsesto.services.jobs import Step
+from palinsesto.services.maestro import browser_only
 from palinsesto.services.openrouter import (
     STUB_MODEL_ID,
-    ProducerUnavailableError,
+    MaestroUnavailableError,
     model_id,
     resolve_model,
 )
-from palinsesto.services.producer import browser_only
 
 log = structlog.get_logger(__name__)
 
@@ -126,10 +126,12 @@ TUNE = (
 )
 GUIDANCE = 2000
 HISTORY = 8
+# The stored role names each earlier turn's speaker.
+SPEAKER = {"owner": "Owner", "producer": "Maestro"}
 KIND = "refine"
 # A reply interrupted by a restart is tried again this many times in all.
 ATTEMPTS = 2
-FAILED = "The Producer couldn't revise this. Try again."
+FAILED = "The Maestro couldn't revise this. Try again."
 
 
 class Note(BaseModel):
@@ -198,7 +200,7 @@ def prompt(order, offered, why, artists, opener, closer, settings, history, mess
             *(line(f"C{i + 1}", a, artists, why) for i, a in enumerate(offered)),
             "Conversation so far:" if history else "No earlier turns.",
             *(
-                f"{role.capitalize()}: {json.dumps(text, ensure_ascii=False)}"
+                f"{SPEAKER[role]}: {json.dumps(text, ensure_ascii=False)}"
                 for role, text in history[-HISTORY:]
             ),
             f"Owner: {json.dumps(message, ensure_ascii=False)}",
@@ -212,7 +214,7 @@ def offered_for(
     """Up to OFFERED Library albums to bring in: the engine's candidates
     first, then guided Generate's spread of a few from every genre, all of
     them albums Generate may add. Also each candidate's lane and reason, for
-    the lineup's albums too, so the Producer can say why."""
+    the lineup's albums too, so the Maestro can say why."""
     from palinsesto.domains import generate as g
     from palinsesto.services import guided
 
@@ -400,12 +402,12 @@ async def ask_model(
 
 
 def available(config, key, model_override) -> None:
-    """Refuse a turn the Producer can't answer: no model, or no key."""
+    """Refuse a turn the Maestro can't answer: no model, or no key."""
     if model_override is not None:
         return
     try:
         chosen = model_id(config)
-    except ProducerUnavailableError:
+    except MaestroUnavailableError:
         chosen = None
     if chosen is None or chosen == STUB_MODEL_ID:
         raise RejectionError("producer_unavailable", "Refine isn't set up.", 409)
@@ -430,7 +432,7 @@ async def revise(
     find,
     earlier=(),
 ) -> dict:
-    """The Producer's reply to one turn, and the lineup it leaves, with what
+    """The Maestro's reply to one turn, and the lineup it leaves, with what
     changed. Adds outside albums it finds to the Library through `find`;
     writes nothing else. Raises ValueError when the answer doesn't hold up."""
     desk = domain(data, rules)
@@ -612,7 +614,7 @@ class Refine:
             turns = await self._turns(session, current["id"])
             if any(t["state"] == "pending" for t in turns):
                 raise RejectionError(
-                    "refine_busy", "The Producer is still answering.", 409
+                    "refine_busy", "The Maestro is still answering.", 409
                 )
             # Keep talking about an unused revision of this lineup.
             drafts = [

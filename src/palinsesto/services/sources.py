@@ -9,7 +9,7 @@ page fetch are different: they run inside OpenRouter on the User's own key
   MusicBrainz release group, links the album and its artists to their MBIDs,
   and sets the genre MusicBrainz voters gave it (domains/genres.py). It only
   ever changes an album that is still Unsorted, so the owner's choices stand.
-- The tool catalog reads the same sources for the Producer and outside agents:
+- The tool catalog reads the same sources for the Maestro and outside agents:
   genres, albums for a genre, similar artists and awards. Tools never write.
 
 What these services return is third-party text; tools wrap it as untrusted.

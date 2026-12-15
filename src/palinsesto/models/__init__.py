@@ -6,7 +6,7 @@ from palinsesto.models import (  # noqa: F401
     discovery,
     jobs,
     library,
-    producer,
+    maestro,
     schedules,
     spin_sessions,
 )

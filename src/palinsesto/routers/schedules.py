@@ -9,7 +9,7 @@ from palinsesto.db import async_session
 from palinsesto.dtos.desk import ScheduleInput
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.desk import guided_for
-from palinsesto.routers.producer import prep_for
+from palinsesto.routers.maestro import prep_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.services.schedules import Schedules
 

@@ -17,7 +17,7 @@ function openOf(desk: Desk): SpinSession {
 }
 
 /** A fake server for the Session screen: it keeps the desk and the Refine
- *  conversation, logs each write, and can hold or fail one. The Producer
+ *  conversation, logs each write, and can hold or fail one. The Maestro
  *  answers a turn by swapping the lineup's last album for `OTHER`. */
 function fakeServer(start: Desk) {
   let desk = start;
@@ -207,7 +207,7 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   await waitFor(() => expect(server.lineup().closer).toBe(LINEUP[LINEUP.length - 1]));
   const pinned = server.lineup();
 
-  // Why? on a row opens the Producer and asks there.
+  // Why? on a row opens the Maestro and asks there.
   fireEvent.click(screen.getByRole("button", { name: `Why ${title(LINEUP[2])}?` }));
   expect(await screen.findByText(`Why is ${title(LINEUP[2])}`, { exact: false })).toBeTruthy();
   expect(await screen.findByText("Swapped the closer.", {}, { timeout: 4000 })).toBeTruthy();

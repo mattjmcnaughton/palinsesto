@@ -8,6 +8,10 @@ import { expect, it } from "vitest";
 const RETIRED =
   /\b(log ?book|program log|weekly log|the log|logged|daily mix|your mix|mixtape|aircheck|ratings book|meter bridge|air order|on air|aired|show sheet|prep sheet|crate|sleeve|catalog|patched|unpatch\w*|rotation|currents|recurrents|gold|records?|keep the artist|kept artists?|neutral)\b/i;
 
+// The agent's retired name. Lowercase "producer" is a stored role and
+// interface value, and a record producer is still a producer.
+const RETIRED_NAMES = /\bProducers?\b/;
+
 const SRC = join(__dirname, "..");
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((f) =>
@@ -40,7 +44,7 @@ it("screens use no retired word", () => {
   );
   const hits = screens.flatMap((path) =>
     strings(path)
-      .filter((text) => RETIRED.test(text))
+      .filter((text) => RETIRED.test(text) || RETIRED_NAMES.test(text))
       .map((text) => `${relative(SRC, path)}: ${text.trim()}`),
   );
   expect(hits).toEqual([]);

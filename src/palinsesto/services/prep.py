@@ -1,4 +1,4 @@
-"""Monday's Prep: the Producer prepares the week overnight.
+"""Monday's Prep: the Maestro prepares the week overnight.
 
 A background job (kind PREP_KIND) on the in-process runner, in four phases,
 each advanced one bounded step at a time:
@@ -18,7 +18,7 @@ each advanced one bounded step at a time:
 
 The scheduler (services/schedules.py) queues a run for each Workspace whose
 owner has a model key once it is Monday PREP_HOUR in the Workspace's time
-zone, one per week. The owner can also prepare the week from the Producer
+zone, one per week. The owner can also prepare the week from the Maestro
 drawer. Findings live on the
 prep_sheet row, never in the job cursor, which holds positions only.
 """
@@ -38,7 +38,7 @@ from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.library import album_artists, albums, artists, service_links
-from palinsesto.models.producer import model_keys, prep_sheets, proposals
+from palinsesto.models.maestro import model_keys, prep_sheets, proposals
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -46,13 +46,13 @@ from palinsesto.services import desk as desk_service
 from palinsesto.services import model_keys as model_key_service
 from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.jobs import Step, StepError
+from palinsesto.services.maestro import browser_only
 from palinsesto.services.openrouter import (
     STUB_MODEL_ID,
-    ProducerUnavailableError,
+    MaestroUnavailableError,
     model_id,
     resolve_model,
 )
-from palinsesto.services.producer import browser_only
 from palinsesto.services.sources import MIN_SCORE, _link, plain_title, same_title
 from palinsesto.services.tools import MAX_OPEN, PickInput
 
@@ -605,7 +605,7 @@ class Prep:
         try:
             chosen = model_id(self.config)
             if key is None and chosen != STUB_MODEL_ID:
-                raise ProducerUnavailableError("model_key_required")
+                raise MaestroUnavailableError("model_key_required")
             if options:
                 model = self.resolve_model(self.config, key, web=False)
                 async with asyncio.timeout(self.config.producer_reply_timeout):
@@ -630,7 +630,7 @@ class Prep:
                     input_tokens=usage.input_tokens,
                     output_tokens=usage.output_tokens,
                 )
-        except ProducerUnavailableError as problem:
+        except MaestroUnavailableError as problem:
             error = (
                 "model_key_required"
                 if str(problem) == "model_key_required"
@@ -720,7 +720,7 @@ class Prep:
     # --- reads --------------------------------------------------------------------
 
     async def read(self, session, actor, workspace_uuid: UUID) -> dict:
-        """The latest Prep and its run, for the Producer drawer."""
+        """The latest Prep and its run, for the Maestro drawer."""
         browser_only(actor)
         async with session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)

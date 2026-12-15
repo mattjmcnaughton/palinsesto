@@ -1,4 +1,4 @@
-"""The Producer: its pane, turns over SSE, proposals and memories, API keys,
+"""The Maestro: its pane, turns over SSE, proposals and memories, API keys,
 and the tool catalog over REST for outside agents.
 
 Pane routes take a browser session (cookie and CSRF). The tool routes take a
@@ -11,6 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -19,12 +20,12 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection, connection_for
-from palinsesto.services import api_keys, producer
+from palinsesto.services import api_keys, maestro
 from palinsesto.services.access import AuthenticatedActor, RejectionError
 from palinsesto.services.tools import CATALOG, ToolContext, call
 
-router = APIRouter(tags=["producer"])
-prefix = "/api/workspaces/{workspace_id}/producer"
+router = APIRouter(tags=["maestro"])
+prefix = "/api/workspaces/{workspace_id}/maestro"
 SSE_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 
 
@@ -34,18 +35,18 @@ def sessions_of(request: Request):
 
 def turns(request: Request):
     state = request.app.state
-    if getattr(state, "producer_turns", None) is None:
+    if getattr(state, "maestro_turns", None) is None:
         # Imported on the first turn: pydantic-ai costs startup time on the Box.
-        from palinsesto.services.producer_turns import ProducerTurns
+        from palinsesto.services.maestro_turns import MaestroTurns
 
-        state.producer_turns = ProducerTurns(
+        state.maestro_turns = MaestroTurns(
             state.auth_settings,
             sessions_of(request),
             # Only app state, never this request, outlives the request.
             lambda: connection_for(request.app),
             lambda: sources_for(request.app),
         )
-    return state.producer_turns
+    return state.maestro_turns
 
 
 def prep_for(app):
@@ -95,24 +96,24 @@ async def overview(
     workspace_id: UUID, request: Request, session: Session, token: Token
 ):
     config = request.app.state.auth_settings
-    return await producer.overview(session, token, workspace_id, config)
+    return await maestro.overview(session, token, workspace_id, config)
 
 
 @router.get(prefix + "/usage")
 async def usage(workspace_id: UUID, request: Request, session: Session, token: Token):
     config = request.app.state.auth_settings
     transport = getattr(request.app.state, "openrouter_transport", None)
-    return await producer.usage(session, token, config, transport)
+    return await maestro.usage(session, token, config, transport)
 
 
 @router.get(prefix + "/conversation")
 async def read_conversation(workspace_id: UUID, request: Request, token: Token):
-    return await producer.conversation(sessions_of(request), token, workspace_id)
+    return await maestro.conversation(sessions_of(request), token, workspace_id)
 
 
 @router.delete(prefix + "/conversation", status_code=204)
 async def clear_conversation(workspace_id: UUID, request: Request, token: Token):
-    await producer.clear(sessions_of(request), token, workspace_id)
+    await maestro.clear(sessions_of(request), token, workspace_id)
 
 
 @router.post(prefix + "/messages")
@@ -130,7 +131,7 @@ async def send(workspace_id: UUID, body: MessageInput, request: Request, token: 
 @router.post(prefix + "/proposals/{proposal_id}/apply")
 async def apply(workspace_id: UUID, proposal_id: UUID, request: Request, token: Token):
     """Apply a proposal; returns the new desk."""
-    return await producer.apply(
+    return await maestro.apply(
         sessions_of(request), token, workspace_id, proposal_id, connection(request)
     )
 
@@ -139,17 +140,17 @@ async def apply(workspace_id: UUID, proposal_id: UUID, request: Request, token: 
 async def dismiss(
     workspace_id: UUID, proposal_id: UUID, session: Session, token: Token
 ):
-    return await producer.dismiss(session, token, workspace_id, proposal_id)
+    return await maestro.dismiss(session, token, workspace_id, proposal_id)
 
 
 @router.post(prefix + "/memories/{memory_id}/keep")
 async def keep(workspace_id: UUID, memory_id: UUID, session: Session, token: Token):
-    return await producer.resolve_memory(session, token, memory_id, "kept")
+    return await maestro.resolve_memory(session, token, memory_id, "kept")
 
 
 @router.post(prefix + "/memories/{memory_id}/dismiss")
 async def forget(workspace_id: UUID, memory_id: UUID, session: Session, token: Token):
-    return await producer.resolve_memory(session, token, memory_id, "dismissed")
+    return await maestro.resolve_memory(session, token, memory_id, "dismissed")
 
 
 # API keys: browser only, never in the catalog.
@@ -157,17 +158,17 @@ async def forget(workspace_id: UUID, memory_id: UUID, session: Session, token: T
 
 @router.get("/api/api-keys")
 async def list_keys(session: Session, token: Token):
-    return await api_keys.list_keys(session, producer.browser_only(token))
+    return await api_keys.list_keys(session, maestro.browser_only(token))
 
 
 @router.post("/api/api-keys", status_code=201)
 async def create_key(body: KeyInput, session: Session, token: Token):
-    return await api_keys.create(session, producer.browser_only(token), body.name)
+    return await api_keys.create(session, maestro.browser_only(token), body.name)
 
 
 @router.delete("/api/api-keys/{key_id}", status_code=204)
 async def revoke_key(key_id: UUID, session: Session, token: Token):
-    await api_keys.revoke(session, producer.browser_only(token), key_id)
+    await api_keys.revoke(session, maestro.browser_only(token), key_id)
 
 
 # The tool catalog over REST, for agents with a key.
@@ -229,3 +230,18 @@ async def run_tool(name: str, request: Request, actor: KeyActor):
         raise RejectionError("invalid_arguments", "Send a JSON object.", 422)
     workspace = await own_workspace(sessions_of(request), actor)
     return await call(tool_context(request, actor, workspace), name, arguments)
+
+
+# The same routes under /producer, Maestro's name until 15 December 2026, so a
+# browser tab opened before the rename keeps working. Remove after 15 January
+# 2027, with the old tool names (services/tools.RENAMED).
+for _route in [
+    r for r in router.routes if isinstance(r, APIRoute) and r.path.startswith(prefix)
+]:
+    router.add_api_route(
+        _route.path.replace(prefix, "/api/workspaces/{workspace_id}/producer"),
+        _route.endpoint,
+        methods=sorted(_route.methods or ()),
+        status_code=_route.status_code,
+        include_in_schema=False,
+    )

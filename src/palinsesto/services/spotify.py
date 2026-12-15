@@ -162,7 +162,7 @@ def rejection(error: SpotifyError) -> RejectionError:
     )
 
 
-# A turn the owner starts in the browser (a Producer or Refine reply, or a
+# A turn the owner starts in the browser (a Maestro or Refine reply, or a
 # guided Generate) may spend at most TURN_REQUESTS of the manual cap, so a
 # Send by hand always has room.
 TURN_REQUESTS = 15

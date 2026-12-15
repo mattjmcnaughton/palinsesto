@@ -1,4 +1,4 @@
-"""What only the owner does with the Producer's work, in the browser.
+"""What only the owner does with the Maestro's work, in the browser.
 
 Apply or dismiss a proposal, keep or dismiss a proposed memory, and forget a
 kept one. None of these is in the tool catalog, and
@@ -12,8 +12,8 @@ from uuid import UUID
 
 from sqlalchemy import update
 
-from palinsesto.models.producer import memories, proposals
-from palinsesto.repositories import producer as repo
+from palinsesto.models.maestro import memories, proposals
+from palinsesto.repositories import maestro as repo
 from palinsesto.services import desk, model_keys
 from palinsesto.services.access import (
     AuthenticatedActor,
@@ -48,7 +48,7 @@ def memory_view(row) -> dict:
 
 
 async def overview(session, actor, workspace_uuid: UUID, config) -> dict:
-    """The Producer pane and its settings: proposals, memories and the key."""
+    """The Maestro pane and its settings: proposals, memories and the key."""
     browser_only(actor)
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid)

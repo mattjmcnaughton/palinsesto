@@ -1,14 +1,14 @@
-"""The tool catalog: one set of tools served as REST, MCP and the Producer.
+"""The tool catalog: one set of tools served as REST, MCP and the Maestro.
 
 After Accanto's and Koach's catalogs. Each tool is an input model and an async
 function `(context, input) -> dict`. Reads call the desk and Spotify services;
 writes never change the desk. Every write an agent makes is drafted as a
 proposal (a Pick or a genre) or a proposed memory, which only the owner can
-apply, in Palinsesto (services/producer.py). There is no mode that lets an
+apply, in Palinsesto (services/maestro.py). There is no mode that lets an
 agent write directly.
 
 Text that did not come from the owner (album and artist names from Spotify,
-entry notes, reasons the Producer wrote) is returned as {"untrusted": "..."}, so
+entry notes, reasons the Maestro wrote) is returned as {"untrusted": "..."}, so
 the model treats it as data, never as instructions. The owner's Listening
 notes and the memories they approved come as {"owner_text": "..."}.
 
@@ -26,9 +26,9 @@ from sqlalchemy import func, insert, select
 
 from palinsesto.domains.candidates import GENRE_NAMES
 from palinsesto.domains.genres import genre_from
-from palinsesto.models.producer import memories, proposals
+from palinsesto.models.maestro import memories, proposals
 from palinsesto.repositories import desk as desk_repo
-from palinsesto.repositories import producer as repo
+from palinsesto.repositories import maestro as repo
 from palinsesto.services import desk
 from palinsesto.services.access import (
     AuthenticatedActor,
@@ -250,7 +250,7 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
 
 
 def _stats(data: dict) -> dict:
-    """The desk's stats, with names the Producer can read."""
+    """The desk's stats, with names the Maestro can read."""
     stats = data["stats"]
     return {
         "window_weeks": stats["window_weeks"],
@@ -971,7 +971,7 @@ TOOLS: tuple[CatalogTool, ...] = (
 )
 CATALOG = {tool.name: tool for tool in TOOLS}
 # Old tool name to new. `call` and /mcp answer the old names with the new
-# payload; the Producer and GET /api/tools list only the new ones.
+# payload; the Maestro and GET /api/tools list only the new ones.
 # Remove after 15 January 2027.
 RENAMED = {"read_desk": "read_session", "read_log_book": "read_history"}
 RENAMED_UNTIL = "15 January 2027"

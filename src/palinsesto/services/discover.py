@@ -43,7 +43,7 @@ from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.discovery import discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
-from palinsesto.models.producer import picks
+from palinsesto.models.maestro import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
@@ -52,14 +52,14 @@ from palinsesto.services import desk
 from palinsesto.services import model_keys as model_key_service
 from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.jobs import Step, StepError
+from palinsesto.services.maestro import browser_only
 from palinsesto.services.openrouter import (
     DISCOVER_TOOLS,
     STUB_MODEL_ID,
-    ProducerUnavailableError,
+    MaestroUnavailableError,
     model_id,
     resolve_model,
 )
-from palinsesto.services.producer import browser_only
 from palinsesto.services.sources import plain_title, same_title, title_key
 
 log = structlog.get_logger(__name__)
@@ -513,7 +513,7 @@ class Discover:
             return Step({}, True, cursor)
         try:
             chosen = model_id(self.config)
-        except ProducerUnavailableError:
+        except MaestroUnavailableError:
             return Step({}, False, self._next(cursor))
         stub = chosen == STUB_MODEL_ID
         if not stub and (key is None or not self.config.producer_web_tools):

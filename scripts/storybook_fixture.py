@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from palinsesto.domains.candidates import Rules, day_label
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.library import album_artists, albums, artists, service_links
-from palinsesto.models.producer import picks
+from palinsesto.models.maestro import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.desk import load, view
@@ -195,7 +195,7 @@ async def build(seed: dict, url: str) -> dict:
                     ),
                 )
             )
-        # One Pick the owner approved from the Producer, on an album on no lineup.
+        # One Pick the owner approved from the Maestro, on an album on no lineup.
         placed = {e["albumId"] for w in seed["weeks"] for e in w["entries"]}
         picked = next(k for k in seed["albums"] if k not in placed)
         await session.execute(

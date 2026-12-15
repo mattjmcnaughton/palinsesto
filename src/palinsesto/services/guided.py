@@ -2,7 +2,7 @@
 
 Generate's plain fill (domains/generate.fill) reads only the Tune sliders. When
 the owner wrote guidance or a brief and has a model key, Generate also asks
-the Producer, in one request on that key, to plan the lineup in play order:
+the Maestro, in one request on that key, to plan the lineup in play order:
 the plain fill as a draft (L1, L2, ...), a spread of other Library albums
 (C1, C2, ..., a few from every genre), the Tune settings, the guidance and the
 brief. As in Refine, the request carries OpenRouter's web search when
@@ -50,7 +50,7 @@ from palinsesto.services.access import RejectionError
 from palinsesto.services.discover import COVER, _album_for
 from palinsesto.services.openrouter import (
     STUB_MODEL_ID,
-    ProducerUnavailableError,
+    MaestroUnavailableError,
     model_id,
     resolve_model,
 )
@@ -274,7 +274,7 @@ class Guided:
         if override is None:
             try:
                 chosen = model_id(self.config)
-            except ProducerUnavailableError:
+            except MaestroUnavailableError:
                 return None
             if chosen == STUB_MODEL_ID or key is None:
                 return None

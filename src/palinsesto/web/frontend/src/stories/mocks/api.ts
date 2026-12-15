@@ -23,7 +23,7 @@ import type {
   TagRun,
 } from "../../lib/desk";
 import { openSession } from "../../lib/desk";
-import type { Message, Overview, Prep } from "../../lib/producer";
+import type { Message, Overview, Prep } from "../../lib/maestro";
 import fixture from "./desk.json";
 
 /** Monday, Wednesday and Friday sessions generated at 6 and sent at 9; tagging nightly; sync off. */
@@ -94,7 +94,7 @@ export const setup = {
 type Choice<T> = T | "loading" | "failed" | "signed_out";
 interface Options {
   desk?: Choice<Desk>;
-  producer?: Choice<Overview>;
+  maestro?: Choice<Overview>;
   conversation?: Message[];
   prep?: Prep;
   schedules?: Schedules;
@@ -151,8 +151,8 @@ const albumNamed = (title: string) =>
   Object.values(demoDesk.albums)[0];
 const proposed = albumNamed("Promises");
 
-/** The Producer on the owner's own model key, one Pick and one memory waiting. */
-export const producer: Overview = {
+/** The Maestro on the owner's own model key, one Pick and one memory waiting. */
+export const maestro: Overview = {
   model_key: { state: "provisioned", hint: "…a1b2", limit_usd: "10", limit_reset: "monthly" },
   provider: "openai/gpt-6-luna",
   web_tools: false,
@@ -252,7 +252,7 @@ export const prepReady: Prep = {
   },
 };
 
-/** A finished turn: the owner's ask and the Producer's reply with its drafts. */
+/** A finished turn: the owner's ask and the Maestro's reply with its drafts. */
 export const conversation: Message[] = [
   { role: "owner", content: "Find one pick for this week from my Library.", cards: [] },
   {
@@ -260,8 +260,8 @@ export const conversation: Message[] = [
     content:
       "From your Library, **Promises** fits the late slot you keep for quiet albums. I proposed it as a Pick, and noted that you like to close the week with something long.",
     cards: [
-      { kind: "proposal", ...producer.proposals[0] },
-      { kind: "memory", ...producer.memories[0] },
+      { kind: "proposal", ...maestro.proposals[0] },
+      { kind: "memory", ...maestro.memories[0] },
     ],
   },
 ];
@@ -395,14 +395,14 @@ export function mockApi(options: Options = {}) {
         .slice(0, limit);
       return HttpResponse.json(rows);
     }),
-    http.get(`${base}/producer`, () => answer(options.producer ?? producer)),
-    http.get(`${base}/producer/conversation`, () =>
+    http.get(`${base}/maestro`, () => answer(options.maestro ?? maestro)),
+    http.get(`${base}/maestro/conversation`, () =>
       HttpResponse.json({
         id: options.conversation?.length ? "7f0c2a52-0000-4000-8000-0000000000c1" : null,
         messages: options.conversation ?? [],
       }),
     ),
-    http.get(`${base}/producer/prep`, () =>
+    http.get(`${base}/maestro/prep`, () =>
       HttpResponse.json(options.prep ?? { sheet: null, run: null, prep_hour: 3 }),
     ),
     http.get(`${base}/schedules`, () => HttpResponse.json(options.schedules ?? SCHEDULES)),
@@ -495,7 +495,7 @@ export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk 
   };
 }
 
-/** Proposed Picks in the Picks lane: three from Trails, one from the Producer. */
+/** Proposed Picks in the Picks lane: three from Trails, one from the Maestro. */
 export function withTrailPicks(): Desk {
   const at = "2026-12-14T09:00:00Z";
   const base = {
@@ -579,7 +579,7 @@ export function withTrailPicks(): Desk {
       },
       {
         ...base,
-        id: "p-producer",
+        id: "p-maestro",
         tool: "propose_pick",
         interface: "producer",
         trail: null,
@@ -795,12 +795,12 @@ const SEGUES = [
 ];
 
 /** What Sequence answers for the open session: its lineup reversed, with
- *  synthetic segues and energy, as the Producer would draft it. */
+ *  synthetic segues and energy, as the Maestro would draft it. */
 export function sequenceDraft(): SequenceDraft {
   const open = openSession(withLineup());
   const ids = open.entries.map((e) => e.album_id).reverse();
   return {
-    source: "producer",
+    source: "maestro",
     note: null,
     steps: ids.map((album_id, i) => ({
       album_id,
@@ -824,7 +824,7 @@ export function sequenceDraft(): SequenceDraft {
 /** A Refine conversation on withLineup's lineup, as the server keeps it:
  *  a revision (the middle jazz album out, one from the Library in, the last
  *  album moved up), then a question answered without changes. `pending`
- *  leaves a last question the Producer is still answering. */
+ *  leaves a last question the Maestro is still answering. */
 export function refineTalk(pending = false): RefineConversation {
   const s = openSession(withLineup());
   const ids = s.entries.map((e) => e.album_id);

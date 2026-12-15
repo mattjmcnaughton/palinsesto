@@ -7,7 +7,7 @@ import { useStore } from "../../lib/store";
 import { type Discover, DiscoverView } from "../discover/DiscoverView";
 import { HistoryView } from "../history/HistoryView";
 import { LibraryView } from "../library/LibraryView";
-import { ProducerPanel } from "../producer/ProducerPanel";
+import { MaestroPanel } from "../maestro/MaestroPanel";
 import { SessionView } from "../session/SessionView";
 import { SettingsView } from "../settings/SettingsView";
 
@@ -48,13 +48,13 @@ export function Shell({
     return () => clearTimeout(t);
   }, [toast, dismiss]);
 
-  // The Producer drawer, open across screens; Cmd/Ctrl+J toggles it.
-  const [producer, setProducer] = useState(false);
+  // The Maestro drawer, open across screens; Cmd/Ctrl+J toggles it.
+  const [maestro, setMaestro] = useState(false);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key === "j" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setProducer((open) => !open);
+        setMaestro((open) => !open);
       }
     };
     document.addEventListener("keydown", on);
@@ -121,12 +121,12 @@ export function Shell({
           </button>
           <button
             type="button"
-            className="btn producer-toggle"
-            aria-expanded={producer}
-            title="Producer (Cmd+J)"
-            onClick={() => setProducer((open) => !open)}
+            className="btn maestro-toggle"
+            aria-expanded={maestro}
+            title="Maestro (Cmd+J)"
+            onClick={() => setMaestro((open) => !open)}
           >
-            Producer
+            Maestro
           </button>
         </div>
       </header>
@@ -143,7 +143,7 @@ export function Shell({
         <SessionView />
       )}
 
-      {producer && <ProducerPanel onClose={() => setProducer(false)} />}
+      {maestro && <MaestroPanel onClose={() => setMaestro(false)} />}
 
       {toast && (
         <output className={`toast${toast.error ? " err" : ""}`} key={toast.id}>

@@ -1,4 +1,4 @@
-"""Producer turns: admit, run, stream, settle. After Accanto's services/agent.py.
+"""Maestro turns: admit, run, stream, settle. After Accanto's services/agent.py.
 
 admit() checks everything before the first byte: a browser session, the
 Workspace, the daily message cap, the User's OpenRouter key and one reply at a
@@ -35,32 +35,32 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.run import AgentRunResultEvent
 
-from palinsesto.agents.producer import (
-    ProducerDeps,
+from palinsesto.agents.maestro import (
+    MaestroDeps,
     ToolRejectedError,
     ToolSpec,
-    build_producer,
+    build_maestro,
 )
 from palinsesto.domains.candidates import short_date
 from palinsesto.repositories import desk as desk_repo
-from palinsesto.repositories import producer as repo
+from palinsesto.repositories import maestro as repo
 from palinsesto.services import model_keys
 from palinsesto.services.access import (
     AuthenticatedActor,
     RejectionError,
     owned_workspace,
 )
-from palinsesto.services.openrouter import (
-    STUB_MODEL_ID,
-    ProducerUnavailableError,
-    model_id,
-    resolve_model,
-)
-from palinsesto.services.producer import (
+from palinsesto.services.maestro import (
     RETENTION_DAYS,
     browser_only,
     memory_view,
     proposal_view,
+)
+from palinsesto.services.openrouter import (
+    STUB_MODEL_ID,
+    MaestroUnavailableError,
+    model_id,
+    resolve_model,
 )
 from palinsesto.services.spotify import spotify_turn
 from palinsesto.services.tools import CATALOG, ToolContext, call, tune
@@ -89,7 +89,7 @@ def specs() -> list[ToolSpec]:
 
 
 def session_label(on_desk, today) -> str:
-    """The open session as the Producer reads it: "Week 50" for one
+    """The open session as the Maestro reads it: "Week 50" for one
     copied from a week, else its day, such as "Monday 14 Dec"."""
     day = on_desk["starts_on"] if on_desk else today
     return (on_desk and on_desk["name"]) or f"{day:%A} {short_date(day)}"
@@ -143,7 +143,7 @@ class Run:
         self.wake = asyncio.Event()
 
 
-class ProducerTurns:
+class MaestroTurns:
     """One per application: holds the in-flight claims."""
 
     def __init__(
@@ -154,7 +154,7 @@ class ProducerTurns:
         self.sources = sources
         self.resolve_model = model_resolver
         self.in_flight: set[int] = set()
-        self.agent = build_producer(specs())
+        self.agent = build_maestro(specs())
 
     async def admit(self, actor, workspace_uuid: UUID, content: str) -> Turn:
         browser_only(actor)
@@ -199,7 +199,7 @@ class ProducerTurns:
                     403,
                 )
             self.resolve_model(self.config, key)
-        except ProducerUnavailableError as error:
+        except MaestroUnavailableError as error:
             raise RejectionError("producer_unavailable", str(error), 503) from None
         if actor.user_id in self.in_flight:
             raise RejectionError(
@@ -259,16 +259,16 @@ class ProducerTurns:
             conversation = await self._settle(turn, text, drafted)
             run.put(sse_event("done", {"conversation_id": conversation}))
             log.info(
-                "producer_turn",
+                "maestro_turn",
                 outcome="success",
                 ms=round((time.perf_counter() - started) * 1000),
                 **usage,
             )
         except TurnError as error:
-            log.warning("producer_turn", outcome="failure", code=error.code)
+            log.warning("maestro_turn", outcome="failure", code=error.code)
             run.put(sse_event("error", {"code": error.code, "message": error.message}))
         except Exception as error:
-            log.warning("producer_turn", outcome="failure", error=type(error).__name__)
+            log.warning("maestro_turn", outcome="failure", error=type(error).__name__)
             run.put(
                 sse_event(
                     "error",
@@ -292,7 +292,7 @@ class ProducerTurns:
             try:
                 result = await call(context, name, arguments)
             except RejectionError as error:
-                log.info("producer_tool", tool=name, code=error.code)
+                log.info("maestro_tool", tool=name, code=error.code)
                 run.put(sse_event("tool", {"name": name, "status": "failed"}))
                 if error.status == 401 or error.code == "workspace_not_found":
                     raise TurnError("session_expired", "Sign in again.") from None
@@ -300,7 +300,7 @@ class ProducerTurns:
                     error.code, error.message, retry=error.code in RETRYABLE
                 ) from None
             log.info(
-                "producer_tool",
+                "maestro_tool",
                 tool=name,
                 ms=round((time.perf_counter() - started) * 1000),
             )
@@ -308,7 +308,7 @@ class ProducerTurns:
             await self._announce(turn, result, drafted, run)
             return result
 
-        deps = ProducerDeps(**turn.deps, call=call_tool)
+        deps = MaestroDeps(**turn.deps, call=call_tool)
         streamed: list[str] = []
         text = None
         usage: dict = {}
@@ -347,7 +347,7 @@ class ProducerTurns:
                 "too_many_steps", "That needed too many steps. Ask something narrower."
             ) from None
         except Exception as error:
-            log.warning("producer_model_failed", error=type(error).__name__)
+            log.warning("maestro_model_failed", error=type(error).__name__)
             raise TurnError("upstream_error", "The model did not answer.") from None
         if text is None:
             raise TurnError("upstream_error", "The model did not answer.")

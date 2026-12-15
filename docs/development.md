@@ -30,7 +30,7 @@ just storybook-fe          # http://localhost:6006
 just build-storybook-fe    # static build in the frontend's storybook-static/
 ```
 
-- `Screens/Session`, `Discover`, `History`, `Library`, `Settings` and `Producer`: the whole app on the demo data, one file per screen, each in its main states. Stories ending in `Dark`, `Phone` and `PhoneDark` show the same state in the dark theme and at phone width (390 px); the toolbar's theme and viewport menus switch any other story.
+- `Screens/Session`, `Discover`, `History`, `Library`, `Settings` and `Maestro`: the whole app on the demo data, one file per screen, each in its main states. Stories ending in `Dark`, `Phone` and `PhoneDark` show the same state in the dark theme and at phone width (390 px); the toolbar's theme and viewport menus switch any other story.
 - `Screens/App`: every screen clicked through on its real routes, plus signed out, loading and failed.
 - `Screens/Spotify setup`: the setup guide not set up, with credentials entered, connected, and for each error (invalid client, localhost redirect, redirect mismatch, cancelled consent, not allowlisted, Premium lapsed, token revoked, rejected save).
 - `Screens/Library sync`: the sync panel running, waiting for Spotify, finished, carried over, rate-limited and interrupted, with the albums it imported.

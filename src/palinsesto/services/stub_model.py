@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 TOOL = re.compile(r"\[tool (\w+) (\{.*\})\]", re.DOTALL)
 FAIL = "[fail]"
-REPLY = "I'm the test Producer. Ask me for a pick."
+REPLY = "I'm the test Maestro. Ask me for a pick."
 
 
 class StubModelError(RuntimeError):

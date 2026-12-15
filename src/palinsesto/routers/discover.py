@@ -1,6 +1,6 @@
 """Discover: the waiting albums, finding more, and the owner's marks.
 
-Browser only, like the Producer pane: an API key can't read or mark them.
+Browser only, like the Maestro pane: an API key can't read or mark them.
 """
 
 from typing import Literal

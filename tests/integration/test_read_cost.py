@@ -15,7 +15,7 @@ from tests.integration.test_desk_api import run
 
 BUDGET = {
     "GET /api/auth/session": 3,
-    # A fixed read for Workspace tuning, one for the Producer's Picks and one
+    # A fixed read for Workspace tuning, one for the Maestro's Picks and one
     # for the drafted Picks in the Picks lane, regardless of size.
     "GET /desk": 15,
     # What the browser polls every few seconds while a job runs.

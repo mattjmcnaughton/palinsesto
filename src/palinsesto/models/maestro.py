@@ -1,4 +1,4 @@
-"""The Producer: Picks, proposals, memories, conversations and credentials.
+"""The Maestro: Picks, proposals, memories, conversations and credentials.
 
 Memories and conversations belong to a User; Picks and proposals to a
 Workspace, like every musical record. The owner's written guidance is the
@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.library import one_of
 
-# Who drafted a proposal or memory: the built-in Producer, or an outside agent.
+# Who drafted a proposal or memory: the built-in Maestro, or an outside agent.
 INTERFACES = ("producer", "mcp", "api")
 # Proposals can also come from the Trails job (services/trails.py, 0009).
 PROPOSAL_INTERFACES = (*INTERFACES, "trails")
@@ -117,7 +117,7 @@ model_keys = table(
     one_of("limit_reset", LIMIT_RESETS),
 )
 
-# The Monday Prep the Producer writes overnight, one per Workspace and week.
+# The Monday Prep the Maestro writes overnight, one per Workspace and week.
 # content: {currents, gold, anniversaries, picks, note}, the keys first stored;
 # built up while preparing.
 prep_sheets = table(

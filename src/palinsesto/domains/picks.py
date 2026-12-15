@@ -1,4 +1,4 @@
-"""The Picks lane: albums the owner approved from the Producer. Pure.
+"""The Picks lane: albums the owner approved from the Maestro. Pure.
 
 A Pick is a candidate until the album plays in a session on or after the day
 it was picked; a play from before the Pick doesn't count. It has no

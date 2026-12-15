@@ -19,7 +19,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, PromptedOutput
 
-from palinsesto.agents.producer import BLOCK_TAG
+from palinsesto.agents.maestro import BLOCK_TAG
 
 DISCOVER_PROMPT = """\
 You find new albums for the owner of Palinsesto. Palinsesto plans sessions of \

@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     job_stale_after: float = 600
     # How long the runner waits to try again after a pass that failed.
     job_poll_interval: float = 30
-    # The Producer (built-in agent). Each User's turns run on their own
+    # The Maestro (built-in agent). Each User's turns run on their own
     # OpenRouter key, which the operator provisions with a spend limit
     # (python -m palinsesto.model_keys) using the management key below. There
     # is no shared key. `stub` is a deterministic test model for local work.

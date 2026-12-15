@@ -2,7 +2,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 /**
- * Renders Producer replies as GitHub-flavoured Markdown, copied from Accanto. Replies can echo
+ * Renders Maestro replies as GitHub-flavoured Markdown, copied from Accanto. Replies can echo
  * text from fetched pages, album notes and Spotify, so: there is no `rehype-raw`, which leaves raw
  * HTML as literal text and never turns it into elements; images never load (their alt text shows
  * instead); and `safeUrl` keeps only http, https and mailto destinations, so any other link shows

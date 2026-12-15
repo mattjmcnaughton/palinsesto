@@ -84,8 +84,8 @@ spin_entries = table(
     ),
     UniqueConstraint("session_id", "album_id"),
 )
-# Refine: the owner's conversation with the Producer about a session's lineup,
-# kept so it survives a reload or another device. A Producer turn is written
+# Refine: the owner's conversation with the Maestro about a session's lineup,
+# kept so it survives a reload or another device. A Maestro turn is written
 # pending and filled in by a job run (services/refine.py), so a reply still
 # coming finishes without the browser.
 refine_turns = table(
@@ -96,10 +96,10 @@ refine_turns = table(
     Column("position", Integer, nullable=False),
     Column("role", String(10), nullable=False),
     Column("text", Text, nullable=False, server_default=""),
-    # pending, done or failed; only Producer turns are ever pending.
+    # pending, done or failed; only Maestro turns are ever pending.
     Column("state", String(10), nullable=False, server_default="done"),
     Column("error", String(40)),
-    # Producer turns: {base: {album_ids, opener, closer}} while pending, then
+    # Maestro turns: {base: {album_ids, opener, closer}} while pending, then
     # also album_ids, opener, closer, changes, seconds and cost_usd. Album UUIDs.
     Column("draft", JSONB),
     created_at(),

@@ -1,4 +1,4 @@
-"""The Producer's Monday prep: one model call that drafts the week's Picks.
+"""The Maestro's Monday prep: one model call that drafts the week's Picks.
 
 The prep job (services/prep.py) gathers the facts first: new releases from the
 new release scan, five-star albums coming off cooldown, anniversaries and the
@@ -16,10 +16,10 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 
-from palinsesto.agents.producer import BLOCK_TAG
+from palinsesto.agents.maestro import BLOCK_TAG
 
 PREP_PROMPT = """\
-You are the Producer of Palinsesto. Palinsesto plans sessions of whole albums \
+You are the Maestro of Palinsesto. Palinsesto plans sessions of whole albums \
 and sends each to Spotify as a playlist. It is Monday morning: prepare the week.
 
 Choose three to five albums from the numbered options for the owner to \

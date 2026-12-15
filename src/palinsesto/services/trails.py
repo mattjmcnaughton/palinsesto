@@ -24,9 +24,9 @@ from palinsesto.integrations.musicbrainz import ReleaseGroup
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.producer import proposals
+from palinsesto.models.maestro import proposals
 from palinsesto.repositories import jobs
-from palinsesto.repositories import producer as producer_repo
+from palinsesto.repositories import maestro as maestro_repo
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services import desk
 from palinsesto.services.access import RejectionError, owned_workspace
@@ -74,7 +74,7 @@ async def scene_of(sessions, workspace_id: int) -> tuple[Scene, int]:
     async with sessions() as session, session.begin():
         data = await desk.load(session, workspace_id)
         data.pop("connection", None)
-        pending = await producer_repo.proposals_of(session, workspace_id)
+        pending = await maestro_repo.proposals_of(session, workspace_id)
     domain = desk.domain(data, r.Rules())
     shown = [p["display"] for p in pending if p["tool"] == "propose_pick"]
     # A drafted Feature's albums are taken too.
@@ -246,7 +246,7 @@ class Follow:
     async def _player(self, group: ReleaseGroup, release_mbid: str) -> list[Draft]:
         people = await self.mb.players(release_mbid)
         people = [p for p in people if p.name.casefold() not in self.own][:TRIES]
-        # Players before producers: players() sorts them that way.
+        # Players before maestros: players() sorts them that way.
         for person in people:
             if person.name.casefold() in self.scene.blocked_names:
                 continue

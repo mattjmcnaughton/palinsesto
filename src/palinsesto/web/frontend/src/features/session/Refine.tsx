@@ -22,7 +22,7 @@ export const sameLineup = (a: Lineup, b?: Partial<Lineup>) =>
   a.opener === (b.opener ?? null) &&
   a.closer === (b.closer ?? null);
 
-/** One stored turn. A Producer turn is pending until its job run answers it,
+/** One stored turn. A Maestro turn is pending until its job run answers it,
  *  then carries the lineup it leaves and what changed. */
 export interface RefineTurn {
   id: string;
@@ -69,7 +69,7 @@ function latestRevision(turns: RefineTurn[], lineup: Lineup) {
   return undefined;
 }
 
-/** The open session's conversation with the Producer, kept on the server so it
+/** The open session's conversation with the Maestro, kept on the server so it
  *  survives a reload or another device, and a reply still coming shows up when
  *  the owner comes back. It fills its container and assumes no column or width. */
 export function Refine({
@@ -90,7 +90,7 @@ export function Refine({
     queryKey: key,
     queryFn: () =>
       fetchJson<RefineConversation>(`/api/workspaces/${workspaceId}/spin-session/refine`),
-    // Check back while the Producer is answering.
+    // Check back while the Maestro is answering.
     refetchInterval: (q) => (q.state.data?.turns.some((t) => t.state === "pending") ? 1500 : false),
   });
   const [message, setMessage] = useState("");
@@ -178,7 +178,7 @@ export function Refine({
           placeholder={
             turns.length ? "Why this one? Or what next" : "Less jazz, more energy after lunch"
           }
-          aria-label="Message the Producer"
+          aria-label="Message the Maestro"
           onChange={(e) => setMessage(e.target.value)}
         />
         <button type="submit" className="btn primary" disabled={busy || waiting || !message.trim()}>

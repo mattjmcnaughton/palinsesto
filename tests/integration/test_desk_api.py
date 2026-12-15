@@ -121,6 +121,14 @@ class Harness:
 
     async def provision(self):
         async with self.sessions() as db, db.begin():
+            # Each test starts with an empty queue. The runner claims any
+            # Workspace's runs, so a run another test left behind would be
+            # stepped, and its statements counted, in this one.
+            await db.execute(
+                update(job_runs)
+                .where(job_runs.c.state.in_(["queued", "running"]))
+                .values(state="cancelled", claimed_at=None, finished_at=func.now())
+            )
             await provision(db, self.oidc.issuer, "synthetic-user")
 
     async def sign_in(self):

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Cover } from "../../components/Cover";
-import { fetchJson } from "../../lib/api";
+import { ApiError, fetchJson } from "../../lib/api";
 import { type JobRun, artistNames, genreColor, genreName } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import "./discover.css";
@@ -105,35 +105,55 @@ function UpNext() {
 
 /** New albums one at a time: Interested puts it Up next, Not for me passes. */
 export function DiscoverView() {
-  const { workspaceId, act, call, busy } = useStore();
+  const { workspaceId, act, call, busy, say } = useStore();
   const client = useQueryClient();
   const key = ["discover", workspaceId];
+  const base = `/api/workspaces/${workspaceId}`;
   const query = useQuery({
     queryKey: key,
-    queryFn: () => fetchJson<Discover>(`/api/workspaces/${workspaceId}/discover`),
+    queryFn: () => fetchJson<Discover>(`${base}/discover`),
     refetchInterval: (q) =>
       q.state.data?.run && ["queued", "running"].includes(q.state.data.run.state) ? 3000 : false,
   });
   const [last, setLast] = useState<{ card: DiscoverCard; decision: Decision } | null>(null);
+  // Albums decided here stay hidden, so a read the batch's polling started
+  // before the decision landed cannot bring one back.
+  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
+  const mark = (id: string, on: boolean) =>
+    setDecided((ids) => {
+      const next = new Set(ids);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  // Saving Looking for leaves the buttons enabled; Find waits for it instead.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const data = query.data;
-  const card = data?.waiting[0];
+  const waiting = data?.waiting.filter((c) => !decided.has(c.id)) ?? [];
+  const card = waiting[0];
   const finding = !!data?.run && ["queued", "running"].includes(data.run.state);
   const failed = data?.run?.state === "failed";
 
   const decide = async (decision: Decision) => {
     if (!card || busy) return;
     // Show the next album at once; the server's answer follows.
-    client.setQueryData<Discover>(key, (d) => d && { ...d, waiting: d.waiting.slice(1) });
+    mark(card.id, true);
     const ok =
       decision === "interested"
         ? await act("POST", `/discover/${card.id}`, { decision })
         : !!(await call("POST", `/discover/${card.id}`, { decision }));
     if (ok) setLast({ card, decision });
-    else void client.invalidateQueries({ queryKey: key });
+    else {
+      mark(card.id, false);
+      void client.invalidateQueries({ queryKey: key });
+    }
   };
   const undo = async () => {
     if (!last) return;
     if (await act("POST", `/discover/${last.card.id}/undo`)) {
+      // A read started before the undo would hide the album again.
+      await client.cancelQueries({ queryKey: key });
+      mark(last.card.id, false);
       client.setQueryData<Discover>(
         key,
         (d) =>
@@ -142,11 +162,17 @@ export function DiscoverView() {
       setLast(null);
     }
   };
-  const guide = async (guidance: string) => {
-    const saved = await call<Discover>("PUT", "/discover/guidance", { guidance });
-    if (saved) client.setQueryData<Discover>(key, (d) => d && { ...d, guidance: saved.guidance });
+  const guide = (guidance: string) => {
+    saving.current = fetchJson<Discover>(`${base}/discover/guidance`, {
+      method: "PUT",
+      body: JSON.stringify({ guidance }),
+    }).then(
+      (saved) => client.setQueryData<Discover>(key, (d) => d && { ...d, guidance: saved.guidance }),
+      (error) => say(error instanceof ApiError ? error.message : "Something went wrong.", true),
+    );
   };
   const find = async () => {
+    await saving.current;
     const found = await call<Discover>("POST", "/discover");
     if (found) client.setQueryData(key, found);
   };
@@ -177,7 +203,7 @@ export function DiscoverView() {
           key={card.id}
           aria-label={`${card.artists[0]}, ${card.title}`}
         >
-          <p className="disc-count dim">{data.waiting.length} waiting</p>
+          <p className="disc-count dim">{waiting.length} waiting</p>
           <Cover album={{ id: card.id, image_url: card.image_url }} className="disc-cover" />
           <h2>
             <span className="disc-artist">{card.artists.join(", ")}</span>
@@ -241,7 +267,7 @@ export function DiscoverView() {
           <span />
         )}
         {card &&
-          data.waiting.length < 12 &&
+          waiting.length < 12 &&
           (finding ? (
             <span className="dim">Finding more…</span>
           ) : (

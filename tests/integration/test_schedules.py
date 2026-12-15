@@ -28,6 +28,41 @@ def on(days: int) -> str:
     return (MONDAY + timedelta(days=days)).isoformat()
 
 
+def test_a_failed_scheduled_send_leaves_its_playlist_for_the_owners_send():
+    async def scenario(h):
+        await library(h)
+        scheduler = schedules_for(h.app)
+        await h.call("PUT", "/schedules/daily_mix", json=NEW_SESSION)
+        try:
+            await scheduler.tick(MONDAY_630)
+            await h.run_jobs()
+            # Spotify creates the playlist, then refuses its tracks.
+            h.spotify.item_writes_left = 0
+            assert await scheduler.tick(MONDAY_630 + 3 * HOURS) == 1
+            desk = await h.run_jobs()
+            ran = (await h.call("GET", "/schedules"))["schedules"][0]["last"]
+            assert ran["outcome"] == "failed"
+            assert ran["error"] == "spotify_unavailable"
+            assert desk["spin_sessions"][-1]["sent"] is None
+            [key] = h.spotify.playlists
+            # It is not retried on its own the same morning.
+            assert await scheduler.tick(MONDAY_630 + 3 * HOURS + HOURS / 2) == 0
+
+            h.spotify.item_writes_left = None
+            desk = await h.call("POST", "/spotify/send")
+            monday = desk["spin_sessions"][-1]
+            assert monday["sent"]["playlist_ref"] == f"spotify:playlist:{key}"
+            assert list(h.spotify.playlists) == [key]
+            assert len(h.spotify.playlists[key]["items"]) == monday["sent"]["tracks"]
+        finally:
+            # Other tests share the database and tick every Workspace.
+            await h.call(
+                "PUT", "/schedules/daily_mix", json={**NEW_SESSION, "enabled": False}
+            )
+
+    run(scenario)
+
+
 def test_a_scheduled_session_is_generated_then_sent_once():
     async def scenario(h):
         albums = await library(h)

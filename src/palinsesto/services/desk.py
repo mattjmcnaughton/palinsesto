@@ -7,6 +7,7 @@ desk again, so the browser never reconciles partial state.
 import asyncio
 from dataclasses import asdict, fields
 from datetime import UTC, date, datetime
+from typing import NoReturn
 from uuid import UUID
 
 from sqlalchemy import (
@@ -47,7 +48,7 @@ from palinsesto.services.access import (
     owned_workspace,
 )
 from palinsesto.services.sources import TAG_KIND
-from palinsesto.services.spotify import SYNC_KIND, needs_reconnect
+from palinsesto.services.spotify import SYNC_KIND, UnfinishedSendError, needs_reconnect
 
 # The `workspace.policy` column keeps the keys it was first written with. This
 # is the one place they meet the names the rest of the code and the API use.
@@ -368,13 +369,34 @@ async def renumber(session, ordered_ids: list[int]) -> None:
 
 
 async def send(session, actor, workspace_uuid, spotify):
+    try:
+        async with session.begin():
+            workspace = await owned_workspace(session, actor, workspace_uuid)
+
+            async def to_spotify(*args):
+                return await spotify.send(actor, workspace_uuid, *args)
+
+            await deliver(session, workspace, to_spotify)
+    except UnfinishedSendError as unfinished:
+        await keep_playlist(session, workspace["id"], unfinished)
+
+
+async def keep_playlist(
+    session, workspace_id: int, unfinished: UnfinishedSendError
+) -> NoReturn:
+    """After a Send failed past creating its playlist and its transaction rolled
+    back, keep that playlist on the open session so the next Send fills it,
+    leaving `sent` as it was. Then raise the Send's error."""
     async with session.begin():
-        workspace = await owned_workspace(session, actor, workspace_uuid)
-
-        async def to_spotify(*args):
-            return await spotify.send(actor, workspace_uuid, *args)
-
-        await deliver(session, workspace, to_spotify)
+        await session.execute(
+            update(spin_sessions)
+            .where(
+                spin_sessions.c.workspace_id == workspace_id,
+                spin_sessions.c.closed_at.is_(None),
+            )
+            .values(playlist_ref=unfinished.playlist)
+        )
+    raise unfinished.error from None
 
 
 async def deliver(session, workspace, send) -> int:
@@ -442,7 +464,8 @@ async def deliver(session, workspace, send) -> int:
     day, name = on_desk["starts_on"], on_desk["name"]
     tune, stored, _ = await repo.settings(session, workspace["id"])
     cover = await asyncio.to_thread(session_cover, day, slots, tune["hours"], name)
-    previous = (on_desk["sent"] or {}).get("playlist_ref")
+    # Sessions sent before playlist_ref existed keep theirs only in `sent`.
+    previous = on_desk["playlist_ref"] or (on_desk["sent"] or {}).get("playlist_ref")
     playlist, tracks = await send(
         playlist_name(session_template(stored), day),
         description(day, slots, on_desk["brief"], name),
@@ -456,6 +479,7 @@ async def deliver(session, workspace, send) -> int:
         .where(spin_sessions.c.id == on_desk["id"])
         .values(
             finalized_at=on_desk["finalized_at"] or now,
+            playlist_ref=playlist,
             sent={
                 "at": now.isoformat(),
                 "service": "spotify",

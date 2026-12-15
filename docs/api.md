@@ -65,7 +65,7 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | DELETE | `/spotify/sync` | Stop the active sync; albums it imported stay |
 | POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_library` |
 | POST | `/spotify/import` | `{ref, add}`: put the album in the Library, and add it to the open session |
-| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the playlist's description and cover |
+| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the playlist's description and cover. A failure after the playlist exists records no `sent`; the next send fills that playlist |
 | DELETE | `/spotify` | Forget the credentials and token; the Library and links stay |
 
 ## Sources

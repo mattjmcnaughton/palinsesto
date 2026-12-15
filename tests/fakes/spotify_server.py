@@ -145,6 +145,9 @@ class FakeSpotify:
         self.rate_limited = 0
         # The Retry-After header sent with each 429, in seconds.
         self.retry_after = "0"
+        # When set, write a playlist's items this many more times, then answer
+        # 503, as when Spotify fails between the batches of one Send.
+        self.item_writes_left: int | None = None
         # Web API requests served (or refused) per path, for request budgets.
         self.calls: Counter[str] = Counter()
         # When each saved album was saved; set the first time it is listed.
@@ -460,6 +463,10 @@ class FakeSpotify:
         uris = (await request.json())["uris"]
         if len(uris) > 100:
             return error(400, "Too many items")
+        if self.item_writes_left is not None:
+            if not self.item_writes_left:
+                return error(503, "Service unavailable")
+            self.item_writes_left -= 1
         playlist["items"] = (
             uris if request.method == "PUT" else playlist["items"] + uris
         )

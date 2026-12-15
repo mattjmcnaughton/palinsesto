@@ -34,6 +34,9 @@ spin_sessions = table(
     Column("finalized_at", DateTime(timezone=True)),
     # The last send: {at, service, playlist_ref, album_ids, tracks}.
     Column("sent", JSONB),
+    # The Spotify playlist Sends fill. Kept even when a Send fails after
+    # creating it, so the next Send fills it instead of creating another.
+    Column("playlist_ref", Text),
     # Album UUIDs skipped for this session only.
     Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
     Column("brief", Text, nullable=False, server_default=""),

@@ -44,7 +44,12 @@ from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.jobs import Step, StepError
 from palinsesto.services.producer import browser_only
 from palinsesto.services.sources import TAG_KIND
-from palinsesto.services.spotify import SYNC_KIND, connection_of, needs_reconnect
+from palinsesto.services.spotify import (
+    SYNC_KIND,
+    UnfinishedSendError,
+    connection_of,
+    needs_reconnect,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -435,15 +440,19 @@ class Schedules:
         async def send(*args):
             return await spotify.send_for(workspace_id, *args)
 
-        async with self.sessions() as session, session.begin():
-            locked = await self._lock(session, workspace_id)
-            if not current["finalized"]:
-                pins = {"opener": opener, "closer": closer}
-                slots = {k: v and UUID(v) for k, v in pins.items()}
-                await desk_service.set_order([UUID(i) for i in ids], slots)(
-                    session, locked
-                )
-            tracks = await desk_service.deliver(session, locked, send)
+        try:
+            async with self.sessions() as session, session.begin():
+                locked = await self._lock(session, workspace_id)
+                if not current["finalized"]:
+                    pins = {"opener": opener, "closer": closer}
+                    slots = {k: v and UUID(v) for k, v in pins.items()}
+                    await desk_service.set_order([UUID(i) for i in ids], slots)(
+                        session, locked
+                    )
+                tracks = await desk_service.deliver(session, locked, send)
+        except UnfinishedSendError as unfinished:
+            async with self.sessions() as session:
+                await desk_service.keep_playlist(session, workspace_id, unfinished)
         seconds = sum(desk.albums[i].seconds for i in ids)
         await self._finish(
             workspace_id,

@@ -596,7 +596,12 @@ class SpotifyConnection:
             playlist = await self._call(
                 workspace, api.create_playlist(name, description)
             )
-        await self._call(workspace, api.replace_playlist(playlist, tracks))
+        try:
+            await self._call(workspace, api.replace_playlist(playlist, tracks))
+        except RejectionError as error:
+            if previous:
+                raise
+            raise UnfinishedSendError(playlist, error) from None
         async with self.sessions() as session:
             row = await require_connection(session, workspace["id"])
         # A grant from before covers sends without one until the owner reconnects.
@@ -607,6 +612,16 @@ class SpotifyConnection:
                 # The tracks are already in; a missing cover is not worth failing for.
                 log.warning("spotify_cover_failed", code=error.code)
         return playlist, len(tracks)
+
+
+class UnfinishedSendError(Exception):
+    """A Send that failed after creating its playlist. Carries the playlist so
+    the caller can keep it once its transaction has rolled back, and the error
+    to raise after that."""
+
+    def __init__(self, playlist: str, error: RejectionError):
+        self.playlist, self.error = playlist, error
+        super().__init__(error.message)
 
 
 async def album_uuid(session, album_id) -> UUID:
@@ -1281,11 +1296,11 @@ async def imported_by(session, workspace_id: int, before: int | None, limit: int
 
 
 async def sent_playlist_ids(session, workspace_id) -> set[str]:
-    """IDs of every playlist Palinsesto created for this Workspace's sessions."""
-    sent = await session.scalars(
-        select(spin_sessions.c.sent["playlist_ref"].astext).where(
-            spin_sessions.c.workspace_id == workspace_id,
-            spin_sessions.c.sent.is_not(None),
-        )
+    """IDs of every playlist Palinsesto created for this Workspace's sessions,
+    including one a Send left unfinished."""
+    rows = await session.execute(
+        select(
+            spin_sessions.c.playlist_ref, spin_sessions.c.sent["playlist_ref"].astext
+        ).where(spin_sessions.c.workspace_id == workspace_id)
     )
-    return {spotify_id(ref) for ref in sent if ref}
+    return {spotify_id(ref) for row in rows for ref in row if ref}

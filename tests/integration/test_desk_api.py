@@ -867,6 +867,57 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
     run(scenario)
 
 
+def test_a_send_that_fails_partway_fills_the_same_playlist_next_time():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        fake = h.spotify
+        suite = spotify.album_object(
+            "Synthetic Long Suite", ["Iris Fallow"], "2018-04-20", [60] * 130, "501"
+        )
+        fake.albums[suite["id"]] = suite
+        for query in ("long suite", "night ferry"):
+            found = await h.call("POST", "/spotify/search", json={"q": query})
+            desk = await h.call(
+                "POST", "/spotify/import", json={"ref": found[0]["ref"], "add": True}
+            )
+        titles = [
+            desk["albums"][e["album_id"]]["title"]
+            for e in desk["spin_sessions"][-1]["entries"]
+        ]
+        expected = [
+            t["uri"]
+            for title in titles
+            for t in spotify.tracks_of(fake.by_title(title))
+        ]
+        assert len(expected) == 134
+
+        # Spotify takes the first 100 tracks, then fails the second batch.
+        fake.item_writes_left = 1
+        refused = await h.call("POST", "/spotify/send", status=502)
+        assert refused["detail"]["code"] == "spotify_unavailable"
+        [(key, partial)] = fake.playlists.items()
+        assert partial["items"] == expected[:100]
+        on_desk = (await h.call("GET", "/desk"))["spin_sessions"][-1]
+        # Not sent, and the lineup is still the owner's to change.
+        assert on_desk["sent"] is None and not on_desk["finalized"]
+
+        # Sending again fills that playlist instead of creating another.
+        fake.item_writes_left = None
+        fake.calls.clear()
+        desk = await h.call("POST", "/spotify/send")
+        sent = desk["spin_sessions"][-1]["sent"]
+        assert sent["playlist_ref"] == f"spotify:playlist:{key}"
+        assert list(fake.playlists) == [key]
+        assert fake.playlists[key]["items"] == expected and sent["tracks"] == 134
+        assert "cover" in fake.playlists[key]
+        assert fake.calls["/me/playlists"] == 0
+
+    run(scenario)
+
+
 def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
     monkeypatch.setattr("palinsesto.services.spotify.SPOTIFY_ALBUMS_PER_RUN", 1)
 

@@ -63,16 +63,10 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
-.rate-card[data-verdict="favourite"] {
-  border-color: var(--warn);
+.rate-card[data-rated="stars"] {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--rule));
 }
-.rate-card[data-verdict="keep"] {
-  border-color: var(--ok);
-}
-.rate-card[data-verdict="neutral"] {
-  border-color: var(--muted, var(--dim));
-}
-.rate-card[data-verdict="not_for_me"] {
+.rate-card[data-rated="missed"] > :not(.star-keys, .rate-note) {
   opacity: 0.72;
 }
 .rate-cover {
@@ -86,19 +80,26 @@
   align-content: start;
   gap: 3px;
 }
-.rate-what .t {
-  display: grid;
+.rate-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-size: 15px;
   line-height: 1.25;
 }
-.rate-what .t span,
-.rate-what .t em {
+.rate-by > span:first-child,
+.rate-what .t {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rate-what .t em {
-  font-style: normal;
+.rate-by .artist-marks {
+  margin-left: auto;
+}
+.rate-what .t {
+  font-size: 15px;
+  line-height: 1.25;
   font-weight: 600;
 }
 .rate-meta,
@@ -113,51 +114,8 @@
   border-radius: 50%;
   margin-right: 6px;
 }
-.rate-keys {
+.rate-card .star-keys {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.rate-keys button {
-  min-height: 44px;
-  padding: 4px 6px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  background: var(--well);
-  color: var(--ink);
-  font: 500 14px / 1.15 var(--sans);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.rate-keys button[aria-pressed="true"] {
-  color: var(--well);
-  font-weight: 600;
-}
-.rate-keys .favourite[aria-pressed="true"] {
-  background: var(--warn);
-  border-color: var(--warn);
-}
-.rate-keys .keep[aria-pressed="true"] {
-  background: var(--ok);
-  border-color: var(--ok);
-}
-.rate-keys .neutral[aria-pressed="true"] {
-  background: var(--muted, var(--dim));
-  border-color: var(--muted, var(--dim));
-}
-.rate-keys .not_for_me[aria-pressed="true"] {
-  background: var(--error);
-  border-color: var(--error);
-}
-@media (hover: hover) {
-  .rate-keys button:hover {
-    border-color: var(--muted);
-  }
 }
 .rate-note {
   grid-column: 1 / -1;

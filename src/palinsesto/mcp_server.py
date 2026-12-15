@@ -30,8 +30,8 @@ playlist. These tools read the open session, the Library and the owner's \
 taste, and propose changes for the person who connected you with an API key.
 
 - read_taste first when picking music: it has the owner's guidance, Tune \
-settings, approved memories, and facts from the history (favourites, kept \
-artists and Not for me artists).
+settings, approved memories, and facts from the history (five-star albums, \
+favourite artists and blocked artists).
 - propose_pick, propose_feature, propose_genre and propose_memory change \
 nothing. Each drafts a proposal the owner applies or dismisses in Palinsesto. \
 Say so; never claim you added or remembered anything.

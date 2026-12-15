@@ -31,6 +31,7 @@ from palinsesto.models.connections import connections
 from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.library import albums
 from palinsesto.models.producer import proposals
+from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
 from palinsesto.routers.discover import discover_for
@@ -506,27 +507,24 @@ def test_programming_a_session_from_spotify_to_the_history():
         assert resynced["sync"]["counts"]["imported"] == 0
         assert "Saltmarsh" not in {a["title"] for a in resynced["albums"].values()}
 
-        # A verdict belongs on a closed session.
+        # Stars belong on a closed session.
         session_id = desk["open_spin_session_id"]
         entry = f"/spin-sessions/{session_id}/entries/{ferry}"
-        await h.call("PATCH", entry, status=409, json={"verdict": "favourite"})
+        await h.call("PATCH", entry, status=409, json={"stars": 5})
         desk = await h.call("POST", "/spin-session/next")
         assert desk["open_spin_session_id"] != session_id
         # With no schedule, the next session is the day after.
         assert desk["spin_sessions"][-1]["starts_on"] > day.date().isoformat()
-        # Neutral is a verdict too; Favourite replaces it below.
-        desk = await h.call("PATCH", entry, json={"verdict": "neutral"})
+        desk = await h.call("PATCH", entry, json={"stars": 3})
         closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
-        assert closed["entries"][1]["verdict"] == "neutral"
-        desk = await h.call(
-            "PATCH", entry, json={"verdict": "favourite", "note": "Loud."}
-        )
+        assert closed["entries"][1]["stars"] == 3
+        desk = await h.call("PATCH", entry, json={"stars": 5, "note": "Loud."})
         closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
-        assert (closed["entries"][1]["verdict"], closed["entries"][1]["note"]) == (
-            "favourite",
+        assert (closed["entries"][1]["stars"], closed["entries"][1]["note"]) == (
+            5,
             "Loud.",
         )
-        # The new session starts empty and Night Ferry waits out its Favourite cooldown.
+        # The new session starts empty and Night Ferry waits out its cooldown.
         assert desk["spin_sessions"][-1]["entries"] == []
         assert ferry not in {c["album_id"] for c in desk["candidates"]}
         await h.call("POST", "/spin-session/next", status=409)
@@ -551,6 +549,74 @@ def test_programming_a_session_from_spotify_to_the_history():
     run(scenario)
 
 
+def test_old_verdicts_still_count_beside_stars_marks_and_missed():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        titles = ("Tidal Lamps", "Low Orbit", "Paper Harbour", "Night Ferry")
+        h.spotify.saved = [h.spotify.by_title(t)["id"] for t in titles]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        lamps, orbit, ferry = ids["Tidal Lamps"], ids["Low Orbit"], ids["Night Ferry"]
+        vane = desk["albums"][lamps]["artist_ids"][0]
+        played = desk["open_spin_session_id"]
+        for album in (lamps, ferry):
+            await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        await h.call("POST", "/spin-session/next")
+        # Rated Not for me before stars existed.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(spin_entries)
+                .where(
+                    spin_entries.c.album_id
+                    == select(albums.c.id).where(albums.c.uuid == UUID(lamps))
+                )
+                .values(verdict="not_for_me")
+            )
+
+        def entry(desk, album):
+            session = next(w for w in desk["spin_sessions"] if w["id"] == played)
+            return next(e for e in session["entries"] if e["album_id"] == album)
+
+        def offered(desk):
+            return {c["album_id"] for c in desk["candidates"]}
+
+        desk = await h.call("GET", "/desk")
+        assert entry(desk, lamps)["stars"] == 1
+        assert desk["artists"][vane]["mark"] == "blocked"
+        # New stars replace the verdict, and Marisol Vane stays blocked.
+        path = f"/spin-sessions/{played}/entries/{lamps}"
+        desk = await h.call("PATCH", path, json={"stars": 4})
+        assert entry(desk, lamps)["stars"] == 4
+        desk = await h.call("PATCH", path, json={"clear_rating": True})
+        assert entry(desk, lamps)["stars"] is None
+        assert desk["artists"][vane]["mark"] == "blocked"
+        # Missed yesterday: Night Ferry goes Up next, so Generate puts it first.
+        path = f"/spin-sessions/{played}/entries/{ferry}"
+        desk = await h.call("PATCH", path, json={"missed": True})
+        assert (entry(desk, ferry)["stars"], entry(desk, ferry)["missed"]) == (
+            None,
+            True,
+        )
+        assert desk["up_next"] == [ferry]
+        desk = await h.call("POST", "/spin-session/generate")
+        lineup = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+        # Low Orbit's artist is blocked; Tidal Lamps played yesterday.
+        assert lineup == [ferry, ids["Paper Harbour"]]
+        assert desk["up_next"] == []
+        # Favourited by hand, Marisol Vane's unplayed album comes back.
+        desk = await h.call("PUT", f"/artists/{vane}/mark", json={"mark": "favourite"})
+        lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}
+        assert lanes[orbit] == "kept_artist"
+        desk = await h.call("PUT", f"/artists/{vane}/mark", json={"mark": None})
+        assert desk["artists"][vane]["mark"] is None
+
+    run(scenario)
+
+
 def test_rules_validation():
     async def scenario(h):
         await h.provision()
@@ -558,7 +624,7 @@ def test_rules_validation():
         rules = (await h.call("GET", "/desk"))["rules"]
         desk = await h.call("PUT", "/rules", json={**rules, "min_favourites": 3})
         assert desk["rules"]["min_favourites"] == 3
-        assert any(c["label"] == "At least 3 favourites" for c in desk["checks"])
+        assert any(c["label"] == "At least 3 five-star albums" for c in desk["checks"])
         refused = await h.call(
             "PUT", "/rules", status=422, json={**rules, "min_hours": 9}
         )

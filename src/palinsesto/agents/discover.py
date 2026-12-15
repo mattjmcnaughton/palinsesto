@@ -1,7 +1,7 @@
 """Discover's web search: one model request that finds new albums online.
 
 The Discover job (services/discover.py) hands this agent what the owner likes
-(Favourite and Keep albums, albums marked Interested), what they passed on, their
+(albums at four or five stars, albums marked Interested), what they passed on, their
 guidance and brief, and what they ask Discover for. The agent searches the web
 through OpenRouter's Exa engine (at most three searches,
 services/openrouter.DISCOVER_TOOLS) for albums first released in the last year,
@@ -36,7 +36,7 @@ Answer with up to eight albums you found on a page. For each: the main \
 artist, the album title, its year, one sentence on why it fits that names the \
 page's publication and ties it to an album the owner liked, such as \
 "The Quietus calls it spiritual jazz with strings, like Paper Harbour, which \
-you marked Favourite.", the publication's name, and the page URL. Only use URLs \
+you gave five stars.", the publication's name, and the page URL. Only use URLs \
 from your search results.
 
 Only when there is an <ask>: set from_year and to_year to the years it names, \

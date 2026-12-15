@@ -134,8 +134,10 @@ async def load(session, workspace_id: int) -> dict:
         return linked.get((column, key), [])
 
     credited: dict[int, list[str]] = {}
+    credited_ids: dict[int, list[int]] = {}
     for c in credit_rows:
         credited.setdefault(c["album_id"], []).append(artist_uuid[c["artist_id"]])
+        credited_ids.setdefault(c["album_id"], []).append(c["artist_id"])
 
     # The open session last; the history in the order played before it.
     session_rows = await rows(
@@ -158,6 +160,9 @@ async def load(session, workspace_id: int) -> dict:
     entries_by_session: dict[int, list] = {}
     for e in entry_rows:
         entries_by_session.setdefault(e["session_id"], []).append(e)
+    marks = artist_marks(
+        artist_rows, session_rows, entries_by_session, credited_ids, time_zone
+    )
     connection = (
         (
             await session.execute(
@@ -176,6 +181,7 @@ async def load(session, workspace_id: int) -> dict:
                 "id": artist_uuid[r["id"]],
                 "name": r["name"],
                 "links": links_of("artist_id", r["id"]),
+                **marks[r["id"]],
             }
             for r in artist_rows
         },
@@ -208,6 +214,47 @@ async def load(session, workspace_id: int) -> dict:
     }
 
 
+# Verdicts from before stars, read as stars; the album's own stars win.
+VERDICT_STARS = {"favourite": 5, "keep": 4, "neutral": 3, "not_for_me": 1}
+# What a verdict from before stars said about the artist. Neutral said nothing.
+VERDICT_MARKS = {"favourite": None, "keep": "favourite", "not_for_me": "blocked"}
+
+
+def stars_of(entry) -> int | None:
+    if entry["stars"] is not None or entry["missed"]:
+        return entry["stars"]
+    return VERDICT_STARS.get(entry["verdict"])
+
+
+def artist_marks(
+    artist_rows, session_rows, entries_by_session, credited, time_zone: str
+) -> dict:
+    """Each artist's mark and the day it was set. One the owner set stands;
+    otherwise the artist's latest verdict from before stars, Neutral aside, so
+    an artist rated Not for me stays blocked and a kept one stays a favourite."""
+    legacy: dict[int, tuple[str | None, str]] = {}
+    for w in sorted(
+        (w for w in session_rows if w["closed_at"] is not None),
+        key=lambda w: (w["starts_on"], w["id"]),
+    ):
+        for e in entries_by_session.get(w["id"], ()):
+            if e["verdict"] in VERDICT_MARKS:
+                for artist in credited.get(e["album_id"], ()):
+                    legacy[artist] = (
+                        VERDICT_MARKS[e["verdict"]],
+                        w["starts_on"].isoformat(),
+                    )
+    marks = {}
+    for r in artist_rows:
+        if r["marked_at"] is not None:
+            mark = r["mark"]
+            on = today_in(time_zone, r["marked_at"]).isoformat()
+        else:
+            mark, on = legacy.get(r["id"], (None, None))
+        marks[r["id"]] = {"mark": mark, "marked_on": on if mark else None}
+    return marks
+
+
 def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
     """A session as `load` shows it, from its row and its entry rows in order."""
     return {
@@ -225,7 +272,8 @@ def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
                 "album_id": album_uuid[e["album_id"]],
                 "lane": e["lane"],
                 "reason": e["reason"],
-                "verdict": e["verdict"],
+                "stars": stars_of(e),
+                "missed": e["missed"],
                 "note": e["note"],
                 "feature": e["feature"],
             }

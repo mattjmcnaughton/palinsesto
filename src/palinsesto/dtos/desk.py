@@ -9,7 +9,7 @@ from palinsesto.domains.playlist_names import TEMPLATE_LIMIT, has_token
 
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
-Verdict = Literal["favourite", "keep", "neutral", "not_for_me"]
+ArtistMark = Literal["favourite", "blocked"]
 
 
 class AlbumRef(BaseModel):
@@ -118,9 +118,17 @@ class MoveInput(BaseModel):
 
 
 class EntryInput(BaseModel):
-    verdict: Verdict | None = None
+    stars: int | None = Field(default=None, ge=1, le=5)
+    # The owner didn't get to it: it goes back to Up next.
+    missed: bool = False
+    # Clear the stars or Missed.
+    clear_rating: bool = False
     note: str | None = Field(default=None, max_length=2000)
-    clear_verdict: bool = False
+
+
+class MarkInput(BaseModel):
+    # None clears the mark.
+    mark: ArtistMark | None
 
 
 class AlbumInput(BaseModel):

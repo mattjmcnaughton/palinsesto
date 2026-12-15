@@ -4,6 +4,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Date,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -29,7 +30,12 @@ artists = table(
     "artist",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False, index=True),
     Column("name", String(300), nullable=False),
+    # The owner's mark: favourite or blocked. Never set, the artist's latest
+    # verdict from before stars stands (repositories/desk.load).
+    Column("mark", String(20)),
+    Column("marked_at", DateTime(timezone=True)),
     created_at(),
+    CheckConstraint("mark IN ('favourite', 'blocked')", name="artist_mark_check"),
 )
 albums = table(
     "album",

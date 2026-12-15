@@ -497,7 +497,7 @@ const day = (iso: string) =>
     day: "numeric",
   });
 
-/** Monday's prep: new releases, Favourites coming back, anniversaries, proposed Picks. */
+/** Monday's prep: new releases, five-star albums coming back, anniversaries, proposed Picks. */
 function PrepView({ base, overview }: { base: string; overview?: Overview }) {
   const { desk, workspaceId, say } = useStore();
   const client = useQueryClient();
@@ -597,7 +597,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                 ))}
               </section>
               <section className="producer-sec">
-                <h3>Favourites coming back</h3>
+                <h3>Five stars coming back</h3>
                 {sheet.favourites.length === 0 && <p className="producer-hint">None this week.</p>}
                 {sheet.favourites.map(
                   (g) =>

@@ -1,4 +1,4 @@
-"""The desk: the Library, spin sessions, entries, verdicts and rules of one Workspace.
+"""The desk: the Library, spin sessions, entries, stars and rules of one Workspace.
 
 Every write locks the Workspace row, applies one change, and returns the whole
 desk again, so the browser never reconciles partial state.
@@ -6,7 +6,7 @@ desk again, so the browser never reconciles partial state.
 
 import asyncio
 from dataclasses import asdict, fields
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import NoReturn
 from uuid import UUID
 
@@ -95,7 +95,9 @@ def domain(data: dict, rules: r.Rules) -> r.Desk:
                 w["id"],
                 date.fromisoformat(w["starts_on"]),
                 tuple(
-                    r.Entry(e["album_id"], e["lane"], e["reason"], e["verdict"])
+                    r.Entry(
+                        e["album_id"], e["lane"], e["reason"], e["stars"], e["missed"]
+                    )
                     for e in w["entries"]
                 ),
                 w["closed"],
@@ -104,6 +106,11 @@ def domain(data: dict, rules: r.Rules) -> r.Desk:
             for w in data["spin_sessions"]
         ),
         rules=rules,
+        marks={
+            k: r.ArtistMark(v["mark"], date.fromisoformat(v["marked_on"]))
+            for k, v in data["artists"].items()
+            if v["mark"]
+        },
     )
 
 
@@ -264,17 +271,28 @@ async def load(session, workspace_id: int) -> dict:
 
 
 def up_next_of(data: dict) -> list[str]:
-    """Up next, oldest first: Picks marked for the next lineup whose album is
-    held and on no lineup yet. Removed from a lineup before it plays, an album
-    comes back."""
+    """Up next, oldest first: albums marked Missed in their latest session,
+    then Picks marked for the next lineup whose album is held and on no lineup
+    yet. Removed from a lineup before it plays, an album comes back."""
     placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
-    return [
+    latest = {
+        e["album_id"]: e["missed"] and s["closed"]
+        for s in data["spin_sessions"]
+        for e in s["entries"]
+    }
+    blocked = {k for k, a in data["artists"].items() if a["mark"] == "blocked"}
+    missed = [k for k, m in latest.items() if m]
+    picked = [
         x["album_id"]
         for x in reversed(data["picks"])
-        if x["up_next"]
-        and x["album_id"] in data["albums"]
-        and not data["albums"][x["album_id"]]["kicked"]
-        and x["album_id"] not in placed
+        if x["up_next"] and x["album_id"] not in placed
+    ]
+    return [
+        k
+        for k in dict.fromkeys(missed + picked)
+        if k in data["albums"]
+        and not data["albums"][k]["kicked"]
+        and not blocked & set(data["albums"][k]["artist_ids"])
     ]
 
 
@@ -889,25 +907,82 @@ def set_brief(brief: str):
 
 
 def mark_entry(session_uuid: UUID, album_uuid: UUID, values: dict):
-    """Set a verdict or note on an entry in any session."""
+    """Set stars, Missed or a note on an entry in any session. Stars and Missed
+    go on closed sessions only.
+
+    Rating an entry that still has a verdict from before stars replaces the
+    verdict, so its artists' marks are pinned first: a blocked artist stays
+    blocked whatever the album now gets."""
 
     async def change(session, workspace):
         found = await session_or_404(session, workspace["id"], session_uuid)
         album = await album_or_404(session, workspace["id"], album_uuid)
-        if "verdict" in values and found["closed_at"] is None:
+        rating = "stars" in values
+        if rating and found["closed_at"] is None:
             raise RejectionError(
-                "session_open", "Verdicts go on sessions once they close.", 409
+                "session_open", "Stars go on sessions once they close.", 409
             )
+        where = (
+            spin_entries.c.session_id == found["id"],
+            spin_entries.c.album_id == album,
+        )
+        verdict = (
+            await session.execute(select(spin_entries.c.verdict).where(*where))
+        ).first()
+        if verdict is None:
+            raise not_found("entry")
+        written = values
+        if rating and verdict[0]:
+            await pin_marks(session, workspace, album)
+            written = {**values, "verdict": None}
+        if written:
+            await session.execute(update(spin_entries).where(*where).values(**written))
+
+    return change
+
+
+async def pin_marks(session, workspace, album: int) -> None:
+    """Store the marks the album's unmarked artists have from old verdicts."""
+    unmarked = (
+        await session.execute(
+            select(artists.c.id, artists.c.uuid)
+            .join(album_artists, album_artists.c.artist_id == artists.c.id)
+            .where(album_artists.c.album_id == album, artists.c.marked_at.is_(None))
+        )
+    ).all()
+    if not unmarked:
+        return
+    marks = (await repo.load(session, workspace["id"]))["artists"]
+    now = datetime.now(UTC)
+    for artist_id, uuid in unmarked:
+        mark = marks[str(uuid)]
+        on = mark["marked_on"]
+        await session.execute(
+            update(artists)
+            .where(artists.c.id == artist_id)
+            .values(
+                mark=mark["mark"],
+                marked_at=datetime.combine(date.fromisoformat(on), time(12), UTC)
+                if on
+                else now,
+            )
+        )
+
+
+def mark_artist(artist_uuid: UUID, mark: str | None):
+    """Favourite or block an artist, or clear the mark with None."""
+
+    async def change(session, workspace):
         result = await session.execute(
-            update(spin_entries)
+            update(artists)
             .where(
-                spin_entries.c.session_id == found["id"],
-                spin_entries.c.album_id == album,
+                artists.c.workspace_id == workspace["id"],
+                artists.c.uuid == artist_uuid,
             )
-            .values(**values)
+            .values(mark=mark, marked_at=datetime.now(UTC))
         )
         if not result.rowcount:
-            raise not_found("entry")
+            raise not_found("artist")
 
     return change
 

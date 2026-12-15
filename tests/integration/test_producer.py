@@ -112,8 +112,8 @@ def test_memories_are_kept_only_after_approval():
         assert taste["memories"] == [{"owner_text": "I love 70s dub"}]
         assert taste["stats"]["window_weeks"] == 12
         assert {"tune", "history", "stats"} <= set(taste)
-        assert {"favourites", "not_for_me_artists"} <= set(taste["history"])
-        assert {"played", "rules_held", "favourites_due"} <= set(taste["stats"])
+        assert {"five_star_albums", "blocked_artists"} <= set(taste["history"])
+        assert {"played", "rules_held", "five_stars_due"} <= set(taste["stats"])
         forgotten = await h.call("POST", f"/producer/memories/{memory['id']}/dismiss")
         assert forgotten["state"] == "dismissed"
 

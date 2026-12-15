@@ -172,7 +172,11 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
     for session in data["spin_sessions"]:
         for e in session["entries"]:
             played.setdefault(e["album_id"], []).append(
-                {"session": session["starts_on"], "verdict": e["verdict"]}
+                {
+                    "session": session["starts_on"],
+                    "stars": e["stars"],
+                    "missed": e["missed"],
+                }
             )
     found = []
     for album_id, album in data["albums"].items():
@@ -207,25 +211,23 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
         )
         tuned = await tune(session, workspace["id"])
         kept = await repo.memories_of(session, context.actor.user_id, ("kept",))
-    favourites, kept_artists, not_for_me_artists = [], Counter(), Counter()
     genres: Counter[str] = Counter()
     closed = [w for w in data["spin_sessions"] if w["closed"]]
-    played_entries = [e for w in closed for e in w["entries"]]
+    played_entries = [e for w in closed for e in w["entries"] if not e["missed"]]
     for e in played_entries:
         if album := data["albums"].get(e["album_id"]):
             genres[album["genre"]] += 1
-    for e in played_entries:
-        album = data["albums"].get(e["album_id"])
-        if not album:
-            continue
-        names = [data["artists"][a]["name"] for a in album["artist_ids"]]
-        if e["verdict"] == "favourite":
-            favourites.append(_album(data, e["album_id"]))
-        for name in names:
-            if e["verdict"] == "keep":
-                kept_artists[name] += 1
-            if e["verdict"] == "not_for_me":
-                not_for_me_artists[name] += 1
+    five_stars = [
+        _album(data, e["album_id"])
+        for e in played_entries
+        if e["stars"] == 5 and e["album_id"] in data["albums"]
+    ]
+
+    def marked(mark: str) -> list:
+        return [
+            untrusted(a["name"]) for a in data["artists"].values() if a["mark"] == mark
+        ][:30]
+
     played = sum(genres.values())
     return {
         "guidance": owner_text(tuned.get("guidance", "")),
@@ -233,11 +235,9 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
         "memories": [owner_text(m["text"]) for m in kept],
         "history": {
             "closed_sessions": len(closed),
-            "favourites": favourites[:30],
-            "kept_artists": [untrusted(a) for a, _ in kept_artists.most_common(30)],
-            "not_for_me_artists": [
-                untrusted(a) for a, _ in not_for_me_artists.most_common(30)
-            ],
+            "five_star_albums": five_stars[:30],
+            "favourite_artists": marked("favourite"),
+            "blocked_artists": marked("blocked"),
             "genre_mix": {
                 GENRE_NAMES.get(g, g): f"{round(n * 100 / played)}%"
                 for g, n in genres.most_common()
@@ -257,7 +257,8 @@ def _stats(data: dict) -> dict:
         "closed_sessions": stats["closed_sessions"],
         "played": stats["played"],
         "rated": stats["rated"],
-        "lane_verdicts": stats["lanes"],
+        # Each lane's plays, with how many got 1 to 5 stars and how many none.
+        "lane_stars": stats["lanes"],
         "rules_held": [
             {k: row[k] for k in ("label", "met", "sessions", "average")}
             for row in stats["rules"]
@@ -266,19 +267,19 @@ def _stats(data: dict) -> dict:
             {
                 "artist": untrusted(a["name"]),
                 "plays": a["plays"],
-                "verdicts": a["verdicts"],
+                "stars": a["stars"],
             }
             for a in stats["worn_artists"]
         ],
         "wearing_out_genres": stats["worn_genres"],
-        "favourites_due": [
+        "five_stars_due": [
             _album(
                 data,
                 due["album_id"],
                 due_in_weeks=due["due_in"],
-                favourite_on=due["favourite_on"],
+                rated_on=due["rated_on"],
             )
-            for due in stats["favourites_due"]
+            for due in stats["five_stars_due"]
         ],
     }
 
@@ -302,7 +303,8 @@ async def read_history(context: ToolContext, args: HistoryInput) -> dict:
                         data,
                         e["album_id"],
                         lane=e["lane"],
-                        verdict=e["verdict"],
+                        stars=e["stars"],
+                        missed=e["missed"],
                         note=untrusted(e["note"]) if e["note"] else None,
                     )
                     for e in w["entries"]
@@ -853,29 +855,32 @@ TOOLS: tuple[CatalogTool, ...] = (
         "read_session",
         "The open session: its lineup in order, how it checks against the rules, "
         "and the best candidates in each lane (new_release, first_play, "
-        "favourite, kept_artist, pick).",
+        "favourite for five-star albums, kept_artist for favourite artists, pick).",
         NoInput,
         read_session,
     ),
     CatalogTool(
         "search_library",
         "Albums in the owner's Library, by words in the title or artist and by "
-        "genre, with the sessions each played in and its verdict.",
+        "genre, with the sessions each played in and its stars (1 to 5), or missed "
+        "when the owner didn't get to it.",
         SearchLibraryInput,
         search_library,
     ),
     CatalogTool(
         "read_taste",
         "The owner's guidance and Tune settings, the memories they approved, and "
-        "facts computed from the history: favourites, kept artists, Not for me "
-        "artists, genre mix, and the 12-week stats (verdicts by lane, how often "
-        "each rule held, artists and genres wearing out, favourites due back).",
+        "facts computed from the history: five-star albums, favourite artists, "
+        "blocked artists, genre mix, and the 12-week stats (stars by lane, how "
+        "often each rule held, artists and genres wearing out, five-star albums "
+        "due back).",
         NoInput,
         read_taste,
     ),
     CatalogTool(
         "read_history",
-        "Closed sessions, newest first, with each album's verdict and note.",
+        "Closed sessions, newest first, with each album's stars (1 to 5) or missed, "
+        "and its note.",
         HistoryInput,
         read_history,
     ),

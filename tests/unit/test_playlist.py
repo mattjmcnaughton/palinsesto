@@ -18,7 +18,7 @@ def test_a_session_copied_from_a_week_tells_its_week_in_order():
         "Week 53, 28 Dec–3 Jan. Long drives, nothing after 1990. "
         "4 whole albums, 2 h 10 min, from Night Ferry by Saltmarsh to "
         "Tidal Lamps by Pier. Genres: Jazz, Reggae. "
-        "1 New release, 1 First play, 1 Favourite. Programmed in Palinsesto."
+        "1 New release, 1 First play, 1 Five-star album. Programmed in Palinsesto."
     )
 
 

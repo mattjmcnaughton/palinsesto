@@ -1,0 +1,117 @@
+/* Star keys and Missed: five stars filling the row, then Missed. */
+.star-keys {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.star-keys button {
+  min-height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.star-keys .star {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.star-keys .star svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.star-keys .star.lit {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--rule));
+}
+.star-keys .star.lit svg {
+  fill: currentColor;
+}
+.star-keys .missed-key {
+  padding: 0 12px;
+  font: 500 14px / 1 var(--sans);
+}
+.star-keys .missed-key[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.star-keys.missed .star {
+  opacity: 0.4;
+}
+.star-keys.compact {
+  gap: 2px;
+  grid-template-columns: repeat(5, 32px) auto;
+}
+.star-keys.compact button {
+  min-height: 32px;
+}
+.star-keys.compact .star svg {
+  width: 18px;
+  height: 18px;
+}
+.star-keys.compact .missed-key {
+  padding: 0 10px;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .star-keys button:hover {
+    border-color: var(--muted);
+  }
+}
+
+/* Favourite and Block: small round keys beside an artist's name. */
+.artist-marks {
+  display: inline-flex;
+  gap: 4px;
+  vertical-align: middle;
+  flex: none;
+}
+.mark-key {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mark-key svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark-key.favourite[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.mark-key.favourite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.mark-key.blocked[aria-pressed="true"] {
+  color: var(--error);
+  border-color: var(--error);
+}
+@media (hover: hover) {
+  .mark-key:hover {
+    border-color: var(--muted);
+  }
+}

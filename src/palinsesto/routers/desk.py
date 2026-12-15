@@ -1,4 +1,4 @@
-"""The desk API: one Workspace's Library, spin sessions, entries, verdicts and rules.
+"""The desk API: one Workspace's Library, spin sessions, entries, stars and rules.
 
 Every write returns the whole desk, the same shape GET returns.
 """
@@ -18,6 +18,7 @@ from palinsesto.dtos.desk import (
     FinalInput,
     KickInput,
     LineupInput,
+    MarkInput,
     MoveInput,
     OrderInput,
     PlaylistNamesInput,
@@ -209,10 +210,12 @@ async def mark(
 
 def entry_values(body: EntryInput) -> dict:
     values: dict = {}
-    if body.clear_verdict:
-        values["verdict"] = None
-    elif body.verdict:
-        values["verdict"] = body.verdict
+    if body.clear_rating:
+        values.update(stars=None, missed=False)
+    elif body.missed:
+        values.update(stars=None, missed=True)
+    elif body.stars:
+        values.update(stars=body.stars, missed=False)
     if body.note is not None:
         values["note"] = body.note
     return values
@@ -232,6 +235,15 @@ async def edit_album(
             session, token, workspace_id, desk.album_genre(album_id, body.genre)
         )
     return result or await desk.read(session, token, workspace_id)
+
+
+@router.put("/artists/{artist_id}/mark")
+async def mark_artist(
+    workspace_id: UUID, artist_id: UUID, body: MarkInput, session: Session, token: Token
+):
+    """Favourite or block an artist, or clear the mark with null."""
+    change = desk.mark_artist(artist_id, body.mark)
+    return await desk.write(session, token, workspace_id, change)
 
 
 @router.put("/albums/{album_id}/kick")

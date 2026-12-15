@@ -1,9 +1,6 @@
-import { useRef, useState } from "react";
 import { Cover } from "../../components/Cover";
 import {
   type RateItem,
-  VERDICTS,
-  type Verdict,
   type ToRate as Waiting,
   artistNames,
   dayLabel,
@@ -11,46 +8,40 @@ import {
   genreColor,
   genreName,
   laneName,
+  rated,
   sessionTitle,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { ArtistMarks, StarKeys, useRatings } from "./Rating";
 import "./to-rate.css";
 
-/** Played albums waiting on a verdict: a card each, with verdict keys and a note. */
+/** Played albums waiting to be rated: a card each, with stars, Missed, the
+ *  lead artist's marks and a note. */
 export function ToRate({ sessions }: { sessions: Waiting["sessions"] }) {
   const { desk, act } = useStore();
-  // Show a tapped key at once; the desk the write returns confirms it. Each tap
-  // gets a number, so an earlier tap's answer leaves a later one showing.
-  const [pending, setPending] = useState<Record<string, { verdict: Verdict | null; tap: number }>>(
-    {},
-  );
-  const taps = useRef(0);
-  const shown = (x: RateItem) => (x.path in pending ? pending[x.path].verdict : x.verdict);
+  const ratings = useRatings();
+  const shown = (x: RateItem) => ratings.shown(x.path, x);
   const items = sessions.flatMap((g) => g.items);
-  const unrated = items.filter((x) => !shown(x)).length;
-
-  const rate = async (x: RateItem, v: Verdict) => {
-    const next = shown(x) === v ? null : v;
-    const tap = ++taps.current;
-    setPending((p) => ({ ...p, [x.path]: { verdict: next, tap } }));
-    await act("PATCH", x.path, next ? { verdict: next } : { clear_verdict: true });
-    setPending((p) => {
-      if (p[x.path]?.tap !== tap) return p;
-      const { [x.path]: _, ...rest } = p;
-      return rest;
-    });
-  };
+  const unrated = items.filter((x) => !rated(shown(x))).length;
 
   const card = (x: RateItem) => {
     const a = desk.albums[x.album_id];
-    const v = shown(x);
+    const r = shown(x);
+    const lead = a.artist_ids[0];
     return (
-      <article key={x.path} className="rate-card" data-verdict={v ?? "none"}>
+      <article
+        key={x.path}
+        className="rate-card"
+        data-rated={r.missed ? "missed" : r.stars ? "stars" : "none"}
+      >
         <Cover album={a} className="rate-cover" />
         <div className="rate-what">
-          <a className="t" href={`#/library/${a.id}`}>
+          <span className="rate-by">
             <span>{artistNames(desk, a)}</span>
-            <em>{a.title}</em>
+            {lead && <ArtistMarks artistId={lead} />}
+          </span>
+          <a className="t" href={`#/library/${a.id}`}>
+            {a.title}
           </a>
           <span className="rate-meta">
             <i className="dot" style={{ background: genreColor(a.genre) }} />
@@ -58,19 +49,7 @@ export function ToRate({ sessions }: { sessions: Waiting["sessions"] }) {
           </span>
           {x.reason && <span className="rate-reason">{x.reason}</span>}
         </div>
-        <fieldset className="rate-keys" aria-label={`Verdict on ${a.title}`}>
-          {VERDICTS.map(([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              className={key}
-              aria-pressed={v === key}
-              onClick={() => void rate(x, key)}
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
+        <StarKeys title={a.title} value={r} onRate={(next) => void ratings.rate(x.path, next)} />
         <input
           className="rate-note"
           defaultValue={x.note}

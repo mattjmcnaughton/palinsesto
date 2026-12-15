@@ -5,7 +5,6 @@ import {
   GENRES,
   SERVICE_NAMES,
   SERVICE_ORDER,
-  VERDICTS,
   artistNames,
   dayLabel,
   fmtClock,
@@ -18,6 +17,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { ArtistMarks, ratingText } from "../history/Rating";
 import { KickDialog, kickedFor, useBringBack } from "./Kick";
 
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
@@ -172,7 +172,14 @@ export function AlbumPage({ album: a }: { album: Album }) {
         <Cover album={a} className="art big" />
         <div>
           <h1>{a.title}</h1>
-          <p className="by">{a.artist_ids.map((id) => desk.artists[id]?.name).join(", ")}</p>
+          <ul className="by">
+            {a.artist_ids.map((id) => (
+              <li key={id}>
+                {desk.artists[id]?.name ?? "Unknown"}
+                <ArtistMarks artistId={id} />
+              </li>
+            ))}
+          </ul>
           <dl className="kv">
             <dt>Released</dt>
             <dd>{a.released}</dd>
@@ -330,13 +337,7 @@ export function AlbumPage({ album: a }: { album: Album }) {
                   </a>{" "}
                   · {laneName(e.lane)}
                 </span>
-                <span>
-                  {e.verdict
-                    ? VERDICTS.find((v) => v[0] === e.verdict)?.[1]
-                    : s.closed
-                      ? "Unrated"
-                      : "Open"}
-                </span>
+                <span>{ratingText(e) ?? (s.closed ? "Unrated" : "Open")}</span>
               </div>
             ))
           ) : (

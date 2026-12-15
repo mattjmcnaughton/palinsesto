@@ -36,7 +36,15 @@ function fakeServer(start: Desk) {
   const entry = (album_id: string) =>
     LINEUP.includes(album_id)
       ? (openOf(demoDesk).entries.find((e) => e.album_id === album_id) as SpinSession["entries"][0])
-      : { album_id, lane: "manual" as const, reason: "", verdict: null, note: "", feature: null };
+      : {
+          album_id,
+          lane: "manual" as const,
+          reason: "",
+          stars: null,
+          missed: false,
+          note: "",
+          feature: null,
+        };
 
   const answer = async (route: string, body: Record<string, unknown>) => {
     switch (route) {

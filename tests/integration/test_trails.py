@@ -1,6 +1,6 @@
-"""Trails from Favourites, against tests/fakes/music_sources and fake Spotify.
+"""Trails from Five stars, against tests/fakes/music_sources and fake Spotify.
 
-Tidal Lamps (Marisol Vane, 2020 on MusicBrainz) is marked Favourite. On the fake
+Tidal Lamps (Marisol Vane, 2020 on MusicBrainz) has five stars. On the fake
 MusicBrainz it shares the Harbour Sound label with Night Ferry, which is on
 Spotify but not in the Library, and Ode Kettle plays bass on it and leads
 Brass Weather, which is in the Library and never played.
@@ -31,7 +31,7 @@ async def favourite_session(h):
     desk = await h.call(
         "PATCH",
         f"/spin-sessions/{session_id}/entries/{titles['Tidal Lamps']}",
-        json={"verdict": "favourite"},
+        json={"stars": 5},
     )
     closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
     day = date.fromisoformat(closed["starts_on"])
@@ -53,7 +53,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
         feature, brass = drafted[feature_title], drafted["Brass Weather"]
         assert {p["interface"] for p in drafted.values()} == {"trails"}
 
-        # The label trail drafts a Feature: the Favourite album with an album
+        # The label trail drafts a Feature: the five-star album with an album
         # from its label, found on Spotify.
         assert (feature["tool"], feature["trail"]) == ("propose_feature", "label")
         assert [
@@ -63,7 +63,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
             ("Night Ferry", None, f"spotify:album:{spotify.sid('Night Ferry')}"),
         ]
         assert feature["reason"] == (
-            "A Harbour Sound block: Tidal Lamps, which you marked Favourite on "
+            "A Harbour Sound block: Tidal Lamps, which you gave five stars on "
             f"{marked}, with Night Ferry (2020) from the same label in the same years."
         )
         # The player trail drafts a Pick from the Library, never played.
@@ -74,7 +74,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
         )
         assert brass["reason"] == (
             "Led by Ode Kettle, who played bass guitar on Tidal Lamps, "
-            f"which you marked Favourite on {marked}."
+            f"which you gave five stars on {marked}."
         )
 
         # Following again never drafts an album already proposed: the player

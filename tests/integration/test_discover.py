@@ -1,6 +1,6 @@
 """Discover, against tests/fakes/music_sources, fake Spotify and the stub model.
 
-Tidal Lamps (Marisol Vane) is marked Favourite. The stub model's web search finds
+Tidal Lamps (Marisol Vane) has five stars. The stub model's web search finds
 Night Ferry (Calder Moss, not in the Library) and Glass Choir, which no
 database knows. ListenBrainz hears Juniper Static alongside Marisol Vane;
 Juniper Static has an old album and a new one.
@@ -56,7 +56,7 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         )
         assert bloom["reason"] == (
             "ListenBrainz listeners play Juniper Static alongside Marisol Vane, "
-            f"whom you marked Favourite on {marked}."
+            f"whose album you gave 5 stars on {marked}."
         )
         assert bloom["source"] == "ListenBrainz"
         # MusicBrainz links Night Ferry to Spotify, so its card plays a clip.
@@ -160,7 +160,7 @@ def test_the_discover_schedule_starts_a_batch_and_the_desk_counts_it():
     run(scenario)
 
 
-def test_discover_never_shows_an_artist_marked_not_for_me(monkeypatch):
+def test_discover_never_shows_a_blocked_artist(monkeypatch):
     async def scenario(h):
         from palinsesto.services import stub_model
 
@@ -172,16 +172,12 @@ def test_discover_never_shows_an_artist_marked_not_for_me(monkeypatch):
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         ferry = next(a["id"] for a in desk["albums"].values())
-        session_id = desk["open_spin_session_id"]
         await h.call("POST", "/spin-session/entries", json={"album_id": ferry})
         await h.call("POST", "/spin-session/next")
-        await h.call(
-            "PATCH",
-            f"/spin-sessions/{session_id}/entries/{ferry}",
-            json={"verdict": "not_for_me"},
-        )
+        artist = desk["albums"][ferry]["artist_ids"][0]
+        await h.call("PUT", f"/artists/{artist}/mark", json={"mark": "blocked"})
         # The web search finds a new album by Calder Moss, whom the owner
-        # marked Not for me.
+        # blocked.
         h.sources.extra.append(("Ferry Lights", ["Calder Moss"], 100, []))
         h.sources.released["Ferry Lights"] = (
             date.today() - timedelta(days=30)
@@ -358,7 +354,7 @@ async def grow(h, sessions: int, per_session: int) -> None:
                         position=p,
                         lane="manual",
                         reason="Added by hand.",
-                        verdict="keep",
+                        stars=4,
                     )
                 )
 
@@ -430,4 +426,4 @@ def test_a_batch_reads_the_same_however_long_the_history(monkeypatch):
     # Paper Harbour has no MusicBrainz link, so only its title rules it out.
     harbour_group = f"/ws/2/release-group/{music_sources.mbid('Paper Harbour')}"
     assert (searched_again, fetched_again) == (3, [harbour_group]), found
-    assert (first, again) == (97, 83), found
+    assert (first, again) == (99, 83), found

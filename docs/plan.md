@@ -12,8 +12,8 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 ## Decided
 
 - **Name:** Palinsesto, the Italian word for a broadcast schedule.
-- **Vocabulary (decided, built):** one plain vocabulary replaces the radio, vinyl and playlist metaphors, in the screens, the code, the API, the docs and the agent tools: Session, Lineup, Library, Album, Lane, Verdict, Played, History, Rules, Order, Tune, Proposal. [CONTEXT.md](../CONTEXT.md) is the glossary, with the words it retires.
-  - Lanes are New releases, First plays, Favourites, Kept artists, Picks and Manual; verdicts are Favourite, Keep the artist, Neutral and Not for me. A Not for me artist's albums are offered in no lane, new releases included.
+- **Vocabulary (decided, built):** one plain vocabulary replaces the radio, vinyl and playlist metaphors, in the screens, the code, the API, the docs and the agent tools: Session, Lineup, Library, Album, Lane, Stars, Played, History, Rules, Order, Tune, Proposal. [CONTEXT.md](../CONTEXT.md) is the glossary, with the words it retires.
+  - Lanes are New releases, First plays, Five stars, Favourite artists, Picks and Manual. A blocked artist's albums are offered in no lane, new releases included.
   - The log book, the aircheck and the ratings book are one screen, History: To rate, Past sessions and Stats.
   - No data moves. Stored names that differ (the `workspace.policy` and `mix_settings` columns, the `prep_sheet` table, the `daily_mix` and `scheduled_mix` kinds) stay and are translated where they are read and written. Renaming one is a migration and needs its own decision.
   - The agent tools `read_desk` and `read_log_book` became `read_session` and `read_history`; the old names answer until 15 January 2027.
@@ -24,7 +24,7 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
   - Pure domain rules live in `domains/`, with no HTTP, database or clock access.
   - Provider-specific code lives in `integrations/<provider>.py`.
 - **Accounts:** a User signs in with Auth0. A Workspace has a single owner (`workspace.owner_id`), like Accanto's Entity. Every musical record belongs to a Workspace. There are no multi-member workspaces for now.
-- **Library:** artists and albums are the app's own. Service links (`spotify:album:…`, Apple Music, Bandcamp) are child rows, and sessions and verdicts never point at a service ID directly.
+- **Library:** artists and albums are the app's own. Service links (`spotify:album:…`, Apple Music, Bandcamp) are child rows, and sessions and ratings never point at a service ID directly.
 - **Third-party credentials:** one encrypted service connection per Workspace and service. Use Fernet with a server key, as Accanto PR #39 does for YNAB. Never return secrets to the browser.
 - **Sign-in admission (decided: Matt only for now):** as in Accanto, two gates. The verified email must be on `OIDC_ALLOWED_EMAILS`, and an operator must first provision the exact Auth0 issuer and subject with `python -m palinsesto.bootstrap`, which creates the User and its Workspace. Sign-in never creates accounts.
 - **Where the engine runs:** the candidate engine and the rule checks are Python (`domains/candidates.py`). The desk response returns candidates and checks with the Library, and the browser only displays them.
@@ -37,13 +37,19 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
   - Web search and fetch would go through OpenRouter's server tools with `engine=exa`, so no separate Exa key. OpenRouter's ZDR setting covers model inference only; Exa calls follow OpenRouter's Exa account and Exa's terms, and Exa offers ZDR only on its own Growth plan. Matt accepted Exa's standard retention through OpenRouter on 2026-12-13, so production sets `PRODUCER_WEB_TOOLS=true`; it stays off by default elsewhere. Fetched pages are untrusted input.
   - Agent suggestions land in a Picks lane with no weekly minimum. Discogs and Last.fm stay out.
 
+- **Ratings (decided 2026-12-15, built):** Matt replaced the four album verdicts with 1 to 5 stars on albums, a Favourite or Blocked mark on artists, and Missed for an album he never got to.
+  - Five stars bring an album back on the Five stars lane after the cooldown and start Trails; four stars do not. Stars never set an artist's mark.
+  - A favourite artist feeds the Favourite artists lane; a blocked artist's albums are offered nowhere, new releases included. Not for me now means only passing on an album in Discover.
+  - Missed takes an album out of what was played: it stays a First play, is left out of Stats and the cooldown, and goes Up next.
+  - No data moves (migration 0031, expand only). The old `spin_entry.verdict` stays and is read as 5, 4, 3 or 1 stars, and an unmarked artist's latest verdict other than Neutral as their mark, so artists already Not for me stay blocked. Rating an album that has a verdict pins its artists' marks, then clears the verdict. The lane values `favourite` and `kept_artist` and the rules keys keep their names.
+
 ## Data sources (decided)
 
 Spotify is the Library's source and the place Matt plays from. Matt later approved more sources for discovery (the Producer redesign notes): MusicBrainz, ListenBrainz, Wikidata and web page fetch. Last.fm is out, and Discogs stays out unless he approves its token.
 
 - **Sources (decided, built).** MusicBrainz gives album and artist IDs and genres, ListenBrainz similar artists, and Wikidata awards and nominations. None has a key, and none can go through OpenRouter, so Palinsesto calls them directly: one request a second each, a User-Agent with a contact, and Retry-After honoured on 429 and 503 (`integrations/pacing.py`). Web search and page fetch go through OpenRouter's Exa engine on the User's own key. Everything a source returns is untrusted data.
 - **The genre list grows (decided).** Genre tagging maps MusicBrainz genres into the broad genres where one fits and keeps any other as its own slug (`domains/genres.py`). It only sorts Unsorted albums; the owner's genres stand.
-- **Trails (decided, built).** A job, not a Producer turn, so it costs no model tokens: from the albums rated Favourite it follows label, player, similar-artist and year trails and proposes Picks with reasons from the owner's own verdicts. Proposed Picks from Trails, the Producer and Monday's Prep share one path (`propose_pick` proposals) and wait under "Proposed" in the Picks lane.
+- **Trails (decided, built).** A job, not a Producer turn, so it costs no model tokens: from the albums with five stars it follows label, player, similar-artist and year trails and proposes Picks with reasons from the owner's own ratings. Proposed Picks from Trails, the Producer and Monday's Prep share one path (`propose_pick` proposals) and wait under "Proposed" in the Picks lane.
 - **Features (decided, built).** A Feature is a title on two or three adjacent entries, not a new table, so it stays in History after the session closes. Trails' label trail proposes one; the Producer can on request (`propose_feature`). The owner applies it, which puts its albums in the lineup together.
 - **MusicBrainz IDs are service links** on albums (release groups) and artists, so sessions still never store a service ID.
 - **Discover clips (decided, built 2026-12-15).** A Discover card plays a short clip in Spotify's own embed player, shown as Spotify delivers it (Widget Terms: non-commercial, unaltered). The album's Spotify ID comes from the MusicBrainz links Discover already reads for its releases, so a clip costs no Spotify Web API request and no database read; a card MusicBrainz does not link shows no player. Spotify's preview URLs are gone for development-mode apps (2024-11-27). iTunes previews need an Apple store badge and "courtesy of iTunes" beside them and may only promote a purchase; Deezer allows sound only through its own widget for approved apps. On a phone the player plays 30-second previews; in a desktop browser signed in to Spotify Premium it plays whole tracks.

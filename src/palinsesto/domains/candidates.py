@@ -23,12 +23,15 @@ GENRE_NAMES = {
 }
 # Candidate lanes, then `pick` (an album the owner approved from the Producer,
 # see domains/picks.py) and `manual` for an album added by search or by hand.
+# `favourite` is the Five stars lane and `kept_artist` Favourite artists; the
+# stored names stay (CONTEXT.md, "Stored names that differ").
 CANDIDATE_LANES = ("new_release", "first_play", "favourite", "kept_artist")
 LANES = (*CANDIDATE_LANES, "pick", "manual")
-# favourite: a keeper. keep: more from this artist. neutral: heard, no
-# opinion, so it says nothing about the artist. not_for_me: the artist stops
-# being suggested.
-VERDICTS = ("favourite", "keep", "neutral", "not_for_me")
+# Five stars brings an album back after the cooldown; fewer feed no lane.
+FIVE_STARS = 5
+# The owner's marks on an artist: favourite feeds Favourite artists; blocked
+# keeps every album by the artist out of every lane.
+MARKS = ("favourite", "blocked")
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MONTHS = [
     "Jan",
@@ -63,7 +66,9 @@ class Entry:
     album_id: str
     lane: str
     reason: str
-    verdict: str | None = None
+    stars: int | None = None
+    # The owner didn't get to it: in a closed session it doesn't count as played.
+    missed: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,12 +97,23 @@ class Rules:
 
 
 @dataclass(frozen=True)
+class ArtistMark:
+    mark: str  # one of MARKS
+    on: date
+
+
+@dataclass(frozen=True)
 class Desk:
     artists: dict[str, str]
     albums: dict[str, Album]
     # Oldest first; the last session is the open one.
     sessions: tuple[SpinSession, ...]
     rules: Rules
+    # Artist ID to the owner's mark; unmarked artists are left out.
+    marks: dict[str, ArtistMark] = field(default_factory=dict)
+
+    def marked(self, mark: str) -> set[str]:
+        return {a for a, m in self.marks.items() if m.mark == mark}
 
     @property
     def current(self) -> SpinSession:
@@ -144,18 +160,16 @@ def fmt_hm(seconds: int) -> str:
 
 
 @dataclass(frozen=True)
-class Mark:
+class Play:
     session: SpinSession
-    verdict: str | None
+    stars: int | None
 
 
 @dataclass
 class History:
-    album_last: dict[str, Mark] = field(default_factory=dict)
+    album_last: dict[str, Play] = field(default_factory=dict)
     # Latest session any album by the artist was played in.
     artist_session: dict[str, SpinSession] = field(default_factory=dict)
-    # Latest verdict given to any album by the artist, Neutral aside.
-    artist_verdict: dict[str, Mark] = field(default_factory=dict)
 
 
 def played(desk: Desk) -> list[SpinSession]:
@@ -167,12 +181,12 @@ def history(desk: Desk) -> History:
     h = History()
     for session in played(desk):
         for entry in session.entries:
-            h.album_last[entry.album_id] = Mark(session, entry.verdict)
+            if entry.missed:
+                continue
+            h.album_last[entry.album_id] = Play(session, entry.stars)
             album = desk.albums.get(entry.album_id)
             for artist in album.artist_ids if album else ():
                 h.artist_session[artist] = session
-                if entry.verdict and entry.verdict != "neutral":
-                    h.artist_verdict[artist] = Mark(session, entry.verdict)
     return h
 
 
@@ -204,12 +218,18 @@ def classify(
     last = h.album_last.get(album.id)
     days = (session.starts_on - album.released).days
 
-    # Not for me comes first: no lane offers the artist, new releases included.
-    not_for_me = (last and last.verdict == "not_for_me") or any(
-        (m := h.artist_verdict.get(a)) and m.verdict == "not_for_me"
-        for a in album.artist_ids
-    )
-    if not_for_me:
+    # Blocked comes first: no lane offers the artist, new releases included.
+    def marked(mark: str) -> str | None:
+        return next(
+            (
+                a
+                for a in album.artist_ids
+                if (m := desk.marks.get(a)) and m.mark == mark
+            ),
+            None,
+        )
+
+    if marked("blocked"):
         return None
 
     # New releases: out within the window, by an artist with other Library albums.
@@ -224,20 +244,13 @@ def classify(
             -days,
         )
 
-    kept = next(
-        (
-            a
-            for a in album.artist_ids
-            if (m := h.artist_verdict.get(a)) and m.verdict == "keep"
-        ),
-        None,
-    )
-    if not last and kept:
-        mark = h.artist_verdict[kept]
+    favourite = marked("favourite")
+    if not last and favourite:
+        on = desk.marks[favourite].on
         return candidate(
             "kept_artist",
-            f"You kept {name(kept)} on {day_label(mark.session.starts_on)}.",
-            mark.session.starts_on.toordinal(),
+            f"{name(favourite)}, a favourite artist since {day_label(on)}.",
+            on.toordinal(),
         )
 
     # First plays: saved or playlisted, by an artist never played.
@@ -248,15 +261,15 @@ def classify(
             0,
         )
 
-    # Favourites: only albums the owner marked Favourite, past the cooldown.
-    if last and last.verdict == "favourite":
+    # Five stars: only albums the owner gave five stars, past the cooldown.
+    if last and last.stars == FIVE_STARS:
         off = weeks_between(last.session, session)
         if off < rules.favourite_cooldown_weeks:
             return None
         weeks = "1 week" if off == 1 else f"{off} weeks"
         return candidate(
             "favourite",
-            f"Favourite on {day_label(last.session.starts_on)}. "
+            f"Five stars on {day_label(last.session.starts_on)}. "
             f"Last played {weeks} ago.",
             off,
         )
@@ -334,8 +347,8 @@ def checks(desk: Desk, session: SpinSession) -> list[Check]:
         ),
         Check(
             "favourite",
-            f"At least {p.min_favourites} "
-            + plural(p.min_favourites, "favourite", "favourites"),
+            f"At least {p.min_favourites} five-star "
+            + plural(p.min_favourites, "album", "albums"),
             lanes["favourite"] >= p.min_favourites,
             str(lanes["favourite"]),
         ),

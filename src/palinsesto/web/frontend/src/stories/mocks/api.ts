@@ -689,10 +689,16 @@ const sent = (day: string, album_ids: string[]) => ({
 });
 
 /** The demo desk with two sessions closed in the last few days, waiting to be rated
- *  after the latest closed one. `rated` gives every played album a verdict. */
+ *  after the latest closed one. `rated` gives every played album stars or Missed. */
 export function withToRate(rated = false): Desk {
   const ids = Object.keys(demoDesk.albums);
-  const verdicts = ["favourite", "keep", "neutral", "not_for_me"] as const;
+  const ratings = [
+    { stars: 5, missed: false },
+    { stars: 4, missed: false },
+    { stars: null, missed: true },
+    { stars: 2, missed: false },
+  ] as const;
+  const none = { stars: null, missed: false };
   const closed = (day: string, albums: string[], marked: number): Spin => ({
     ...openSession(demoDesk),
     id: `00000000-0000-4000-8000-0000000000${day.slice(-2)}`,
@@ -706,17 +712,18 @@ export function withToRate(rated = false): Desk {
       album_id,
       lane: "manual",
       reason: "",
-      verdict: rated || i < marked ? verdicts[i % 4] : null,
+      ...(rated || i < marked ? ratings[i % 4] : none),
       note: i ? "" : "Better at night.",
     })),
   });
-  const past = demoDesk.spin_sessions
-    .slice(0, -1)
-    .map((w, i, all) =>
-      i === all.length - 1 && rated
-        ? { ...w, entries: w.entries.map((e) => ({ ...e, verdict: e.verdict ?? "keep" })) }
-        : w,
-    );
+  const past = demoDesk.spin_sessions.slice(0, -1).map((w, i, all) =>
+    i === all.length - 1 && rated
+      ? {
+          ...w,
+          entries: w.entries.map((e) => (e.stars || e.missed ? e : { ...e, stars: 3 as const })),
+        }
+      : w,
+  );
   return {
     ...demoDesk,
     spin_sessions: [
@@ -746,7 +753,8 @@ export function withLineup(): Desk {
       album_id,
       lane: lanes.get(album_id)?.lane ?? "manual",
       reason: lanes.get(album_id)?.reason ?? "",
-      verdict: null,
+      stars: null,
+      missed: false,
       note: "",
     })),
   }));
@@ -880,9 +888,7 @@ export function withWornStats(): Desk {
     ...demoDesk,
     stats: {
       ...demoDesk.stats,
-      worn_artists: [
-        { id: artist.id, name: artist.name, plays: 4, verdicts: ["favourite", "keep", "neutral"] },
-      ],
+      worn_artists: [{ id: artist.id, name: artist.name, plays: 4, stars: [5, 4, 2] }],
       worn_genres: [{ genre: "jazz", name: "Jazz", before: 83, after: 40 }],
     },
   };

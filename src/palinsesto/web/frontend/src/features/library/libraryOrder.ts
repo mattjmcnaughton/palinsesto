@@ -1,6 +1,6 @@
 // How the Library's albums are ordered. It reads the whole desk, so any
 // screen that lists them can use it.
-import { type Album, type Desk, type Verdict, artistNames, genreName, hash } from "../../lib/desk";
+import { type Album, type Desk, type Stars, artistNames, genreName, hash } from "../../lib/desk";
 
 export const LIBRARY_ORDERS = [
   ["added", "Recently added"],
@@ -11,7 +11,7 @@ export const LIBRARY_ORDERS = [
   ["genre", "Genre"],
   ["played", "Recently played"],
   ["unplayed", "Least recently played"],
-  ["verdict", "Verdict"],
+  ["stars", "Stars"],
   ["shuffle", "Shuffle"],
 ] as const;
 export type LibraryOrder = (typeof LIBRARY_ORDERS)[number][0];
@@ -23,25 +23,17 @@ export const savedLibraryOrder = (): LibraryOrder => {
 };
 export const saveLibraryOrder = (order: LibraryOrder) => localStorage.setItem(KEY, order);
 
-/** Each album's latest play: its day, and the verdict it got then, if any. */
+/** Each album's latest play: its day, and the stars it got then, if any. */
 function lastPlays(d: Desk) {
-  const last = new Map<string, { day: string; verdict: Verdict | null }>();
-  const played = (id: string, day: string, verdict: Verdict | null) => {
+  const last = new Map<string, { day: string; stars: Stars | null }>();
+  const played = (id: string, day: string, stars: Stars | null) => {
     const seen = last.get(id);
-    if (!seen || day >= seen.day) last.set(id, { day, verdict: verdict ?? null });
+    if (!seen || day >= seen.day) last.set(id, { day, stars: stars ?? null });
   };
   for (const s of d.spin_sessions)
-    if (s.closed) for (const e of s.entries) played(e.album_id, s.starts_on, e.verdict);
+    if (s.closed) for (const e of s.entries) played(e.album_id, s.starts_on, e.stars);
   return last;
 }
-
-const VERDICT_RANK: Record<Verdict | "none", number> = {
-  favourite: 0,
-  keep: 1,
-  neutral: 2,
-  none: 3,
-  not_for_me: 4,
-};
 
 /** The albums in this order. Desk albums arrive oldest added first.
  *  Shuffle is stable for one seed, so adding an album doesn't reshuffle. */
@@ -54,9 +46,10 @@ export function orderLibrary(d: Desk, albums: Album[], order: LibraryOrder, seed
     a.released.localeCompare(b.released) ||
     text(a.title, b.title);
   const plays =
-    order === "played" || order === "unplayed" || order === "verdict" ? lastPlays(d) : null;
+    order === "played" || order === "unplayed" || order === "stars" ? lastPlays(d) : null;
   const day = (a: Album) => plays?.get(a.id)?.day ?? "";
-  const verdict = (a: Album) => VERDICT_RANK[plays?.get(a.id)?.verdict ?? "none"];
+  // Most stars first; unrated, Missed and never played after one star.
+  const stars = (a: Album) => plays?.get(a.id)?.stars ?? 0;
   const compare: Record<LibraryOrder, (a: Album, b: Album) => number> = {
     added: (a, b) => (added.get(b.id) ?? 0) - (added.get(a.id) ?? 0),
     artist: byArtist,
@@ -67,7 +60,7 @@ export function orderLibrary(d: Desk, albums: Album[], order: LibraryOrder, seed
     // Never played sorts as "", so it comes last here and first below.
     played: (a, b) => day(b).localeCompare(day(a)) || byArtist(a, b),
     unplayed: (a, b) => day(a).localeCompare(day(b)) || byArtist(a, b),
-    verdict: (a, b) => verdict(a) - verdict(b) || byArtist(a, b),
+    stars: (a, b) => stars(b) - stars(a) || byArtist(a, b),
     shuffle: (a, b) => hash(`${seed}:${a.id}`) - hash(`${seed}:${b.id}`),
   };
   return [...albums].sort(compare[order]);

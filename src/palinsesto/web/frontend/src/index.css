@@ -1336,7 +1336,7 @@ footer .send {
 }
 .wi > .dot,
 .wi > .mono,
-.wi > .vs,
+.wi > .star-keys,
 .wi > .thumb {
   margin-top: 4px;
 }
@@ -1377,42 +1377,6 @@ footer .send {
 }
 .note-in:focus {
   border-bottom-color: var(--rule);
-}
-.vs {
-  display: flex;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.vs button {
-  border: 0;
-  background: none;
-  padding: 0 10px;
-  height: 26px;
-  font-size: 13px;
-  color: var(--muted);
-  cursor: pointer;
-  border-right: 1px solid var(--rule);
-  white-space: nowrap;
-}
-.vs button:last-child {
-  border-right: 0;
-}
-.vs button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-}
-.vs button.not_for_me[aria-pressed="true"] {
-  background: var(--error);
-  color: var(--paper);
-}
-@media (hover: hover) {
-  .vs button:hover {
-    color: var(--ink);
-  }
-  .vs button[aria-pressed="true"]:hover {
-    color: var(--paper);
-  }
 }
 .stats-side h3 {
   margin: 0;
@@ -1504,8 +1468,18 @@ footer .send {
   letter-spacing: -1.2px;
 }
 .rec .by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin: 6px 0 14px;
+  padding: 0;
+  list-style: none;
   font-size: 16px;
+}
+.rec .by li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .kv {
   display: grid;
@@ -1780,11 +1754,6 @@ footer .send {
   font: 400 12.5px var(--mono);
   overflow-wrap: anywhere;
   user-select: all;
-}
-fieldset.vs {
-  margin: 0;
-  padding: 0;
-  min-width: 0;
 }
 
 /* Sign-in gate */

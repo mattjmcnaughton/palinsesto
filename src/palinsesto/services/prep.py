@@ -11,7 +11,7 @@ each advanced one bounded step at a time:
    albums, which anniversaries need because Spotify dates many albums by a
    reissue.
 3. match: find up to MATCHES new releases on Spotify, so they can be Picks.
-4. draft: Favourites coming off cooldown and anniversaries from the desk, then one
+4. draft: Five-star albums coming off cooldown and anniversaries from the desk, then one
    model call (agents/prep.py, no tools, no web search) on the owner's own
    OpenRouter key that chooses 3 to 5 Picks with sourced reasons. They are
    ordinary pending propose_pick Proposals; the owner applies them.
@@ -71,7 +71,7 @@ PHASES = ("artists", "scan", "match", "draft")
 LANE_NAMES = {
     "new_release": "New releases",
     "first_play": "First plays",
-    "kept_artist": "Kept artists",
+    "kept_artist": "Favourite artists",
 }
 
 
@@ -493,10 +493,9 @@ class Prep:
         current = desk.current
         taken |= {p["album_id"] for p in data["picks"]}
         history = r.history(desk)
-        not_for_me = {
-            a for a, m in history.artist_verdict.items() if m.verdict == "not_for_me"
+        blocked_names = {
+            data["artists"][a]["name"].casefold() for a in desk.marked("blocked")
         }
-        not_for_me_names = {data["artists"][a]["name"].casefold() for a in not_for_me}
 
         favourites: list[dict[str, Any]] = []
         for c in view["candidates"]:
@@ -528,7 +527,7 @@ class Prep:
         new_releases = [
             c
             for c in content.get("currents", [])
-            if not not_for_me_names & {n.casefold() for n in c["artists"]}
+            if not blocked_names & {n.casefold() for n in c["artists"]}
         ]
 
         def clean(text: str) -> str:
@@ -562,7 +561,7 @@ class Prep:
                 }
             )
         for f in favourites[:OPTIONS_PER_LANE]:
-            options.append(library_option(f["album_id"], "Favourite: " + f["reason"]))
+            options.append(library_option(f["album_id"], "Five stars: " + f["reason"]))
         for a in anniversaries[:OPTIONS_PER_LANE]:
             options.append(
                 library_option(
@@ -586,7 +585,7 @@ class Prep:
 
         facts = [
             f"{len(new_releases)} new releases by Library artists in the window.",
-            f"{len(favourites)} Favourites are past the cooldown, "
+            f"{len(favourites)} five-star albums are past the cooldown, "
             f"{sum(f['back_this_week'] for f in favourites)} of them back this week.",
             f"{len(anniversaries)} Library albums have an anniversary this week.",
         ]

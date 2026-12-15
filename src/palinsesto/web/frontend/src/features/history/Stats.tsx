@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   type Desk,
   type Tally,
-  VERDICTS,
   artistNames,
   genreColor,
   laneName,
@@ -10,33 +9,37 @@ import {
 } from "../../lib/desk";
 import "./stats.css";
 
-const verdictName = (v: string) => VERDICTS.find(([k]) => k === v)?.[1] ?? v;
 const pct = (n: number, of: number) => (of ? Math.round((n * 100) / of) : 0);
+/** Five stars down to one: indexes into Tally.stars. */
+const DOWN = [4, 3, 2, 1, 0] as const;
+/** Albums with 4 or 5 stars. */
+const high = (t: Tally) => t.stars[3] + t.stars[4];
 
-/** Favourite, Keep, Neutral, Not for me and unrated as one bar, widths by count. */
+/** 5 to 1 stars and unrated as one bar, widths by count. */
 function Bar({ t, label }: { t: Tally; label: string }) {
   return (
     <span
       className="stats-bar"
       role="img"
-      aria-label={`${label}: ${t.favourite} favourite, ${t.keep} kept, ${t.neutral} neutral, ${t.not_for_me} not for me, ${t.unrated} unrated`}
+      aria-label={`${label}: ${DOWN.map((i) => `${t.stars[i]} at ${i + 1}`).join(", ")}, ${t.unrated} unrated`}
     >
-      {(["favourite", "keep", "neutral", "not_for_me", "unrated"] as const).map((k) =>
-        t[k] ? <i key={k} className={k} style={{ flex: t[k] }} /> : null,
+      {DOWN.map((i) =>
+        t.stars[i] ? <i key={i} className={`s${i + 1}`} style={{ flex: t.stars[i] }} /> : null,
       )}
+      {t.unrated ? <i className="unrated" style={{ flex: t.unrated }} /> : null}
     </span>
   );
 }
 
-/** Twelve weeks of verdicts: First plays kept, verdicts by lane, how often each
- *  rule was met, what is wearing out, and Favourites due back. */
+/** Twelve weeks of stars: First plays at 4 or more, stars by lane, how often
+ *  each rule was met, what is wearing out, and five-star albums due back. */
 export function Stats({ desk }: { desk: Desk }) {
   const b = desk.stats;
   const [allDue, setAllDue] = useState(false);
   const first = b.lanes.find((l) => l.lane === "first_play");
   const firstRated = first ? first.plays - first.unrated : 0;
-  const dueNow = b.favourites_due.filter((g) => g.due_in <= 0).length;
-  const due = allDue ? b.favourites_due : b.favourites_due.slice(0, 6);
+  const dueNow = b.five_stars_due.filter((g) => g.due_in <= 0).length;
+  const due = allDue ? b.five_stars_due : b.five_stars_due.slice(0, 6);
 
   if (!b.played) return <p className="hint pad">Nothing played in these weeks.</p>;
 
@@ -48,8 +51,8 @@ export function Stats({ desk }: { desk: Desk }) {
       </p>
       <div className="stats">
         <div>
-          <b>{first ? `${pct(first.favourite + first.keep, firstRated)}%` : "None"}</b>
-          <span>First plays kept</span>
+          <b>{first ? `${pct(high(first), firstRated)}%` : "None"}</b>
+          <span>First plays at 4+</span>
         </div>
         <div>
           <b>{pct(b.rated, b.played)}%</b>
@@ -57,7 +60,7 @@ export function Stats({ desk }: { desk: Desk }) {
         </div>
         <div>
           <b>{dueNow}</b>
-          <span>Favourites due now</span>
+          <span>Five stars due now</span>
         </div>
       </div>
 
@@ -66,15 +69,14 @@ export function Stats({ desk }: { desk: Desk }) {
       </h3>
       {first ? (
         <p className="stats-line">
-          {first.favourite} earned Favourite and {first.keep} Keep the artist, of {firstRated}{" "}
-          rated. {first.neutral} neutral, {first.not_for_me} not for me
+          {high(first)} of {firstRated} rated got 4 or 5 stars
           {first.unrated ? `, ${first.unrated} still unrated` : ""}.
         </p>
       ) : (
         <p className="stats-line dim">No First plays in these weeks.</p>
       )}
 
-      <h3>Verdicts by lane</h3>
+      <h3>Stars by lane</h3>
       <div className="stats-lanes">
         {b.lanes.map((l) => (
           <div key={l.lane} className="stats-lane">
@@ -84,12 +86,16 @@ export function Stats({ desk }: { desk: Desk }) {
           </div>
         ))}
         <p className="stats-key">
-          <i className="favourite" />
-          Favourite <i className="keep" />
-          Keep <i className="neutral" />
-          Neutral <i className="not_for_me" />
-          Not for me <i className="unrated" />
-          Unrated
+          {DOWN.map((i) => (
+            <span key={i}>
+              <i className={`s${i + 1}`} />
+              {i === 4 ? "5 stars" : i + 1}
+            </span>
+          ))}
+          <span>
+            <i className="unrated" />
+            Unrated
+          </span>
         </p>
       </div>
 
@@ -115,7 +121,7 @@ export function Stats({ desk }: { desk: Desk }) {
         <div key={a.id} className="ra">
           <span>{a.name}</span>
           <span>
-            {a.plays} plays: {a.verdicts.map(verdictName).join(", ")}
+            {a.plays} plays, stars {a.stars.join(", ")}
           </span>
         </div>
       ))}
@@ -126,7 +132,7 @@ export function Stats({ desk }: { desk: Desk }) {
             {g.name}
           </span>
           <span>
-            kept {g.before}% then {g.after}%
+            4 or 5 stars {g.before}% then {g.after}%
           </span>
         </div>
       ))}
@@ -135,12 +141,12 @@ export function Stats({ desk }: { desk: Desk }) {
       )}
 
       <h3>
-        Favourites due back<span>{b.favourites_due.length}</span>
+        Five stars due back<span>{b.five_stars_due.length}</span>
       </h3>
       {due.map((g) => {
         const a = desk.albums[g.album_id];
         return (
-          <a key={g.album_id} className="ra stats-favourite" href={`#/library/${g.album_id}`}>
+          <a key={g.album_id} className="ra stats-due-back" href={`#/library/${g.album_id}`}>
             <span>
               {artistNames(desk, a)}
               <em>{a.title}</em>
@@ -153,12 +159,12 @@ export function Stats({ desk }: { desk: Desk }) {
           </a>
         );
       })}
-      {b.favourites_due.length > due.length && (
+      {b.five_stars_due.length > due.length && (
         <button type="button" className="link stats-more" onClick={() => setAllDue(true)}>
-          Show all {b.favourites_due.length}
+          Show all {b.five_stars_due.length}
         </button>
       )}
-      {!b.favourites_due.length && <p className="stats-line dim">None in the next 4 weeks.</p>}
+      {!b.five_stars_due.length && <p className="stats-line dim">None in the next 4 weeks.</p>}
     </div>
   );
 }

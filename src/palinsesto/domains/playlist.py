@@ -23,8 +23,8 @@ SIGNATURE = "Programmed in Palinsesto."
 LANE_NAMES = {
     "new_release": ("New release", "New releases"),
     "first_play": ("First play", "First plays"),
-    "favourite": ("Favourite", "Favourites"),
-    "kept_artist": ("Kept artist", "Kept artists"),
+    "favourite": ("Five-star album", "Five-star albums"),
+    "kept_artist": ("Favourite artist", "Favourite artists"),
     "pick": ("Pick", "Picks"),
 }
 

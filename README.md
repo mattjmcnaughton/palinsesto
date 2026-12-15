@@ -1,6 +1,6 @@
 # Palinsesto
 
-Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist. A session is one day's lineup: new releases, artists you've never played, favourites coming back, and more from artists you want to keep. After you play a session you rate its albums, and those verdicts shape what's offered next.
+Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist. A session is one day's lineup: new releases, artists you've never played, five-star albums coming back, and more from your favourite artists. After you play a session you give its albums 1 to 5 stars, and those ratings shape what's offered next.
 
 Albums and artists are Palinsesto's own, kept in your Library. Spotify supplies your saved albums, album search and the playlist through your own Spotify developer app, and is only a link on each album, so your history doesn't depend on it.
 
@@ -11,8 +11,8 @@ Albums and artists are Palinsesto's own, kept in your Library. Spotify supplies 
 ## What it does
 
 - **Session** takes one lineup through four steps. **Generate** fills it from Tune within your rules, each album with a reason built from your own history. **Refine** changes it in conversation with the Producer. **Finalize** locks it. **Send** makes a private Spotify playlist with every track of each album in order.
-- **Lanes** say why an album is offered: **New releases**, **First plays** (artists you've never played), **Favourites** (back after a cooldown), **Kept artists** and **Picks** (albums you approved from a proposal).
-- **History** keeps every closed session. Rate each album Favourite, Keep the artist, Neutral or Not for me; Stats shows how the last twelve weeks went.
+- **Lanes** say why an album is offered: **New releases**, **First plays** (artists you've never played), **Five stars** (back after a cooldown), **Favourite artists** and **Picks** (albums you approved from a proposal).
+- **History** keeps every closed session. Give each album 1 to 5 stars or mark it Missed (it comes back in the next session), and favourite or block its artist; Stats shows how the last twelve weeks went.
 - **Library** is your own albums and artists. Each album page shows the services it's linked to.
 - **Discover** shows new albums one at a time to mark Interested or Not for me.
 

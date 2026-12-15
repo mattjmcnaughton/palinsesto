@@ -37,17 +37,21 @@
 .stats-key i {
   display: block;
 }
-.stats-pane .favourite {
+/* One ramp: amber at five stars, paler down to two, muted at one. */
+.stats-pane .s5 {
   background: var(--warn);
 }
-.stats-pane .keep {
-  background: var(--ok);
+.stats-pane .s4 {
+  background: color-mix(in srgb, var(--warn) 68%, var(--surface));
 }
-.stats-pane .neutral {
-  background: var(--muted, var(--dim));
+.stats-pane .s3 {
+  background: color-mix(in srgb, var(--warn) 42%, var(--surface));
 }
-.stats-pane .not_for_me {
-  background: var(--error);
+.stats-pane .s2 {
+  background: color-mix(in srgb, var(--warn) 22%, var(--surface));
+}
+.stats-pane .s1 {
+  background: var(--muted);
 }
 .stats-pane .unrated {
   background: var(--rule);
@@ -61,14 +65,15 @@
   color: var(--muted);
   font-size: 12px;
 }
+.stats-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .stats-key i {
   width: 9px;
   height: 9px;
   border-radius: var(--radius-sm);
-  margin-left: 6px;
-}
-.stats-key i:first-child {
-  margin-left: 0;
 }
 .stats-rule em {
   font-style: normal;
@@ -85,25 +90,25 @@
   border-radius: 50%;
   margin-right: 7px;
 }
-.stats-favourite > span:first-child {
+.stats-due-back > span:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.stats-favourite em {
+.stats-due-back em {
   font-style: normal;
   font-weight: 600;
   margin-left: 6px;
 }
-.ra.stats-favourite > span:last-child {
+.ra.stats-due-back > span:last-child {
   flex: none;
 }
 .ra .stats-due {
   color: var(--warn);
 }
 @media (hover: hover) {
-  .stats-favourite:hover em {
+  .stats-due-back:hover em {
     text-decoration: underline;
   }
 }
@@ -112,6 +117,17 @@
   background: none;
   border: 0;
   padding: 6px 0;
+  cursor: pointer;
+}
+.marked-artist > span:last-child {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.marked-artist button {
+  background: none;
+  border: 0;
+  padding: 0;
   cursor: pointer;
 }
 .stats-artists {
@@ -135,7 +151,7 @@
     min-height: auto;
     min-width: 0;
   }
-  /* A session row: its name, its day, then only what still needs a verdict. */
+  /* A session row: its name, its day, then only what is still unrated. */
   main.history .wk {
     grid-template-columns: 64px minmax(0, 1fr) auto 16px;
     gap: 10px;
@@ -154,13 +170,13 @@
     grid-template-columns: 24px minmax(0, 1fr) 10px auto;
     padding: 10px 16px;
   }
-  main.history .wi > .vs {
+  main.history .wi > .star-keys {
     grid-column: 1 / -1;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
     margin: 0;
   }
-  main.history .wi > .vs button {
-    flex: 1;
-    height: 40px;
+  main.history .wi > .star-keys button {
+    min-height: 40px;
   }
   main.history .pane.stats-side {
     border-top: 1px solid var(--rule);

@@ -55,7 +55,7 @@ export const WithBrief: Story = {
 };
 /** Memories to keep or dismiss. */
 export const Memory: Story = { play: openTab(/Memory/) };
-/** Monday's Prep: proposed Picks, new releases, Favourites coming back, anniversaries. */
+/** Monday's Prep: proposed Picks, new releases, five-star albums coming back, anniversaries. */
 export const Prep: Story = {
   parameters: { msw: mockApi({ prep: prepReady }) },
   play: openTab("Prep"),

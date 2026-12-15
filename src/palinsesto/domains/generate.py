@@ -2,8 +2,7 @@
 
 The Generate button and the New session schedule both run it. Pure: it reads the desk
 data (`repositories/desk.load`'s shape) and takes its randomness from the
-caller. A Neutral verdict says nothing about an artist, so it neither marks
-one Not for me nor clears that mark.
+caller. Albums marked Missed in a closed session don't count as played.
 """
 
 import random as _random
@@ -27,48 +26,46 @@ def _preference(pool: list[dict], setting: int, measure):
 
 
 def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
-    """(familiar, not for me): artists in any session, and those whose latest
-    verdict is Not for me."""
-    familiar: set[str] = set()
+    """(familiar, blocked): artists in any session (Missed albums aside), and
+    those the owner blocked."""
     albums = data["albums"]
-    verdicts: list[tuple[str, str, str | None]] = []
-    for session in data["spin_sessions"]:
-        verdicts += [
-            (session["starts_on"], e["album_id"], e["verdict"])
-            for e in session["entries"]
-        ]
-    verdicts.sort(key=lambda v: v[0])
-    not_for_me: set[str] = set()
-    for _, album_id, verdict in verdicts:
-        for artist in albums.get(album_id, {}).get("artist_ids", ()):
-            familiar.add(artist)
-            if verdict == "not_for_me":
-                not_for_me.add(artist)
-            elif verdict and verdict != "neutral":
-                not_for_me.discard(artist)
-    return familiar, not_for_me
+    familiar = {
+        artist
+        for s in data["spin_sessions"]
+        for e in s["entries"]
+        if not e["missed"]
+        for artist in albums.get(e["album_id"], {}).get("artist_ids", ())
+    }
+    blocked = {k for k, a in data["artists"].items() if a["mark"] == "blocked"}
+    return familiar, blocked
 
 
-def addable(data: dict) -> set[str]:
-    """Albums Generate may add to the open session: linked to Spotify, not in
-    a session in the FRESH_DAYS before it, not kicked, and not by a Not for me
-    artist."""
+def _used(data: dict) -> set[str]:
+    """Albums in a session in the FRESH_DAYS before the open one, Missed aside."""
     current = data["spin_sessions"][-1]
     since = date.fromisoformat(current["starts_on"]) - timedelta(days=FRESH_DAYS)
-    used = {
+    return {
         e["album_id"]
         for s in data["spin_sessions"]
         if since.isoformat() <= s["starts_on"]
         for e in s["entries"]
+        if not e["missed"]
     }
-    _, not_for_me = _excluded_artists(data)
+
+
+def addable(data: dict) -> set[str]:
+    """Albums Generate may add to the open session: linked to Spotify, not in
+    a session in the FRESH_DAYS before it, not kicked, and not by a blocked
+    artist."""
+    used = _used(data)
+    _, blocked = _excluded_artists(data)
     return {
         a["id"]
         for a in data["albums"].values()
         if any(link["service"] == "spotify" for link in a["links"])
         and a["id"] not in used
         and not a["kicked"]
-        and not any(x in not_for_me for x in a["artist_ids"])
+        and not any(x in blocked for x in a["artist_ids"])
     }
 
 
@@ -127,22 +124,15 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     """Album IDs for the open session: its current albums, then Up next
     (`data["up_next"]`, in order), then fresh ones until it reaches
     `settings["hours"]`. Never repeats an album from a session in the
-    FRESH_DAYS before it, an artist within the session, a Not for me artist,
+    FRESH_DAYS before it, an artist within the session, a blocked artist,
     or a kicked album."""
     rng = rng or _random.Random()
     albums = data["albums"]
     current = data["spin_sessions"][-1]
-    day = date.fromisoformat(current["starts_on"])
-    since = (day - timedelta(days=FRESH_DAYS)).isoformat()
     queue = [
         albums[e["album_id"]] for e in current["entries"] if e["album_id"] in albums
     ]
-    used = {
-        e["album_id"]
-        for s in data["spin_sessions"]
-        if since <= s["starts_on"]
-        for e in s["entries"]
-    }
+    used = _used(data)
     familiar, excluded = _excluded_artists(data)
     for a in queue:
         excluded.update(a["artist_ids"])

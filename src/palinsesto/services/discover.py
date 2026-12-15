@@ -12,8 +12,8 @@ phases, each one bounded step at a time:
    When the owner asked for something (their Discover guidance), the answer
    also names the period to look in and the artists to start ListenBrainz from.
 3. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
-   the ask named, else ones the owner marked Favourite, kept, or marked
-   Interested; never one in the Library.
+   the ask named, else favourite artists, ones with an album at four or five
+   stars, or ones marked Interested; never one in the Library.
 4. match: one lead a step. MusicBrainz confirms the album, its first-release
    date (within NEW_DAYS, or the period asked for), genres, track count and
    length, so Interested needs no lookup and an invented album never reaches
@@ -77,7 +77,8 @@ REQUEST_LIMIT = 3
 GUIDANCE_CHARS = 300
 PHASES = ("link", "web", "similar", "match")
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
-VERDICT_WORDS = {"favourite": "marked Favourite", "keep": "kept"}
+# Albums with this many stars or more say what the owner likes.
+LIKED_STARS = 4
 
 
 def full_date(first_release: str) -> str:
@@ -118,13 +119,13 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
     liked = sorted(
         (
             (
-                mark.session.starts_on,
+                play.session.starts_on,
                 album_id,
-                mark.verdict,
-                r.day_label(mark.session.starts_on),
+                play.stars,
+                r.day_label(play.session.starts_on),
             )
-            for album_id, mark in history.album_last.items()
-            if mark.verdict in VERDICT_WORDS and album_id in data["albums"]
+            for album_id, play in history.album_last.items()
+            if (play.stars or 0) >= LIKED_STARS and album_id in data["albums"]
         ),
         reverse=True,
     )
@@ -140,10 +141,10 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         .all()
     )
     library_artists = {a["name"].casefold() for a in data["artists"].values()}
-    not_for_me = {
+    blocked = {
         domain.artists[a].casefold()
-        for a, mark in history.artist_verdict.items()
-        if mark.verdict == "not_for_me" and a in domain.artists
+        for a in domain.marked("blocked")
+        if a in domain.artists
     }
 
     def names(album_id: str) -> list[str]:
@@ -171,9 +172,13 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         + [(x["artists"][0][1], x["title"], x["genre"]) for x in interested[:10]],
         # (artist name, why) for the ListenBrainz seeds, newest first.
         "seeds": [
-            (names(a)[0], f"whom you {VERDICT_WORDS[v]} on {n}")
+            (names(a)[0], f"whose album you gave {v} stars on {n}")
             for _, a, v, n in liked
             if names(a)
+        ]
+        + [
+            (data["artists"][a]["name"], "a favourite artist of yours")
+            for a in domain.marked("favourite")
         ],
         "interested_seeds": [
             (x["artists"][0][1], "whom you marked Interested")
@@ -181,9 +186,9 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
             if x["artists"]
         ],
         "passed": [(x["artists"][0][1], x["title"], x["genre"]) for x in passed[:15]],
-        # Passed on Discover, or Not for me on a verdict: never suggested again.
+        # Passed on Discover, or blocked: never suggested again.
         "passed_artists": {n.casefold() for x in passed for _, n in x["artists"]}
-        | not_for_me,
+        | blocked,
         # A genre passed three times and never liked is left alone.
         "avoid_genres": sorted(
             g
@@ -771,7 +776,7 @@ async def _known(session, workspace_id: int, mbid: str) -> bool:
 
 async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -> bool:
     """Whether an album with this title by these artists is already in the
-    Library, or one of them was passed on Discover or last marked Not for me.
+    Library, or one of them was passed on Discover or is blocked.
 
     Reads only rows that name one of the artists, so it costs the same however
     long the history; names compare casefolded, as everywhere in Discover."""
@@ -801,8 +806,18 @@ async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -
     )
     if any(n.casefold() in folded for credited in passed for _, n in credited):
         return True
-    # Each artist's latest verdict other than Neutral, as candidates.history
-    # reads it: closed sessions in play order, entries in lineup order.
+    blocked = await session.scalars(
+        select(artists.c.name).where(
+            artists.c.workspace_id == workspace_id,
+            func.lower(artists.c.name).in_(lowered),
+            artists.c.marked_at.is_not(None),
+            artists.c.mark == "blocked",
+        )
+    )
+    if any(n.casefold() in folded for n in blocked):
+        return True
+    # An artist the owner never marked: their latest verdict from before stars
+    # other than Neutral, as repositories/desk.artist_marks reads it.
     latest = await session.execute(
         select(artists.c.name, spin_entries.c.verdict)
         .ext(distinct_on(artists.c.id))
@@ -812,6 +827,7 @@ async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -
         .where(
             artists.c.workspace_id == workspace_id,
             func.lower(artists.c.name).in_(lowered),
+            artists.c.marked_at.is_(None),
             spin_sessions.c.closed_at.is_not(None),
             spin_entries.c.verdict.is_not(None),
             spin_entries.c.verdict != "neutral",

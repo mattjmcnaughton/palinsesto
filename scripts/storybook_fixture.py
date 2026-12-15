@@ -5,7 +5,7 @@ candidate engine, so stories show what the server would. Run with `just
 storybook-fixture`, which pipes the prototype seed in and writes
 src/palinsesto/web/frontend/src/stories/mocks/desk.json. Needs a migrated,
 disposable database whose name contains "test" in PALINSESTO_TEST_DATABASE_URL.
-Every artist, album, verdict and note in the seed is invented.
+Every artist, album, rating and note in the seed is invented.
 """
 
 import asyncio
@@ -16,7 +16,7 @@ import sys
 from datetime import UTC, date, datetime
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from palinsesto.domains.candidates import Rules, day_label
@@ -36,19 +36,21 @@ LANE = {
     "pick": "pick",
     "manual": "manual",
 }
-VERDICT = {
-    "heavy": "favourite",
-    "keep": "keep",
-    "neutral": "neutral",
-    "pulled": "not_for_me",
-    None: None,
-}
+# Its verdicts become stars, and what they said about the artist a mark.
+STARS = {"heavy": 5, "keep": 4, "neutral": 3, "pulled": 1, None: None}
+MARK = {"heavy": None, "keep": "favourite", "pulled": "blocked"}
 # Its reasons use the retired words too; these put them in today's.
 REASON_WORDS = (
-    (r"Heavy rotation in week", "Favourite in week"),
+    (r"Heavy rotation in week", "Five stars in week"),
     (r"Off the log (\d+) weeks\.", r"Last played \1 weeks ago."),
     (r" in rotation\b", ""),
     (r"Never logged\.", "Never played."),
+    (r"More from an artist you kept\.", "More from a favourite artist."),
+    (
+        r"A favourite you had not played in a while\.",
+        "Five stars, not played in a while.",
+    ),
+    (r"You kept (.+) on (\w+ \d+ \w+)\.", r"\1, a favourite artist since \2."),
     # Reasons name the session's day ("on Mon 28 Sep"); the seed's weeks are 2026's.
     (
         r"in week (\d+)",
@@ -131,6 +133,7 @@ async def build(seed: dict, url: str) -> dict:
                         matched_by=link["matchedBy"],
                     )
                 )
+        marks: list[tuple[date, str, str | None]] = []
         for w in seed["weeks"]:
             starts = date.fromisoformat(w["startsOn"])
             sent = w.get("sent")
@@ -172,10 +175,26 @@ async def build(seed: dict, url: str) -> dict:
                         position=position,
                         lane=LANE[e["lane"]],
                         reason=reword(e["reason"]),
-                        verdict=VERDICT[e.get("verdict")],
+                        stars=STARS[e.get("verdict")],
                         note=e.get("note", ""),
                     )
                 )
+                if w["closed"] and e.get("verdict") in MARK:
+                    marks += [
+                        (starts, artist, MARK[e["verdict"]])
+                        for artist in seed["albums"][e["albumId"]]["artistIds"]
+                    ]
+        for starts, artist, mark in sorted(marks, key=lambda m: m[0]):
+            await session.execute(
+                update(artists)
+                .where(artists.c.id == artist_ids[artist])
+                .values(
+                    mark=mark,
+                    marked_at=datetime(
+                        starts.year, starts.month, starts.day, tzinfo=UTC
+                    ),
+                )
+            )
         # One Pick the owner approved from the Producer, on an album on no lineup.
         placed = {e["albumId"] for w in seed["weeks"] for e in w["entries"]}
         picked = next(k for k in seed["albums"] if k not in placed)

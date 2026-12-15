@@ -1,16 +1,19 @@
-"""Spin sessions, open and in the history, with their entries and verdicts.
+"""Spin sessions, open and in the history, with their entries and stars.
 
 They replace weeks and daily mixes, which migration 0024 dropped.
 """
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -18,9 +21,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
-from palinsesto.domains.candidates import LANES, VERDICTS
+from palinsesto.domains.candidates import LANES
 from palinsesto.models.accounts import created_at, table
 from palinsesto.models.library import one_of
+
+# The verdicts given before stars (migration 0031); stored, never written now.
+VERDICTS = ("favourite", "keep", "neutral", "not_for_me")
 
 spin_sessions = table(
     "spin_session",
@@ -62,12 +68,20 @@ spin_entries = table(
     Column("position", Integer, nullable=False),
     Column("lane", String(20), nullable=False),
     Column("reason", Text, nullable=False),
+    # Retired: read as stars and artist marks (repositories/desk.load), never written.
     Column("verdict", String(20)),
+    # 1 to 5, or missed: the owner didn't get to it, so it doesn't count as played.
+    Column("stars", SmallInteger),
+    Column("missed", Boolean, nullable=False, server_default="false"),
     Column("note", Text, nullable=False, server_default=""),
     # A Feature's title: adjacent entries with the same one play as a block.
     Column("feature", String(80)),
     one_of("lane", LANES),
     one_of("verdict", VERDICTS),
+    CheckConstraint(
+        "stars BETWEEN 1 AND 5 AND NOT missed OR stars IS NULL",
+        name="spin_entry_stars_check",
+    ),
     UniqueConstraint("session_id", "album_id"),
 )
 # Refine: the owner's conversation with the Producer about a session's lineup,

@@ -26,7 +26,7 @@ def test_a_pick_wins_over_the_engine_lane_until_it_plays():
     past = r.SpinSession(
         "w6",
         MONDAY - timedelta(weeks=6),
-        (r.Entry("favourite", "favourite", "", "favourite"),),
+        (r.Entry("favourite", "favourite", "", 5),),
         True,
     )
     d = desk([fresh, favourite], past=[past])
@@ -72,7 +72,7 @@ def test_a_kicked_album_is_in_no_lane_not_even_as_a_pick():
     past = r.SpinSession(
         "w6",
         MONDAY - timedelta(weeks=6),
-        (r.Entry("favourite", "favourite", "", "favourite"),),
+        (r.Entry("favourite", "favourite", "", 5),),
         True,
     )
     # Unkicked, "favourite" is a Favourite and "new" a New release beside "old".

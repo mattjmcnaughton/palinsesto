@@ -47,8 +47,8 @@ const FIELDS: {
   },
   {
     key: "min_favourites",
-    label: "Favourites each session",
-    help: "Albums you rated Favourite",
+    label: "Five-star albums each session",
+    help: "Albums rated five stars",
     min: 0,
     max: 10,
   },
@@ -63,7 +63,7 @@ const FIELDS: {
   },
   {
     key: "favourite_cooldown_weeks",
-    label: "Favourite cooldown",
+    label: "Five-star cooldown",
     help: "Weeks before it returns",
     min: 1,
     max: 52,

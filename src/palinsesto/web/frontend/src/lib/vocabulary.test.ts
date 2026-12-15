@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 // The words CONTEXT.md retired. Screens say Session, Lineup, Library, Album,
 // Played, History, Rules, Order and Sent instead.
 const RETIRED =
-  /\b(log ?book|program log|weekly log|the log|logged|daily mix|your mix|mixtape|aircheck|ratings book|meter bridge|air order|on air|aired|show sheet|prep sheet|crate|sleeve|catalog|patched|unpatch\w*|rotation|currents|recurrents|gold|records?)\b/i;
+  /\b(log ?book|program log|weekly log|the log|logged|daily mix|your mix|mixtape|aircheck|ratings book|meter bridge|air order|on air|aired|show sheet|prep sheet|crate|sleeve|catalog|patched|unpatch\w*|rotation|currents|recurrents|gold|records?|keep the artist|kept artists?|neutral)\b/i;
 
 const SRC = join(__dirname, "..");
 const files = (dir: string): string[] =>

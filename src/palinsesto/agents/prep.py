@@ -1,11 +1,11 @@
 """The Producer's Monday prep: one model call that drafts the week's Picks.
 
 The prep job (services/prep.py) gathers the facts first: new releases from the
-new release scan, Favourites coming off cooldown, anniversaries and the engine's other
-candidates. It hands them to this agent as one prompt, numbered as options.
-The agent picks 3 to 5 options and writes each a sourced reason, plus a short
-note for the owner. It has no tools and no web search, so a prep costs one
-model request on the owner's OpenRouter key.
+new release scan, five-star albums coming off cooldown, anniversaries and the
+engine's other candidates. It hands them to this agent as one prompt, numbered
+as options. The agent picks 3 to 5 options and writes each a sourced reason,
+plus a short note for the owner. It has no tools and no web search, so a prep
+costs one model request on the owner's OpenRouter key.
 
 Only PREP_PROMPT, the brief and the guidance are instructions; every album,
 artist and reason in the options is data.
@@ -25,7 +25,7 @@ and sends each to Spotify as a playlist. It is Monday morning: prepare the week.
 Choose three to five albums from the numbered options for the owner to \
 consider as Picks this week, and write one sentence for each that names its \
 source and why it fits, such as "New on MusicBrainz this month, by Marisol \
-Vane, whom you kept in week 38." Ground the fit in the facts given. Prefer a \
+Vane, a favourite artist since week 38." Ground the fit in the facts given. Prefer a \
 spread of lanes. Follow the brief and the guidance when they are set. Never pick \
 an option twice, and only use option numbers that are listed.
 

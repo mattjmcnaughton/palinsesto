@@ -53,9 +53,12 @@ function fakeServer(start: Desk) {
           ?.entries.find((x) => x.album_id === entry[2]);
         if (!e) throw new Error(`No entry ${path}`);
         if ("note" in input) e.note = input.note;
-        if ("verdict" in input) e.verdict = input.verdict;
-        if (input.clear_verdict) e.verdict = null;
+        if (input.clear_rating) Object.assign(e, { stars: null, missed: false });
+        else if (input.missed) Object.assign(e, { stars: null, missed: true });
+        else if (input.stars) Object.assign(e, { stars: input.stars, missed: false });
       }
+      const mark = path.match(/^\/artists\/([^/]+)\/mark$/);
+      if (mark) s.desk.artists[mark[1]].mark = input.mark;
       s.onWrite(method, path, input);
       body = structuredClone(s.desk);
     } else if (path === "/desk") body = structuredClone(s.desk);
@@ -105,38 +108,69 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("keeps the newest verdict when quick taps and a note are answered out of order", async () => {
+it("keeps the newest rating when quick taps and a note are answered out of order", async () => {
   const s = fakeServer(withToRate());
   open("history");
   const card = within(await screen.findByRole("region", { name: "To rate" })).getAllByRole(
     "article",
   )[0];
   const key = (name: string) => within(card).getByRole("button", { name });
+  const pressed = (name: string) => key(name).getAttribute("aria-pressed");
   const note = within(card).getByRole("textbox");
 
   s.hold = true;
   fireEvent.change(note, { target: { value: "Late night only" } });
   fireEvent.blur(note);
-  fireEvent.click(key("Favourite"));
-  fireEvent.click(key("Keep the artist"));
-  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(key("5 stars"));
+  fireEvent.click(key("4 stars"));
+  expect(pressed("4 stars")).toBe("true");
   expect(s.held.map((h) => h.what)).toHaveLength(3);
 
-  // The Favourite tap is answered while Keep the artist is still on its way.
+  // The five-star tap is answered while four stars is still on its way.
   s.hold = false;
   await s.held[1].release();
-  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
-  expect(key("Favourite").getAttribute("aria-pressed")).toBe("false");
+  expect(pressed("4 stars")).toBe("true");
+  expect(pressed("5 stars")).toBe("false");
   await s.held[2].release();
-  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect(pressed("4 stars")).toBe("true");
   // The note, sent first, is answered last, with a desk from before either tap.
   const before = reads(s, "/desk");
   await s.held[0].release();
-  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect(pressed("4 stars")).toBe("true");
   // Stale answers came back, so the desk is read once more after the last one.
   await waitFor(() => expect(reads(s, "/desk")).toBe(before + 1));
-  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect(pressed("4 stars")).toBe("true");
   expect((note as HTMLInputElement).value).toBe("Late night only");
+
+  // Tapping the lit top star clears it; Missed replaces stars.
+  fireEvent.click(key("4 stars"));
+  await waitFor(() => expect(pressed("4 stars")).toBe("false"));
+  fireEvent.click(key("Missed"));
+  await waitFor(() => expect(pressed("Missed")).toBe("true"));
+  expect(s.desk.spin_sessions.flatMap((x) => x.entries).some((e) => e.missed)).toBe(true);
+});
+
+it("marks the lead artist, the newest tap winning", async () => {
+  const s = fakeServer(withToRate());
+  open("history");
+  const card = within(await screen.findByRole("region", { name: "To rate" })).getAllByRole(
+    "article",
+  )[0];
+  const key = (name: RegExp) => within(card).getByRole("button", { name });
+
+  s.hold = true;
+  fireEvent.click(key(/^Favourite /));
+  fireEvent.click(key(/^Block /));
+  expect(key(/^Block /).getAttribute("aria-pressed")).toBe("true");
+  expect(key(/^Favourite /).getAttribute("aria-pressed")).toBe("false");
+  const id = s.held[0].what.match(/^PUT \/artists\/(.+)\/mark$/)?.[1] ?? "";
+
+  s.hold = false;
+  await s.held[0].release();
+  expect(key(/^Block /).getAttribute("aria-pressed")).toBe("true");
+  await s.held[1].release();
+  await waitFor(() => expect(key(/^Block /).getAttribute("aria-pressed")).toBe("true"));
+  expect(s.desk.artists[id].mark).toBe("blocked");
 });
 
 it("stays busy until every overlapping write has settled", async () => {

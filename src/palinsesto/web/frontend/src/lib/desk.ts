@@ -9,7 +9,10 @@ export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrain
  *  tagged from MusicBrainz; GENRES names the ones Palinsesto started with. */
 export type GenreId = string;
 export type Lane = "new_release" | "first_play" | "favourite" | "kept_artist" | "pick" | "manual";
-export type Verdict = "favourite" | "keep" | "neutral" | "not_for_me";
+/** An album's rating, 1 to 5 stars. */
+export type Stars = 1 | 2 | 3 | 4 | 5;
+/** A mark on an artist: Favourite, or Block keeps every lane off them. */
+export type ArtistMark = "favourite" | "blocked";
 
 export interface ServiceLink {
   service: ServiceId;
@@ -20,6 +23,9 @@ export interface Artist {
   id: string;
   name: string;
   links: ServiceLink[];
+  mark: ArtistMark | null;
+  /** The day the mark was set, such as "2026-12-14"; null without one. */
+  marked_on: string | null;
 }
 export interface Album {
   id: string;
@@ -41,7 +47,10 @@ export interface Entry {
   album_id: string;
   lane: Lane;
   reason: string;
-  verdict: Verdict | null;
+  /** Set on a closed session; null with Missed or before rating. */
+  stars: Stars | null;
+  /** The owner never got to it. Never together with stars. */
+  missed: boolean;
   note: string;
   /** A Feature's title: adjacent entries with the same one stay together. */
   feature?: string | null;
@@ -175,7 +184,7 @@ export type SyncRun = JobRun<
 >;
 /** The latest MusicBrainz genre tagging of Unsorted albums. */
 export type TagRun = JobRun<"checked" | "matched" | "sorted">;
-/** The latest run of Trails: Favourites followed, Picks proposed. */
+/** The latest run of Trails: five-star albums followed, Picks proposed. */
 export type TrailRun = JobRun<"followed" | "drafted">;
 /** The sliders and guidance that steer Generate and the Producer. */
 export interface Tune {
@@ -189,13 +198,11 @@ export interface Tune {
 }
 export interface Tally {
   plays: number;
-  favourite: number;
-  keep: number;
-  neutral: number;
-  not_for_me: number;
+  /** How many got 1, 2, 3, 4 and 5 stars: index 0 is 1 star. */
+  stars: [number, number, number, number, number];
   unrated: number;
 }
-/** The last twelve weeks of verdicts (palinsesto/domains/stats.py). */
+/** The last twelve weeks of stars, Missed albums aside (palinsesto/domains/stats.py). */
 export interface Stats {
   window_weeks: number;
   starts_on: string;
@@ -204,9 +211,10 @@ export interface Stats {
   rated: number;
   lanes: (Tally & { lane: Lane })[];
   rules: { id: string; label: string; met: number; sessions: number; average: number | null }[];
-  worn_artists: { id: string; name: string; plays: number; verdicts: Verdict[] }[];
+  /** Stars in the order played, oldest first. */
+  worn_artists: { id: string; name: string; plays: number; stars: Stars[] }[];
   worn_genres: { genre: GenreId; name: string; before: number; after: number }[];
-  favourites_due: { album_id: string; favourite_on: string; off: number; due_in: number }[];
+  five_stars_due: { album_id: string; rated_on: string; off: number; due_in: number }[];
 }
 export interface Desk {
   tune: Tune;
@@ -285,13 +293,13 @@ export const LANES: { id: Candidate["lane"]; name: string; desc: string }[] = [
   },
   {
     id: "favourite",
-    name: "Favourites",
-    desc: "Favourites, back again",
+    name: "Five stars",
+    desc: "Five-star albums, back again",
   },
   {
     id: "kept_artist",
-    name: "Kept artists",
-    desc: "More from artists you kept",
+    name: "Favourite artists",
+    desc: "More from favourite artists",
   },
   {
     id: "pick",
@@ -304,7 +312,7 @@ export const laneName = (l: Lane) =>
 
 /** One played album to rate. */
 export interface RateItem extends Entry {
-  /** PATCH path under the workspace for its verdict and note. */
+  /** PATCH path under the workspace for its stars, Missed and note. */
   path: string;
 }
 export interface ToRate {
@@ -314,7 +322,10 @@ export interface ToRate {
   total: number;
 }
 
-/** What was played and wants a verdict: the sessions closed in the seven days
+/** Rated: stars, or marked Missed. */
+export const rated = (e: Pick<Entry, "stars" | "missed">) => e.stars !== null || e.missed;
+
+/** What was played and wants rating: the sessions closed in the seven days
  *  before today, and always the latest closed one. */
 export function toRate(d: Desk, today: string): ToRate {
   const closed = d.spin_sessions.filter((s) => s.closed);
@@ -333,17 +344,10 @@ export function toRate(d: Desk, today: string): ToRate {
   const all = sessions.flatMap((x) => x.items);
   return {
     sessions,
-    unrated: all.filter((x) => !x.verdict).length,
+    unrated: all.filter((x) => !rated(x)).length,
     total: all.length,
   };
 }
-
-export const VERDICTS: [Verdict, string][] = [
-  ["favourite", "Favourite"],
-  ["keep", "Keep the artist"],
-  ["neutral", "Neutral"],
-  ["not_for_me", "Not for me"],
-];
 
 export const SERVICE_NAMES: Record<ServiceId, string> = {
   spotify: "Spotify",

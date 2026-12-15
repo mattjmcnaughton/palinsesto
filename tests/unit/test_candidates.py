@@ -31,12 +31,13 @@ def on(days_ago, *entries):
 DEFAULT_RULES = r.Rules()
 
 
-def desk(albums, past=(), current=(), rules=DEFAULT_RULES):
+def desk(albums, past=(), current=(), rules=DEFAULT_RULES, marks=None):
     return r.Desk(
         artists={a.artist_ids[0]: a.artist_ids[0].upper() for a in albums},
         albums={a.id: a for a in albums},
         sessions=(*past, week(0, current, closed=False)),
         rules=rules,
+        marks=marks or {},
     )
 
 
@@ -53,24 +54,21 @@ def test_genre_is_any_lowercase_slug():
             genre.validate_python(bad)
 
 
-def test_a_favourite_returns_exactly_at_cooldown():
-    favourite = album("favourite", "a")
+def test_five_stars_return_exactly_at_cooldown():
+    loved = album("loved", "a")
     for off, expected in ((5, None), (6, "favourite")):
-        d = desk(
-            [favourite],
-            past=[week(off, [r.Entry("favourite", "favourite", "", "favourite")])],
-        )
-        assert lanes(d).get("favourite") == expected, off
+        d = desk([loved], past=[week(off, [r.Entry("loved", "favourite", "", 5)])])
+        assert lanes(d).get("loved") == expected, off
     reason = r.candidates(d)[0].reason
-    assert reason == "Favourite on Mon 5 Oct. Last played 6 weeks ago."
+    assert reason == "Five stars on Mon 5 Oct. Last played 6 weeks ago."
     # One week reads as "1 week".
     d = desk(
-        [favourite],
-        past=[week(1, [r.Entry("favourite", "favourite", "", "favourite")])],
+        [loved],
+        past=[week(1, [r.Entry("loved", "favourite", "", 5)])],
         rules=r.Rules(favourite_cooldown_weeks=1),
     )
     reason = r.candidates(d)[0].reason
-    assert reason == "Favourite on Mon 9 Nov. Last played 1 week ago."
+    assert reason == "Five stars on Mon 9 Nov. Last played 1 week ago."
 
 
 def test_new_release_window_edges():
@@ -93,11 +91,11 @@ def test_new_release_window_edges():
     assert reason == "3 more albums by A in your Library. Out 26 Oct."
 
 
-def test_not_for_me_hides_every_album_by_the_artist_new_releases_too():
+def test_a_blocked_artist_has_no_album_in_any_lane_new_releases_too():
     old = album("old", "a")
     other = album("other", "a")
     new = album("new", "a", released=MONDAY - timedelta(days=2))
-    # The same shape for an artist with no verdict: its new release is offered.
+    # The same shape for an unmarked artist: its new release is offered.
     liked = album("liked", "b")
     liked_new = album("liked_new", "b", released=MONDAY - timedelta(days=2))
     d = desk(
@@ -106,137 +104,94 @@ def test_not_for_me_hides_every_album_by_the_artist_new_releases_too():
             week(
                 3,
                 [
-                    r.Entry("old", "first_play", "", "not_for_me"),
+                    r.Entry("old", "first_play", "", 5),
                     r.Entry("liked", "first_play", ""),
                 ],
             )
         ],
+        marks={"a": r.ArtistMark("blocked", MONDAY)},
     )
     assert lanes(d) == {"liked_new": "new_release"}
 
 
-def test_keep_fills_kept_artists_with_unplayed_albums_only():
-    kept, more = album("kept", "a"), album("more", "a")
-    d = desk([kept, more], past=[week(2, [r.Entry("kept", "first_play", "", "keep")])])
+def test_a_favourite_artist_fills_favourite_artists_with_unplayed_albums_only():
+    played, more = album("played", "a"), album("more", "a")
+    d = desk(
+        [played, more],
+        past=[week(2, [r.Entry("played", "first_play", "", 2)])],
+        marks={"a": r.ArtistMark("favourite", MONDAY - timedelta(weeks=2))},
+    )
     assert lanes(d) == {"more": "kept_artist"}
-    assert r.candidates(d)[0].reason == "You kept A on Mon 2 Nov."
+    assert r.candidates(d)[0].reason == "A, a favourite artist since Mon 2 Nov."
 
 
-def test_favourites_come_only_from_a_favourite_verdict():
-    # Played without a verdict, kept, or never played: none of these is a Favourite.
-    plain, kept, fresh = album("plain", "a"), album("kept", "b"), album("fresh", "c")
+def test_only_five_stars_bring_an_album_back():
+    # Never rated, four stars, or never played: none comes back.
+    plain, four, fresh = album("plain", "a"), album("four", "b"), album("fresh", "c")
     past = [
         week(
             10,
-            [
-                r.Entry("plain", "first_play", ""),
-                r.Entry("kept", "first_play", "", "keep"),
-            ],
+            [r.Entry("plain", "first_play", ""), r.Entry("four", "first_play", "", 4)],
         )
     ]
-    assert "favourite" not in lanes(desk([plain, kept, fresh], past=past)).values()
+    assert "favourite" not in lanes(desk([plain, four, fresh], past=past)).values()
 
 
-def test_sessions_on_any_day_feed_favourites_kept_artists_and_not_for_me():
-    favourite, kept, more, not_for_me, other = (
-        album("favourite", "a"),
-        album("kept", "b"),
-        album("more", "b"),
-        album("not_for_me", "c"),
-        album("other", "c"),
+def test_sessions_on_any_day_count_as_played():
+    loved, played, fresh = (
+        album("loved", "a"),
+        album("played", "d"),
+        album("fresh", "e"),
     )
-    played, fresh = album("played", "d"), album("fresh", "e")
     d = desk(
-        [favourite, kept, more, not_for_me, other, played, fresh],
+        [loved, played, fresh],
         past=[
             # A Friday six weeks and three days back: past the cooldown.
-            on(45, r.Entry("favourite", "manual", "", "favourite")),
-            on(1, r.Entry("kept", "manual", "", "keep"), r.Entry("played", "m", "")),
-            on(3, r.Entry("not_for_me", "manual", "", "not_for_me")),
+            on(45, r.Entry("loved", "manual", "", 5)),
+            on(1, r.Entry("played", "m", "")),
         ],
     )
-    # A played album without a verdict has still been heard: no First play.
-    assert lanes(d) == {
-        "favourite": "favourite",
-        "more": "kept_artist",
-        "fresh": "first_play",
-    }
+    # A played album without stars has still been heard: no First play.
+    assert lanes(d) == {"loved": "favourite", "fresh": "first_play"}
     reasons = {c.album_id: c.reason for c in r.candidates(d)}
-    assert reasons["favourite"] == "Favourite on Fri 2 Oct. Last played 6 weeks ago."
-    assert reasons["more"] == "You kept B on Sun 15 Nov."
+    assert reasons["loved"] == "Five stars on Fri 2 Oct. Last played 6 weeks ago."
 
 
-def test_a_later_session_verdict_overrides_an_earlier_one():
-    kept, more = album("kept", "a"), album("more", "a")
+def test_the_latest_stars_decide():
+    loved, cooled = album("loved", "a"), album("cooled", "b")
     # Listed out of order: the order played follows the dates.
     d = desk(
-        [kept, more],
+        [loved, cooled],
         past=[
-            on(2, r.Entry("kept", "m", "", "not_for_me")),
-            week(3, [r.Entry("kept", "first_play", "", "keep")]),
+            week(8, [r.Entry("loved", "m", "", 3)]),
+            week(20, [r.Entry("loved", "m", "", 5), r.Entry("cooled", "m", "", 5)]),
+            week(9, [r.Entry("cooled", "m", "", 4)]),
         ],
     )
     assert lanes(d) == {}
 
 
-def test_neutral_counts_as_heard_and_leaves_the_artist_standing():
-    kept, kept_n, more = album("kept", "a"), album("kept_n", "a"), album("more", "a")
-    # B's Favourite album would be back if a later Neutral lifted the Not for me.
-    loved, not_for_me, not_for_me_n = (
-        album("loved", "b"),
-        album("not_for_me", "b"),
-        album("not_for_me_n", "b"),
+def test_a_missed_album_is_not_played():
+    # Missed in its only session: still a First play, and its artist unplayed.
+    missed, same_artist = album("missed", "a"), album("same_artist", "a")
+    # Missed after five stars: the five stars still bring it back.
+    loved = album("loved", "b")
+    d = desk(
+        [missed, same_artist, loved],
+        past=[
+            week(10, [r.Entry("loved", "m", "", 5)]),
+            on(
+                1,
+                r.Entry("missed", "m", "", None, True),
+                r.Entry("loved", "m", "", None, True),
+            ),
+        ],
     )
-    favourite = album("favourite", "c")
-    unheard, heard = album("unheard", "d"), album("heard", "e")
-    d = r.Desk(
-        artists={x: x.upper() for x in "abcde"},
-        albums={
-            a.id: a
-            for a in (
-                kept,
-                kept_n,
-                more,
-                loved,
-                not_for_me,
-                not_for_me_n,
-                favourite,
-                unheard,
-                heard,
-            )
-        },
-        sessions=(
-            week(
-                20,
-                [
-                    r.Entry("kept", "first_play", "", "keep"),
-                    r.Entry("loved", "first_play", "", "favourite"),
-                ],
-            ),
-            week(
-                19,
-                [
-                    r.Entry("not_for_me", "first_play", "", "not_for_me"),
-                    r.Entry("favourite", "first_play", "", "favourite"),
-                ],
-            ),
-            week(8, [r.Entry("favourite", "favourite", "", "neutral")]),
-            week(
-                3,
-                [
-                    r.Entry("kept_n", "m", "", "neutral"),
-                    r.Entry("not_for_me_n", "m", "", "neutral"),
-                ],
-            ),
-            on(2, r.Entry("heard", "m", "", "neutral")),
-            week(0, (), closed=False),
-        ),
-        rules=DEFAULT_RULES,
-    )
-    # Keep still fills Kept artists and Not for me still hides. A Neutral album
-    # is heard, so it is no First play, and a Neutral after Favourite ends it.
-    assert lanes(d) == {"more": "kept_artist", "unheard": "first_play"}
-    assert r.candidates(d)[0].reason == "You kept A on Mon 29 Jun."
+    assert lanes(d) == {
+        "missed": "first_play",
+        "same_artist": "first_play",
+        "loved": "favourite",
+    }
 
 
 def test_entry_for_falls_back_to_manual():

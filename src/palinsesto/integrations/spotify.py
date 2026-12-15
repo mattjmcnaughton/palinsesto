@@ -403,16 +403,17 @@ class SpotifyApi:
 
     async def playlist_tracks(
         self, playlist_id: str, offset: int
-    ) -> tuple[list[tuple[str, str]], int, int | None]:
+    ) -> tuple[list[tuple[str, str]], int, int | None, dict[str, list]]:
         """One page of a playlist's tracks as (album ref, track ref) pairs, with
-        how many items were skipped and the offset of the next page.
+        how many items were skipped, the offset of the next page, and each
+        album's [title, lead artist, track count] by album ref.
 
         Local files, episodes and removed tracks have no Spotify album; skip them.
         """
         path = f"/playlists/{playlist_id}/items"
         params = {"limit": PLAYLIST_BATCH, "offset": offset}
         page = await self._get("playlist_items", path, params)
-        pairs, skipped = [], 0
+        pairs, skipped, details = [], 0, {}
         for entry in page["items"]:
             # Development-mode responses name the object `item`; older ones `track`.
             track = entry.get("item") or entry.get("track")
@@ -427,7 +428,13 @@ class SpotifyApi:
                 skipped += 1
                 continue
             pairs.append((album["uri"], track["uri"]))
-        return pairs, skipped, next_offset(page, offset)
+            lead = (album.get("artists") or [{}])[0].get("name") or ""
+            details[album["uri"]] = [
+                album.get("name") or "",
+                lead,
+                album.get("total_tracks") or 0,
+            ]
+        return pairs, skipped, next_offset(page, offset), details
 
     async def _with_length(self, data: dict) -> RemoteAlbum:
         """An album object mapped to the catalog, totalling every track page."""

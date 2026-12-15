@@ -201,7 +201,10 @@ class FakeSources:
                 {
                     **self._release(row),
                     "artist-credit": self._group(row, genres=False)["artist-credit"],
-                    "release-group": {"id": mbid(row[0])},
+                    "release-group": {
+                        "id": mbid(row[0]),
+                        "first-release-date": self.released.get(row[0], "2020-01-01"),
+                    },
                     "media": [
                         {
                             "tracks": [
@@ -228,15 +231,23 @@ class FakeSources:
         return JSONResponse({"relations": [{"type": "streaming", "release": release}]})
 
     async def find_releases(self, request: Request):
-        """Search releases by label ID (laid:...), as the label trail does."""
+        """Search releases by label ID (laid:...), as the label trail does, or by
+        title and artist (release:"..." AND artist:"..."), as library sync does."""
         if refused := self._seen(request):
             return refused
-        found = re.search(r"laid:([0-9a-f-]+)", request.query_params.get("query", ""))
-        rows = [r for r in GROUPS if found and mbid(LABELS.get(r[0], "")) == found[1]]
+        query = request.query_params.get("query", "")
+        found = re.search(r"laid:([0-9a-f-]+)", query)
+        title, artist = _quoted(query, "release"), _quoted(query, "artist")
+        rows = [
+            r
+            for r in self.groups
+            if (found and mbid(LABELS.get(r[0], "")) == found[1])
+            or (title and r[0].casefold() == title.casefold() and artist in r[1])
+        ]
         releases = [
             {
                 **self._release(r),
-                "score": 100,
+                "score": r[2] if title else 100,
                 "artist-credit": self._group(r, genres=False)["artist-credit"],
                 "release-group": {
                     "id": mbid(r[0]),

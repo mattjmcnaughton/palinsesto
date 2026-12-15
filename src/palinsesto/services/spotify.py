@@ -23,6 +23,7 @@ from palinsesto.domains.playlist_names import every_template, name_pattern
 from palinsesto.integrations.musicbrainz import (
     LinkedRelease,
     MusicBrainz,
+    searched_release,
     spotify_release,
 )
 from palinsesto.integrations.pacing import SourceError
@@ -76,7 +77,7 @@ ALBUMS_PER_STEP = 20
 # paced at one request a second; MB_ALBUMS_PER_STEP keeps a step short. Only
 # albums MusicBrainz cannot match fall back to Spotify album lookups, at most
 # SPOTIFY_ALBUMS_PER_RUN per sync; the rest carry over to the next sync.
-MB_ALBUMS_PER_STEP = 5
+MB_ALBUMS_PER_STEP = 3
 SPOTIFY_ALBUMS_PER_RUN = 25
 # Interested albums from Discover a sync links to Spotify, inside that budget.
 INTERESTED_PER_RUN = 8
@@ -735,7 +736,10 @@ async def playlists_phase(connection, spotify, run: JobRun, cursor) -> Step:
             (
                 await session.execute(
                     select(playlists.c.playlist_id, playlists.c.snapshot_id).where(
-                        playlists.c.workspace_id == run.workspace_id
+                        playlists.c.workspace_id == run.workspace_id,
+                        # Rows stored before album details were kept are read
+                        # once more, so MusicBrainz search has titles to go on.
+                        (playlists.c.details != {}) | (playlists.c.albums == {}),
                     )
                 )
             ).all()
@@ -805,11 +809,15 @@ async def tracks_phase(connection, spotify, run: JobRun, cursor) -> Step:
     IDs on it, with its snapshot, so an unchanged playlist is not read again."""
     queue, offset = [list(q) for q in cursor["queue"]], cursor["offset"]
     current: dict[str, list[str]] = cursor["current"]
+    details: dict[str, list] = cursor.get("details", {})
     pages = skipped = done = 0
     api = await spotify() if queue else None
     while api and queue and pages < TRACK_PAGES_PER_STEP:
         playlist_id, snapshot = queue[0]
-        pairs, unplayable, following = await api.playlist_tracks(playlist_id, offset)
+        pairs, unplayable, following, seen = await api.playlist_tracks(
+            playlist_id, offset
+        )
+        details |= {spotify_id(ref): info for ref, info in seen.items()}
         pages += 1
         skipped += unplayable
         for album_ref, track_ref in pairs:
@@ -820,11 +828,12 @@ async def tracks_phase(connection, spotify, run: JobRun, cursor) -> Step:
         if following is not None:
             offset = following
             continue
+        kept = {a: details[a] for a in current if a in details}
         await save_playlist(
-            connection, run.workspace_id, playlist_id, snapshot, current
+            connection, run.workspace_id, playlist_id, snapshot, current, kept
         )
         queue.pop(0)
-        offset, current, done = 0, {}, done + 1
+        offset, current, details, done = 0, {}, {}, done + 1
     counts = {"playlists_read": done}
     if skipped:
         counts["local_or_episode"] = skipped
@@ -832,7 +841,13 @@ async def tracks_phase(connection, spotify, run: JobRun, cursor) -> Step:
         return Step(
             counts,
             False,
-            {**cursor, "queue": queue, "offset": offset, "current": current},
+            {
+                **cursor,
+                "queue": queue,
+                "offset": offset,
+                "current": current,
+                "details": details,
+            },
         )
     pending, one_track = await waiting_albums(connection, run.workspace_id)
     counts |= {"one_track": one_track, "pending_albums": len(pending)}
@@ -861,7 +876,9 @@ async def waiting_albums(connection, workspace_id) -> tuple[list[str], int]:
     return pending, len(seen) - len(wanted)
 
 
-async def save_playlist(connection, workspace_id, playlist_id, snapshot, albums_on):
+async def save_playlist(
+    connection, workspace_id, playlist_id, snapshot, albums_on, details
+):
     async with connection.sessions() as session, session.begin():
         await session.execute(
             pg_insert(playlists)
@@ -870,12 +887,24 @@ async def save_playlist(connection, workspace_id, playlist_id, snapshot, albums_
                 playlist_id=playlist_id,
                 snapshot_id=snapshot,
                 albums=albums_on,
+                details=details,
             )
             .on_conflict_do_update(
                 index_elements=[playlists.c.workspace_id, playlists.c.playlist_id],
-                set_={"snapshot_id": snapshot, "albums": albums_on},
+                set_={"snapshot_id": snapshot, "albums": albums_on, "details": details},
             )
         )
+
+
+async def album_details(connection, workspace_id) -> dict[str, list]:
+    """Each playlist album's [title, lead artist, track count], by album ID."""
+    found: dict[str, list] = {}
+    async with connection.sessions() as session:
+        for details in await session.scalars(
+            select(playlists.c.details).where(playlists.c.workspace_id == workspace_id)
+        ):
+            found |= details
+    return found
 
 
 async def playlist_albums(connection, workspace_id) -> dict[str, set[str]]:
@@ -911,10 +940,18 @@ async def albums_phase(
         pending = []
     if pending:
         batch, pending = pending[:MB_ALBUMS_PER_STEP], pending[MB_ALBUMS_PER_STEP:]
-        found = []
+        known = await album_details(connection, run.workspace_id)
+        found, searched = [], 0
         for ref in batch:
             try:
                 release = await spotify_release(musicbrainz, spotify_id(ref))
+                info = known.get(spotify_id(ref))
+                if release is None and info and info[0] and info[1]:
+                    title, artist, tracks = info
+                    release = await searched_release(musicbrainz, title, artist, tracks)
+                    if release and not same_title(release.title, title):
+                        release = None
+                    searched += release is not None
             except SourceError:
                 release = None
             if release is None:
@@ -929,6 +966,8 @@ async def albums_phase(
         }
         if found:
             counts["from_musicbrainz"] = len(found)
+        if searched:
+            counts["musicbrainz_search"] = searched
         next_cursor = {**cursor, "pending": pending, "unmatched": unmatched}
         return Step(counts, False, next_cursor)
     batch = unmatched[: min(ALBUMS_PER_STEP, left)]

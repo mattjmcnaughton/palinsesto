@@ -8,6 +8,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -59,6 +60,8 @@ playlists = table(
     Column("playlist_id", String(64), nullable=False),
     Column("snapshot_id", String(200), nullable=False),
     Column("albums", JSONB, nullable=False),
+    # {album ID: [title, lead artist, track count]} from the playlist's pages.
+    Column("details", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     UniqueConstraint("workspace_id", "playlist_id"),
 )
 # Each album a library sync imported, for the list in Settings.

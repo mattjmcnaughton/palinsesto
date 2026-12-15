@@ -306,6 +306,10 @@ def test_programming_a_session_from_spotify_to_the_log_book():
             "one_track": 1,
             "pending_albums": 2,
             "playlist_albums": 2,
+            # Night Ferry, found on MusicBrainz by title, artist and track
+            # count; Brass Weather scores too low there, so Spotify brings it.
+            "from_musicbrainz": 1,
+            "musicbrainz_search": 1,
         }
         assert desk["spotify"]["synced_at"]
         titles = {a["title"]: a for a in desk["albums"].values()}
@@ -318,7 +322,8 @@ def test_programming_a_session_from_spotify_to_the_log_book():
         assert all(a["genre"] == "unsorted" for a in titles.values())
         lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}
         assert lanes[titles["Night Ferry"]["id"]] == "first_play"
-        assert titles["Night Ferry"]["seconds"] == 330 + 340 + 350 + 360
+        assert titles["Night Ferry"]["seconds"] == 2400  # MusicBrainz's lengths
+        assert titles["Brass Weather"]["seconds"] == 380 + 420 + 360
 
         # The sync's list in Settings: newest first, a page at a time.
         page = await h.call("GET", "/spotify/sync/imports?limit=3")
@@ -387,7 +392,7 @@ def test_programming_a_session_from_spotify_to_the_log_book():
             "Brass Weather",
         ]
         assert on_desk["entries"][0]["lane"] == "first_play"
-        assert on_desk["entries"][0]["reason"] == "Never logged. Unsorted, 2012."
+        assert on_desk["entries"][0]["reason"] == "Never logged. Unsorted, 2020."
         brass = on_desk["entries"][1]["album_id"]
 
         await h.call("PUT", "/spin-session/brief", json={"brief": "long drives"})
@@ -403,7 +408,7 @@ def test_programming_a_session_from_spotify_to_the_log_book():
         assert len(playlist["items"]) == sent["tracks"] == 4 + 3
         assert playlist["public"] is False
         assert playlist["description"].endswith(
-            ". Long drives. 2 whole albums, 42 min, from Night Ferry by Calder Moss"
+            ". Long drives. 2 whole albums, 59 min, from Night Ferry by Calder Moss"
             " to Brass Weather by Ode Kettle. 2 First plays. Programmed in Palinsesto."
         )
         assert Image.open(BytesIO(playlist["cover"])).size == (640, 640)
@@ -450,7 +455,7 @@ def test_programming_a_session_from_spotify_to_the_log_book():
         assert len(h.spotify.playlists) == 4 + 1
         assert playlist["items"] == first_items[4:] + first_items[:4]
         assert playlist["description"].endswith(
-            ". Long drives. 2 whole albums, 42 min, from Brass Weather by Ode Kettle"
+            ". Long drives. 2 whole albums, 59 min, from Brass Weather by Ode Kettle"
             " to Night Ferry by Calder Moss. 2 First plays. Programmed in Palinsesto."
         )
         async with h.sessions() as db, db.begin():
@@ -839,10 +844,11 @@ def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
         fake.saved = []
         fake.add_playlist(
             "Late Sunday",
-            [("Night Ferry", 0), ("Night Ferry", 1)]
+            [("Low Orbit", 0), ("Low Orbit", 1)]
             + [("Brass Weather", 0), ("Brass Weather", 1)],
         )
-        # Two playlist albums qualify, but one sync looks up only one.
+        # Two playlist albums qualify that MusicBrainz cannot match, but one
+        # sync looks up only one on Spotify.
         await h.call("POST", "/spotify/sync", status=202)
         first = (await h.run_jobs())["sync"]
         assert first["state"] == "succeeded", first
@@ -858,7 +864,7 @@ def test_a_playlist_backlog_carries_over_to_the_next_sync(monkeypatch):
         assert "carried_over" not in second["counts"]
         assert not [p for p in fake.calls if "/items" in p]
         titles = {a["title"] for a in desk["albums"].values()}
-        assert {"Night Ferry", "Brass Weather"} <= titles
+        assert {"Low Orbit", "Brass Weather"} <= titles
 
     run(scenario)
 
@@ -876,17 +882,23 @@ def test_playlist_albums_come_from_musicbrainz_first():
         fake.add_playlist(
             "Late Sunday",
             [("Night Ferry", 0), ("Night Ferry", 1)]
-            + [("Brass Weather", 0), ("Brass Weather", 1)],
+            + [("Brass Weather", 0), ("Brass Weather", 1)]
+            + [("Paper Harbour", 0), ("Paper Harbour", 1)],
         )
-        # Night Ferry is linked on MusicBrainz, so Spotify is never asked for
-        # it; Brass Weather is not, so a Spotify album lookup brings it in.
+        # Night Ferry is linked on MusicBrainz and Paper Harbour is found there
+        # by title, artist and track count, so Spotify is never asked for
+        # either; Brass Weather scores too low, so a Spotify lookup brings it.
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         sync = desk["sync"]
         assert sync["state"] == "succeeded", sync
-        assert sync["counts"]["imported"] == 2
-        assert sync["counts"]["from_musicbrainz"] == 1
-        assert not [p for p in fake.calls if ferry["id"] in p and "/albums/" in p]
+        assert sync["counts"]["imported"] == 3
+        assert sync["counts"]["from_musicbrainz"] == 2
+        assert sync["counts"]["musicbrainz_search"] == 1
+        harbour = fake.by_title("Paper Harbour")
+        asked = [p for p in fake.calls if "/albums/" in p]
+        assert not [p for p in asked if ferry["id"] in p or harbour["id"] in p]
+        assert [p for p in asked if fake.by_title("Brass Weather")["id"] in p]
         by_title = {a["title"]: a for a in desk["albums"].values()}
         night = by_title["Night Ferry"]
         assert night["seconds"] == 2400
@@ -913,7 +925,7 @@ def test_playlist_albums_come_from_musicbrainz_first():
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         assert desk["sync"]["counts"]["imported"] == 0
-        assert len(desk["albums"]) == 2
+        assert len(desk["albums"]) == 3
         assert desk["albums"][night["id"]]["kicked"]["until"] is None
 
     run(scenario)

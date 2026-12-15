@@ -360,8 +360,29 @@ async def spotify_release(mb: "MusicBrainz", spotify_album_id: str):
         ),
         None,
     )
-    if mbid is None:
-        return None
+    return None if mbid is None else await linked_release(mb, mbid)
+
+
+async def searched_release(mb: "MusicBrainz", title: str, artist: str, tracks: int):
+    """The best release found by title, artist and track count (score 90 or
+    more), or None. Two requests; the caller checks the title still matches."""
+    query = f"release:{lucene(title)} AND artist:{lucene(artist)}"
+    if tracks:
+        query += f" AND tracks:{tracks}"
+    found = await mb._get("find_release", "/release/", {"query": query, "limit": 5})
+    best = next(
+        (
+            r["id"]
+            for r in found.get("releases") or []
+            if int(r.get("score") or 0) >= 90 and r.get("id")
+        ),
+        None,
+    )
+    return None if best is None else await linked_release(mb, best)
+
+
+async def linked_release(mb: "MusicBrainz", mbid: str):
+    """One release with every track length, or None without them or a date."""
     data = await mb._get(
         "release_tracks",
         f"/release/{mbid}",
@@ -372,8 +393,9 @@ async def spotify_release(mb: "MusicBrainz", spotify_album_id: str):
         t.get("length") or (t.get("recording") or {}).get("length") for t in tracks
     ]
     group = (data.get("release-group") or {}).get("id")
-    date = data.get("date") or (data.get("release-group") or {}).get(
-        "first-release-date"
+    # The first release of the album, not this edition's (often a reissue).
+    date = (data.get("release-group") or {}).get("first-release-date") or data.get(
+        "date"
     )
     if not tracks or not all(lengths) or not group or not date:
         return None

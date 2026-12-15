@@ -30,9 +30,11 @@ just storybook-fe          # http://localhost:6006
 just build-storybook-fe    # static build in the frontend's storybook-static/
 ```
 
-- `Screens/Desk`: the whole app on the demo desk, per screen, plus empty, changed-since-sent, signed-out, loading and failed.
+- `Screens/Session`, `Discover`, `History`, `Library`, `Settings` and `Producer`: the whole app on the demo data, one file per screen, each in its main states. Stories ending in `Dark`, `Phone` and `PhoneDark` show the same state in the dark theme and at phone width (390 px); the toolbar's theme and viewport menus switch any other story.
+- `Screens/App`: every screen clicked through on its real routes, plus signed out, loading and failed.
 - `Screens/Spotify setup`: the setup guide not set up, with credentials entered, connected, and for each error (invalid client, localhost redirect, redirect mismatch, cancelled consent, not allowlisted, Premium lapsed, token revoked, rejected save).
-- `Components/Desk`: the program clock (with a candidate preview and an overrun), the lanes, the lineup, the rules, the history, the album page with its service links, and covers.
+- `Screens/Library sync`: the sync panel running, waiting for Spotify, finished, carried over, rate-limited and interrupted, with the albums it imported.
+- `Components/Clock`, `Cover` and `Session artwork`: the clock (with a candidate preview and an overrun), drawn covers, and the poster's five prints.
 - MSW serves every `/api` read from `src/stories/mocks/api.ts`. Writes answer with the same desk and are logged to the console.
 - `src/stories/mocks/desk.json` comes from the prototype's synthetic seed loaded through the backend, so its candidates and checks are the engine's. Regenerate it with `PALINSESTO_TEST_DATABASE_URL=… just storybook-fixture` after changing the engine.
 

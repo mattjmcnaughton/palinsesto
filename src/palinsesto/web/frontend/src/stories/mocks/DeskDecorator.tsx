@@ -31,3 +31,21 @@ export const inPane =
       <Story />
     </div>
   );
+
+/** A fresh query cache for a whole-app story, so one story's answers stay out of the next. */
+export const withQueries: Decorator = (Story) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <Story />
+  </QueryClientProvider>
+);
+
+/** Story globals: the dark theme, and a phone-width viewport (preview.tsx defines "phone"). */
+export const dark = { theme: "dark" };
+export const phone = { viewport: { value: "phone", isRotated: false } };
+
+/** Light, dark and phone-width versions of one whole-app story. */
+export const variants = <S extends { globals?: object }>(story: S) => ({
+  dark: { ...story, globals: dark },
+  phone: { ...story, globals: phone },
+  phoneDark: { ...story, globals: { ...dark, ...phone } },
+});

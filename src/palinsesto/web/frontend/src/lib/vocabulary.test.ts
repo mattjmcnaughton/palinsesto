@@ -35,7 +35,9 @@ function strings(path: string): string[] {
 }
 
 it("screens use no retired word", () => {
-  const screens = ["components", "features", "lib", "routes"].flatMap((d) => files(join(SRC, d)));
+  const screens = ["components", "features", "lib", "routes", "stories"].flatMap((d) =>
+    files(join(SRC, d)),
+  );
   const hits = screens.flatMap((path) =>
     strings(path)
       .filter((text) => RETIRED.test(text))

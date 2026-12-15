@@ -46,7 +46,7 @@ This installs Node (from `.nvmrc`), pnpm, just, Python 3.12 and the locked backe
 just storybook-fe        # http://localhost:6006
 ```
 
-Open `Screens/Desk` for each screen of the app and `Screens/Spotify setup` for each Spotify state and error. Storybook serves mocked API responses, so nothing else has to run.
+Open `Screens` for each screen of the app, in light, dark and at phone width, and `Screens/Spotify setup` for each Spotify state and error. Storybook serves mocked API responses, so nothing else has to run.
 
 ### 3. Start Postgres and migrate
 

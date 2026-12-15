@@ -1,0 +1,155 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { HttpResponse } from "msw";
+import { expect, userEvent, within } from "storybook/test";
+import { App } from "../../routes/__root";
+import { variants, withQueries } from "../mocks/DeskDecorator";
+import {
+  demoDesk,
+  mockApi,
+  refineTalk,
+  sequenceDraft,
+  withFeature,
+  withFinalized,
+  withLineup,
+  withOpenSession,
+  withSent,
+  withTagging,
+  withTrailPicks,
+} from "../mocks/api";
+
+// The Session screen: the open session's poster, its lineup and the Library or Refine beside it.
+const meta = {
+  title: "Screens/Session",
+  component: App,
+  args: { screen: "session" },
+  decorators: [withQueries],
+} satisfies Meta<typeof App>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Generated from Tune: a lane and reason under each album, an opener pinned, a jazz run flagged. */
+export const Lineup: Story = { parameters: { msw: mockApi({ desk: withLineup() }) } };
+const lineup = variants(Lineup);
+export const LineupDark: Story = lineup.dark;
+export const LineupPhone: Story = lineup.phone;
+export const LineupPhoneDark: Story = lineup.phoneDark;
+
+/** The open session before Generate: Tune and Generate, or albums from the Library. */
+export const Empty: Story = {
+  parameters: { msw: mockApi({ desk: withOpenSession((s) => ({ ...s, entries: [] })) }) },
+};
+/** A new Workspace: nothing in the Library and nothing to generate from. */
+export const NewWorkspace: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: {
+        ...demoDesk,
+        albums: {},
+        artists: {},
+        candidates: [],
+        spin_sessions: [
+          { ...demoDesk.spin_sessions[demoDesk.spin_sessions.length - 1], entries: [], sent: null },
+        ],
+        spotify: { state: "not_set_up" },
+      },
+    }),
+  },
+};
+
+const refineTab = () => {
+  localStorage.setItem("palinsesto-session-panel", "producer");
+  return () => localStorage.removeItem("palinsesto-session-panel");
+};
+/** Refine, read back from the server: a revised lineup to use, then a question
+ *  answered. Why? on a row asks the next one. */
+export const Refined: Story = {
+  beforeEach: refineTab,
+  parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk() }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Use this lineup")).toBeInTheDocument();
+    const [, why] = canvas.getAllByRole("button", { name: /^Why / });
+    await userEvent.click(why);
+    await expect(await canvas.findByText("Here's my answer.")).toBeInTheDocument();
+  },
+};
+/** Back on the screen while the Producer is still answering. */
+export const Refining: Story = {
+  beforeEach: refineTab,
+  parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk(true) }) },
+};
+const refining = variants(Refining);
+export const RefiningDark: Story = refining.dark;
+export const RefiningPhone: Story = refining.phone;
+
+/** Sequence pressed: the Producer's draft with a reason and energy per album. */
+export const Sequenced: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withLineup(),
+      writes: { "/sequence": () => HttpResponse.json(sequenceDraft()) },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Sequence" }));
+    await expect(await canvas.findByText("Use this order")).toBeInTheDocument();
+  },
+};
+/** Finalized: the lineup locked, Reopen and Send. */
+export const Finalized: Story = { parameters: { msw: mockApi({ desk: withFinalized() }) } };
+/** Sent: Open in Spotify and Start next session. */
+export const Sent: Story = { parameters: { msw: mockApi({ desk: withSent() }) } };
+const sent = variants(Sent);
+export const SentDark: Story = sent.dark;
+export const SentPhone: Story = sent.phone;
+/** Reopened after Send and changed, so Send again replaces the playlist. */
+export const ChangedSinceSent: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withOpenSession(
+        (w) => ({ ...w, sent: w.sent && { ...w.sent, album_ids: w.sent.album_ids.slice(0, 3) } }),
+        withSent(),
+      ),
+    }),
+  },
+};
+
+const briefed = withOpenSession(
+  (w) => ({ ...w, brief: "Long drives, nothing after 1990" }),
+  withLineup(),
+);
+/** The session's brief on its poster. */
+export const WithBrief: Story = { parameters: { msw: mockApi({ desk: briefed }) } };
+/** A Feature in the lineup: two albums under one title. */
+export const Feature: Story = { parameters: { msw: mockApi({ desk: withFeature() }) } };
+export const FeatureDark: Story = variants(Feature).dark;
+/** Proposed Picks under the Library's Picks filter, from Trails and the Producer. */
+export const ProposedPicks: Story = {
+  parameters: { msw: mockApi({ desk: withTrailPicks() }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Picks" }));
+  },
+};
+/** Kick out pressed on a Library album: how long it stays out. */
+export const KickOut: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [first] = await canvas.findAllByRole("button", { name: /^Kick out / });
+    await userEvent.click(first);
+    await expect(await canvas.findByRole("button", { name: "For good" })).toBeInTheDocument();
+  },
+};
+/** Genres beyond the original seven in the lineup and the Library, after Genre tagging. */
+export const NewGenres: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withTagging({
+        state: "succeeded",
+        counts: { checked: 42, matched: 36, sorted: 34 },
+        finished_at: "2026-12-14T08:10:00+00:00",
+      }),
+    }),
+  },
+};

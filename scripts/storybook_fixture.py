@@ -19,7 +19,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from palinsesto.domains.candidates import Rules
+from palinsesto.domains.candidates import Rules, day_label
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
@@ -49,6 +49,11 @@ REASON_WORDS = (
     (r"Off the log (\d+) weeks\.", r"Last played \1 weeks ago."),
     (r" in rotation\b", ""),
     (r"Never logged\.", "Never played."),
+    # Reasons name the session's day ("on Mon 28 Sep"); the seed's weeks are 2026's.
+    (
+        r"in week (\d+)",
+        lambda m: f"on {day_label(date.fromisocalendar(2026, int(m[1]), 1))}",
+    ),
 )
 
 

@@ -140,7 +140,7 @@ const albumNamed = (title: string) =>
   Object.values(demoDesk.albums)[0];
 const proposed = albumNamed("Promises");
 
-/** The Producer with Matt's own model key, one Pick and one memory waiting. */
+/** The Producer on the owner's own model key, one Pick and one memory waiting. */
 export const producer: Overview = {
   model_key: { state: "provisioned", hint: "…a1b2", limit_usd: "10", limit_reset: "monthly" },
   provider: "openai/gpt-6-luna",
@@ -183,7 +183,7 @@ export const producer: Overview = {
 
 const albums = Object.values(demoDesk.albums);
 /** Monday's prep, ready, with the Pick above among its drafts. */
-export const prepSheet: Prep = {
+export const prepReady: Prep = {
   prep_hour: 3,
   run: { state: "succeeded", error_code: null },
   sheet: {
@@ -295,7 +295,7 @@ export const discover: Discover = {
       "Odile Marchetti",
       "Lanterns for the Ferry",
       "jazz",
-      "Synthetic Review calls it spiritual jazz with strings, like Paper Harbour, which you marked Favourite in week 44.",
+      "Synthetic Review calls it spiritual jazz with strings, like Paper Harbour, which you marked Favourite on Mon 26 Oct.",
       "Synthetic Review",
       "https://reviews.example/lanterns",
     ),
@@ -304,7 +304,7 @@ export const discover: Discover = {
       "Kofi Ashdown",
       "Harmattan Tapes",
       "afrobeat",
-      "ListenBrainz listeners play Kofi Ashdown alongside Calder Moss, whom you kept in week 47.",
+      "ListenBrainz listeners play Kofi Ashdown alongside Calder Moss, whom you kept on Mon 16 Nov.",
       "ListenBrainz",
       "https://listenbrainz.org/artist/00000000-0000-4000-8000-000000000001/",
     ),
@@ -472,8 +472,6 @@ export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk 
   };
 }
 
-/** The demo desk after MusicBrainz tagging: the open week's first albums get
- *  genres beyond the original seven, and a few others are still Unsorted. */
 /** Proposed Picks in the Picks lane: three from Trails, one from the Producer. */
 export function withTrailPicks(): Desk {
   const at = "2026-12-14T09:00:00Z";
@@ -508,7 +506,7 @@ export function withTrailPicks(): Desk {
         artists: [],
         year: null,
         reason:
-          "An Impulse! block: Jewels of Thought, which you marked Favourite in week 47, with Karma (1969) from the same label in the same years.",
+          "An Impulse! block: Jewels of Thought, which you marked Favourite on Mon 16 Nov, with Karma (1969) from the same label in the same years.",
         albums: [
           {
             album_id: "c7ea30b9-a895-514a-92c7-487bb05f28ef",
@@ -540,7 +538,7 @@ export function withTrailPicks(): Desk {
         artists: ["Television"],
         year: 1977,
         reason:
-          "Led by Tom Verlaine, who played guitar on Marquee Moon, which you marked Favourite in week 46.",
+          "Led by Tom Verlaine, who played guitar on Marquee Moon, which you marked Favourite on Mon 9 Nov.",
       },
       {
         ...base,
@@ -554,7 +552,7 @@ export function withTrailPicks(): Desk {
         artists: ["Cleo Sol"],
         year: 2021,
         reason:
-          "Cleo Sol is played in the same listening sessions as Little Simz (ListenBrainz). You marked Little Simz's Lotus Favourite in week 45.",
+          "Cleo Sol is played in the same listening sessions as Little Simz (ListenBrainz). You marked Little Simz's Lotus Favourite on Mon 2 Nov.",
       },
       {
         ...base,
@@ -595,11 +593,13 @@ export function withKicked(): Desk {
   return { ...demoDesk, albums };
 }
 
+/** The demo desk after Genre tagging: the open session's first albums get
+ *  genres beyond the original seven, and a few others are still Unsorted. */
 export function withTagging(tagging: Partial<TagRun> & Pick<TagRun, "state">): Desk {
-  const week = openSession(demoDesk);
+  const open = openSession(demoDesk);
   const retagged: Record<string, string> = {};
   for (const [i, genre] of ["reggae", "afrobeat", "city-pop"].entries()) {
-    const entry = week.entries[i];
+    const entry = open.entries[i];
     if (entry) retagged[entry.album_id] = genre;
   }
   const rest = Object.keys(demoDesk.albums).filter((id) => !retagged[id]);
@@ -664,7 +664,7 @@ const sent = (day: string, album_ids: string[]) => ({
   left_out: 0,
 });
 
-/** The demo desk with two sessions sent this week, waiting to be rated
+/** The demo desk with two sessions closed in the last few days, waiting to be rated
  *  after the latest closed one. `rated` gives every played album a verdict. */
 export function withToRate(rated = false): Desk {
   const ids = Object.keys(demoDesk.albums);

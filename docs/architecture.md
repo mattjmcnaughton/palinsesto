@@ -40,7 +40,7 @@ integrations/ (provider transport and payload mapping, used by services)
 | `web/frontend/src/lib` | Same-origin transport with CSRF (`api.ts`), the desk types and formatting (`desk.ts`), and the desk store (`store.tsx`), which replaces the cached desk with each write's response. |
 | `web/frontend/src/index.css` | The theme: colour, type and shape tokens, each colour a `light-dark()` pair that follows the system or the header's theme button, then the shell, shared buttons and fields, and the desk screens' styles. Feature folders add their own CSS on the same tokens. |
 | `web/frontend/src/features` | The screens: the session (candidates, lineup, rules), history, Library and album page, settings with the Spotify setup guide, and the shell. |
-| `web/frontend/src/stories` | Storybook: `screens/` for whole screens and the setup guide's states, `components/` for the clock, lanes, lineup, rules, history and album page; `mocks/` for MSW. |
+| `web/frontend/src/stories` | Storybook: `screens/` for whole screens, the setup guide and the sync panel, `components/` for the clock, covers and session artwork; `mocks/` for MSW. |
 
 ## Data model
 

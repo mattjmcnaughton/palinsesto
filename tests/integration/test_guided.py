@@ -275,3 +275,93 @@ def test_refine_adds_what_musicbrainz_confirms_while_spotify_refuses():
         assert {x["service"] for x in ferry["links"]} == {"musicbrainz", "spotify"}
 
     run(scenario)
+
+
+def test_send_leaves_out_what_spotify_cant_link_and_still_sends():
+    """An album MusicBrainz added that Spotify's search misses, then a manual
+    cap with no room for linking: each Send fills one playlist with the
+    linked albums and names the one it left out."""
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        h.spotify.saved = [
+            h.spotify.by_title(row[0])["id"]
+            for row in CATALOG
+            if row[0] != "Night Ferry"
+        ]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        chosen = [ids["Brass Weather"], ids["Tidal Lamps"]]
+        # Spotify's search won't find Night Ferry; MusicBrainz will.
+        ferry_on_spotify = h.spotify.by_title("Night Ferry")
+        h.spotify.albums.pop(ferry_on_spotify["id"])
+
+        def producer(messages, info):
+            text = next(
+                p.content
+                for m in messages
+                for p in getattr(m, "parts", ())
+                if isinstance(p, UserPromptPart)
+            )
+            lines = [json.loads(x) for x in text.splitlines() if x.startswith("{")]
+            rows = {r["title"]: r["ref"] for r in lines}
+            lineup = [
+                {"ref": rows["Brass Weather"]},
+                {"artist": "Calder Moss", "title": "Night Ferry", "why": "Warm."},
+                {"ref": rows["Tidal Lamps"]},
+            ]
+            body = {"reply": "Night Ferry in the middle.", "lineup": lineup}
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": chosen})
+        h.app.state.refine_model = FunctionModel(producer)
+        await h.call(
+            "POST", "/spin-session/refine", json={"message": "more"}, status=202
+        )
+        await h.run_jobs()
+        reply = (await h.call("GET", "/spin-session/refine"))["turns"][-1]
+        ferry = reply["album_ids"][1]
+        await h.call(
+            "PUT", "/spin-session/lineup", json={"album_ids": reply["album_ids"]}
+        )
+        playlists = len(h.spotify.playlists)
+
+        desk = await h.call("POST", "/spotify/send")
+        sent = desk["spin_sessions"][-1]["sent"]
+        assert sent["album_ids"] == chosen
+        assert (sent["left_out"], sent["left_out_ids"]) == (1, [ferry])
+        playlist = h.spotify.playlists[sent["playlist_ref"].rsplit(":", 1)[-1]]
+        assert len(playlist["items"]) == sent["tracks"] == 3 + 4
+        assert len(h.spotify.playlists) == playlists + 1
+        # The album stays in the lineup for a later Send.
+        lineup = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+        assert lineup == reply["album_ids"]
+
+        # Spotify has it now, but the manual cap has no room to link it
+        # beside the Send itself: the Send still goes out without it.
+        h.spotify.albums[ferry_on_spotify["id"]] = ferry_on_spotify
+        hour = datetime.now(UTC).strftime("%Y-%m-%dT%H")
+        async with h.sessions() as db, db.begin():
+            await db.execute(update(connections).values(spent={"manual": {hour: 92}}))
+        await h.call("PUT", "/spin-session/finalize", json={"final": False})
+        h.spotify.calls.clear()
+        desk = await h.call("POST", "/spotify/send")
+        again = desk["spin_sessions"][-1]["sent"]
+        assert not [p for p in h.spotify.calls if p == "/search"], h.spotify.calls
+        assert again["playlist_ref"] == sent["playlist_ref"]
+        assert again["left_out_ids"] == [ferry]
+        assert len(h.spotify.playlists) == playlists + 1
+
+        # With room, the next Send links it and the playlist has it.
+        async with h.sessions() as db, db.begin():
+            await db.execute(update(connections).values(spent={}))
+        desk = await h.call("POST", "/spotify/send")
+        last = desk["spin_sessions"][-1]["sent"]
+        assert last["album_ids"] == reply["album_ids"]
+        assert (last["left_out"], last["left_out_ids"]) == (0, [])
+
+    run(scenario)

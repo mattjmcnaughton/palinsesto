@@ -480,10 +480,24 @@ async def deliver(session, workspace, send) -> int:
             )
         ).mappings()
     }
-    if len(linked) != len(ids):
+    if not linked:
         raise RejectionError(
-            "missing_link", "Remove albums without Spotify links first.", 409
+            "missing_link", "No album in the lineup is on Spotify yet.", 409
         )
+    # Albums Spotify hasn't linked yet, such as one found on MusicBrainz that
+    # its search missed, stay in the lineup; the playlist leaves them out and
+    # `sent` names them, so a later Send again picks them up once linked.
+    missing = [i for i in ids if i not in linked]
+    uuid_of = dict(
+        (
+            await session.execute(
+                select(albums.c.id, albums.c.uuid).where(albums.c.id.in_(missing))
+            )
+        ).all()
+    )
+    left_out = [str(uuid_of[i]) for i in missing]
+    ids = [i for i in ids if i in linked]
+    entries = [e for e in entries if e["album_id"] in linked]
     credited: dict[int, list[str]] = {}
     for album_id, name in await session.execute(
         select(album_artists.c.album_id, artists.c.name)
@@ -527,7 +541,8 @@ async def deliver(session, workspace, send) -> int:
                 "playlist_ref": playlist,
                 "album_ids": [str(linked[i]["uuid"]) for i in ids],
                 "tracks": tracks,
-                "left_out": 0,
+                "left_out": len(left_out),
+                "left_out_ids": left_out,
             },
         )
     )

@@ -18,7 +18,7 @@ from uuid import UUID
 import httpx
 import structlog
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import spotify_budget as budget
@@ -89,6 +89,9 @@ SPOTIFY_ALBUMS_PER_RUN = 100
 INTERESTED_PER_RUN = 8
 # Lineup albums a Send links first, one search each.
 MAX_LINEUP_LINKS = 12
+# Requests a Send makes beyond one per album: the playlist, its tracks in
+# pages of 100, and its cover.
+SEND_REQUESTS = 6
 # Seconds between Spotify requests during a sync. Production was throttled
 # at about 1.5 requests a second, so sync stays well under that.
 SYNC_PACE = 0.8
@@ -615,13 +618,26 @@ class SpotifyConnection:
         playlist has them. Optional: a refusal is left to the Send to report."""
         try:
             workspace, api = await self._session_api(actor, workspace_uuid)
-            await self.link_lineup_for(workspace["id"], api)
+            automated = actor.credential_kind != "session"
+            await self.link_lineup_for(workspace["id"], api, automated=automated)
         except (RejectionError, SpotifyError):
             return
 
-    async def link_lineup_for(self, workspace_id: int, api=None) -> None:
-        """link_lineup for a scheduled Send, on the automated cap."""
-
+    async def link_lineup_for(
+        self, workspace_id: int, api=None, *, automated: bool = True
+    ) -> None:
+        """link_lineup for a scheduled Send, on the automated cap. Links only
+        as many as the cap can spare after the Send itself: one request per
+        album for its tracks and SEND_REQUESTS more for the playlist."""
+        async with self.sessions() as session:
+            albums_in = await session.scalar(
+                select(func.count()).select_from(albums).where(in_lineup(workspace_id))
+            )
+        left = await Meter(self.sessions, workspace_id, automated).left()
+        room = min(MAX_LINEUP_LINKS, left - (albums_in or 0) - SEND_REQUESTS)
+        if room <= 0:
+            log.info("spotify_link_lineup", outcome="no_room")
+            return
         got = [api]
 
         async def spotify():
@@ -631,7 +647,7 @@ class SpotifyConnection:
 
         try:
             await link_albums(
-                self, spotify, workspace_id, in_lineup(workspace_id), MAX_LINEUP_LINKS
+                self, spotify, workspace_id, in_lineup(workspace_id), room
             )
         except (RejectionError, SpotifyError) as error:
             log.info("spotify_link_lineup", outcome=getattr(error, "code", "error"))

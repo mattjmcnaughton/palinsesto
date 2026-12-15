@@ -62,6 +62,8 @@ export interface Sent {
   album_ids: string[];
   tracks: number;
   left_out: number;
+  /** Lineup albums the playlist left out because Spotify has no link for them yet. */
+  left_out_ids?: string[];
 }
 /** A spin session: one lineup that goes out as one playlist. */
 export interface SpinSession {

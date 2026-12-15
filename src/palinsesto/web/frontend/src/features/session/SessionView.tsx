@@ -53,6 +53,10 @@ import "./session.css";
 const STEPS = ["Generate", "Refine", "Finalize", "Send"] as const;
 const PANEL = "palinsesto-session-panel";
 
+/** Titles of the albums the last Send left out of the playlist. */
+const leftOut = (desk: Desk) =>
+  (openSession(desk).sent?.left_out_ids ?? []).flatMap((id) => desk.albums[id]?.title ?? []);
+
 function lineupOf(desk: Desk): Lineup {
   const s = openSession(desk);
   const ids = s.entries.map((e) => e.album_id).filter((id) => desk.albums[id]);
@@ -62,7 +66,7 @@ function lineupOf(desk: Desk): Lineup {
 /** The open session: Generate it from Tune, Refine it with the Producer,
  *  Finalize it, then Send it to Spotify. */
 export function SessionView() {
-  const { desk, workspaceId, busy, act } = useStore();
+  const { desk, workspaceId, busy, act, say } = useStore();
   const client = useQueryClient();
   const s = openSession(desk);
   const current = lineupOf(desk);
@@ -152,8 +156,19 @@ export function SessionView() {
   }
   const finalize = (final: boolean) =>
     act("PUT", "/spin-session/finalize", { final }, final ? `${title} is final.` : undefined);
-  const send = () =>
-    act("POST", "/spotify/send", undefined, `Sent. ${title} is a private Spotify playlist.`);
+  const send = async () => {
+    const ok = await act("POST", "/spotify/send");
+    const after = client.getQueryData<Desk>(deskKey(workspaceId));
+    if (ok && after) {
+      const missing = leftOut(after);
+      say(
+        missing.length
+          ? `Sent without ${missing.join(", ")}, not on Spotify yet.`
+          : `Sent. ${title} is a private Spotify playlist.`,
+      );
+    }
+    return ok;
+  };
   const generate = () =>
     act("POST", "/spin-session/generate", undefined, ids.length ? "Filled from Tune." : undefined);
 
@@ -421,6 +436,9 @@ export function SessionView() {
                   {playlistName(sessionTemplate(desk.playlist_names), s.starts_on).trim()}
                 </p>
                 {s.brief && <p className="playlist-brief">{s.brief}</p>}
+                {isSent && leftOut(desk).length > 0 && (
+                  <p className="playlist-brief">Not on Spotify yet: {leftOut(desk).join(", ")}</p>
+                )}
               </div>
             </div>
             <div className="playlist-acts">

@@ -1,24 +1,24 @@
 # Palinsesto
 
-Palinsesto is a personal radio programmer's desk for building one album-length mix a week: 4 to 8 hours of whole albums that mix new releases, artists you've never heard, old favourites coming back, and more from artists you want to keep exploring. Each week goes into a log book with your verdicts, and those verdicts shape what's suggested next.
+Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist. A session is one day's lineup: new releases, artists you've never played, favourites coming back, and more from artists you want to keep. After you play a session you rate its albums, and those verdicts shape what's offered next.
 
-Albums and artists are Palinsesto's own records. Spotify supplies your listening signals, album search and the weekly playlist through your own Spotify developer app, and is only a link on those records, so your history doesn't depend on it.
+Albums and artists are Palinsesto's own, kept in your Library. Spotify supplies your saved albums, album search and the playlist through your own Spotify developer app, and is only a link on each album, so your history doesn't depend on it.
 
-> **Try it in two minutes.** Run `.agents/setup` and then `just storybook-fe`, and open http://localhost:6006. You'll see every screen on a synthetic demo desk, with no database, sign-in or Spotify account needed. When you want your own desk, follow [Run it locally](#run-it-locally).
+> **Try it in two minutes.** Run `.agents/setup` and then `just storybook-fe`, and open http://localhost:6006. You'll see every screen on synthetic demo data, with no database, sign-in or Spotify account needed. When you want your own, follow [Run it locally](#run-it-locally).
 
-![The program log: candidates in four lanes, the week's log in air order, and the program clock on the meter bridge](docs/screenshots/log.png)
+![The open session: its four steps, the lineup with each album's lane and reason, and the Library beside it](docs/screenshots/session.png)
 
 ## What it does
 
-- **Inputs** suggests candidates in four lanes: **Currents** (new releases from artists you follow or play a lot), **First plays** (artists you've never logged), **Gold** (favourites off the log for a while) and **Recurrents** (more from artists you kept in rotation). Each candidate comes with a reason built from your own history.
-- **Program log** holds the week's albums in air order with their in-times. The **program clock** and **meter bridge** check the week against your rotation policy: length, lane minimums, genre share, and no artist twice.
-- **Send to Spotify** turns the week into a private playlist with every track of each album in order.
-- **Log book** keeps every week. Give each album a verdict (Heavy rotation, Keep in rotation or Pulled) and it feeds next week's suggestions.
-- **Library** is your own catalog. Each album record shows the services it's patched to.
+- **Session** takes one lineup through four steps. **Generate** fills it from Tune within your rules, each album with a reason built from your own history. **Refine** changes it in conversation with the Producer. **Finalize** locks it. **Send** makes a private Spotify playlist with every track of each album in order.
+- **Lanes** say why an album is offered: **New releases**, **First plays** (artists you've never played), **Favourites** (back after a cooldown), **Kept artists** and **Picks** (albums you approved from a proposal).
+- **History** keeps every closed session. Rate each album Favourite, Keep the artist, Neutral or Not for me; Stats shows how the last twelve weeks went.
+- **Library** is your own albums and artists. Each album page shows the services it's linked to.
+- **Discover** shows new albums one at a time to mark Interested or Not for me.
 
-| Log book | Album record |
+| History | Album page |
 | --- | --- |
-| ![The log book with verdicts on a closed week](docs/screenshots/log-book.png) | ![An album record with its outputs to Spotify and Bandcamp](docs/screenshots/album-record.png) |
+| ![History with albums to rate above past sessions, and Stats beside them](docs/screenshots/history.png) | ![An album page with its links to Spotify and Bandcamp](docs/screenshots/album-page.png) |
 
 <img src="docs/screenshots/spotify-setup.png" alt="The in-app Spotify setup guide in Settings" width="400" align="right">
 
@@ -80,7 +80,7 @@ Never expose the auto-approving sign-in fixture publicly.
 
 ### 5. Use real sign-in and Spotify
 
-For your own desk, fill in `.env`:
+To run it for yourself, fill in `.env`:
 
 - `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`: an Auth0 (or other OIDC) regular web application with the callback `<BROWSER_ORIGIN>/api/auth/callback`.
 - `OIDC_ALLOWED_EMAILS`: a JSON list of the emails allowed to sign in.
@@ -104,4 +104,4 @@ just dev                 # backend and frontend dev servers
 
 ## Status
 
-A first working build: sign-in with Auth0, a single-owner Workspace, the catalog, weeks, log book and rotation policy on Postgres, and the Spotify connection with an in-app setup guide. It runs at https://palinsesto.mattjmcnaughton.com on an Amp Box, and only Matt can sign in; see [box-operations.md](docs/technical/box-operations.md).
+A working build: sign-in with Auth0, a single-owner Workspace, the Library, sessions, History and rules on Postgres, the Producer, and the Spotify connection with an in-app setup guide. It runs at https://palinsesto.mattjmcnaughton.com on an Amp Box, and only Matt can sign in; see [box-operations.md](docs/technical/box-operations.md).

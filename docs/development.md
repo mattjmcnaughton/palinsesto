@@ -32,13 +32,13 @@ just build-storybook-fe    # static build in the frontend's storybook-static/
 
 - `Screens/Desk`: the whole app on the demo desk, per screen, plus empty, changed-since-sent, signed-out, loading and failed.
 - `Screens/Spotify setup`: the setup guide not set up, with credentials entered, connected, and for each error (invalid client, localhost redirect, redirect mismatch, cancelled consent, not allowlisted, Premium lapsed, token revoked, rejected save).
-- `Components/Desk`: the program clock (with a candidate preview and an overrun), the inputs lanes, the program log, the meter bridge, the log book, the album record with its outputs, and covers.
+- `Components/Desk`: the program clock (with a candidate preview and an overrun), the lanes, the lineup, the rules, the history, the album page with its service links, and covers.
 - MSW serves every `/api` read from `src/stories/mocks/api.ts`. Writes answer with the same desk and are logged to the console.
 - `src/stories/mocks/desk.json` comes from the prototype's synthetic seed loaded through the backend, so its candidates and checks are the engine's. Regenerate it with `PALINSESTO_TEST_DATABASE_URL=… just storybook-fixture` after changing the engine.
 
 ## Logo and icons
 
-The mark is a shelf of records with one lifted out, drawn in `src/components/Logo.tsx` with the genre tokens so it follows the theme. The favicon and the app icon cannot read CSS variables, so `public/favicon.svg` (four heavier spines for 16px) and `public/icon.svg` use the dark palette on `#111218`, as the playlist covers do. After changing either SVG, run `scripts/icons.sh` to redraw `favicon.ico`, `apple-touch-icon.png` and the manifest's PNGs.
+The mark is a shelf of albums with one lifted out, drawn in `src/components/Logo.tsx` with the genre tokens so it follows the theme. The favicon and the app icon cannot read CSS variables, so `public/favicon.svg` (four heavier spines for 16px) and `public/icon.svg` use the dark palette on `#111218`, as the playlist covers do. After changing either SVG, run `scripts/icons.sh` to redraw `favicon.ico`, `apple-touch-icon.png` and the manifest's PNGs.
 
 ## Running signed in, without Auth0 or Spotify
 
@@ -62,7 +62,7 @@ Provision the fixture's identity once, with `uv run python -m palinsesto.bootstr
 
 ## Measure first
 
-In production each SQL statement is a round trip from the Box to Neon, about 30 ms, so a request's statement count is most of its time. Python time and response size matter next, because the desk response carries the whole catalog and log book.
+In production each SQL statement is a round trip from the Box to Neon, about 30 ms, so a request's statement count is most of its time. Python time and response size matter next, because the desk response carries the whole Library and history.
 
 - `tests/integration/test_read_cost.py` pins the statements each request runs, in `BUDGET`, and checks that they stay the same on a desk with 30 closed weeks. Change a number there on purpose, never to make a test pass.
 - `src/lib/coldLoad.test.tsx` pins the GETs each screen makes on a cold load: the session, then the desk.
@@ -80,4 +80,4 @@ Decide whether the migration is expand-only and set `expand` at its top. Set `ex
 
 ## Privacy
 
-Fixtures, stories and screenshots use invented or public catalog data only. Never commit `.env`, a Spotify client secret, or exports of a real Workspace.
+Fixtures, stories and screenshots use invented or public album data only. Never commit `.env`, a Spotify client secret, or exports of a real Workspace.

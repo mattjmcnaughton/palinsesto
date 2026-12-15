@@ -20,34 +20,34 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 
 ## Desk
 
-Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `spin_sessions` (oldest first, the last open; each with `id`, `starts_on`, `name`, `closed`, `finalized`, `sent`, `skipped`, `brief`, `opener`, `closer` and `entries`), `policy`, `open_spin_session_id`, `candidates`, `checks`, `flow` (the open session's flow checks: genre runs, opener and closer), `ratings` (the 12-week ratings book: `closed_sessions`; `lanes` with plays, heavy, keep, neutral, pulled and unrated; `policy`, each rule's `met` of `sessions` and its lane's average a session; `worn_artists`; `worn_genres`; `gold_due`, with `due_in` weeks, 0 or less meaning due now), `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `phase`, `steps`, `counts`, `error_code`, `created_at`, `updated_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`), `trails` (the latest Trails from Heavy rotation run, in the same shape, with counts `followed` and `drafted`) and `proposals` (pending Pick and Feature proposals from any agent or Trails, newest first, in the Producer's proposal shape plus `trail`: `label`, `player`, `similar`, `year` or null, and for a Feature `albums`: each `album_id` or `spotify_ref` with `title`, `artists`, `year`, `image_url`). Entries carry `feature`: the title of the Feature they air in, or null.
+Under `/api/workspaces/{workspace_id}`. Every route here returns the whole desk (`GET /desk`'s shape): `artists`, `albums`, `spin_sessions` (oldest first, the last open; each with `id`, `starts_on`, `name`, `closed`, `finalized`, `sent`, `skipped`, `brief`, `opener`, `closer` and `entries`), `rules` (`min_hours`, `max_hours`, `min_new_releases`, `min_first_plays`, `min_favourites`, `max_genre_share`, `no_repeat_artist`, `favourite_cooldown_weeks`, `new_release_window_days`), `tune` (the Tune settings, in `PUT /tune`'s shape), `open_spin_session_id`, `candidates`, `checks`, `order_checks` (the open session's order checks: genre runs, opener and closer), `stats` (the last 12 weeks: `closed_sessions`, `played`, `rated`; `lanes` with plays, favourite, keep, neutral, not_for_me and unrated; `rules`, each rule's `met` of `sessions` and its lane's average a session; `worn_artists`; `worn_genres`; `favourites_due`, each with `favourite_on` and `due_in` weeks, 0 or less meaning due now), `picks` (the Producer Picks the owner approved: `album_id`, `reason`, `picked_on`), `spotify` (connection status without secrets, with `needs_reconnect` when the grant predates library sync) and `sync` (the latest library sync run: `id`, `state`, `phase`, `steps`, `counts`, `error_code`, `created_at`, `updated_at`, `finished_at`, or null) and `tagging` (the latest MusicBrainz genre tagging run, in the same shape, with counts `checked`, `matched` and `sorted`), `trails` (the latest Trails from Favourites run, in the same shape, with counts `followed` and `drafted`) and `proposals` (pending Pick and Feature proposals from any agent or Trails, newest first, in the Producer's proposal shape plus `trail`: `label`, `player`, `similar`, `year` or null, and for a Feature `albums`: each `album_id` or `spotify_ref` with `title`, `artists`, `year`, `image_url`). Entries carry `feature`: the title of the Feature they play in, or null.
 
 A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its counts include totals (`saved_total`, `pending_albums`), what was imported, why albums or playlists were left out (`already_in_library`, `one_track`, `not_your_playlists`, `palinsesto_playlists`, `local_or_episode`), and `rate_limited` waits. A step Spotify rate-limits waits 30 seconds and runs again, up to 5 times in a row, before the run fails with `spotify_rate_limited`.
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today |
-| PUT | `/mix-settings` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. |
+| PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. |
 | PUT | `/spin-session/lineup` | `{album_ids, opener?, closer?}` | Save the open session's lineup: up to 100 distinct Library albums in order. Leave out both pins to keep the stored ones (dropped when their album leaves); a pin outside the order, or one album as both, answers 422 `invalid_slots`. 409 `finalized` once finalized; Refine applies through it. |
 | POST | `/spin-session/generate` | | Fill the lineup from Tune with the rules, keeping albums already on it. No model call |
 | PUT | `/spin-session/finalize` | `{final}` | Lock the lineup for Send (`true`) or reopen it (`false`) |
 | POST | `/spin-session/entries` | `{album_id}` | Add to the open session, with the engine's lane and reason |
-| DELETE | `/spin-session/entries/{album_id}` | | Pull from the open session |
+| DELETE | `/spin-session/entries/{album_id}` | | Remove from the open session |
 | POST | `/spin-session/move` | `{album_id, to}` | Reorder |
 | PUT | `/spin-session/order` | `{album_ids, opener?, closer?}` | The open session's whole lineup in a new order, with its pins (null unpins). 409 `stale_order` when the albums differ from the lineup's; 422 `invalid_slots` as above. |
-| POST | `/sequence` | `{album_ids, opener?, closer?}` | Draft an air order for 2 to 40 Library albums; writes nothing. Each Feature on the open session stays together in its order. Returns `{source: "producer" or "rules", note, steps: [{album_id, segue, energy}], opener, closer, flow}`. The Producer makes one request on the User's model key, with no tools or web search; `note` says why the rules drafted it instead. Browser only. |
+| POST | `/sequence` | `{album_ids, opener?, closer?}` | Draft an order for 2 to 40 Library albums; writes nothing. Each Feature on the open session stays together in its order. Returns `{source: "producer" or "rules", note, steps: [{album_id, segue, energy}], opener, closer, order_checks}`. The Producer makes one request on the User's model key, with no tools or web search; when it can't, `source` is `rules` and `note` is "Drafted without the Producer." Browser only. |
 | GET | `/spin-session/refine` | | The open session's Refine conversation, kept on the server: `{turns}`, oldest first. Each turn has `id`, `role` (`owner` or `producer`), `text`, `state` (`pending`, `done` or `failed`) and `error`; an answered Producer turn adds `base` (the lineup it worked on), `album_ids`, `opener`, `closer`, `changes: [{album_id, change, why}]` and `seconds`. A reply left pending by a restart is started again here. Browser only. |
 | POST | `/spin-session/refine` | `{message}` | 202: the owner's next message (up to 300 characters). Writes it and a pending Producer turn, and starts a `refine` job run that answers it, so the reply finishes without the browser. The Producer reads Tune and guidance, the last 8 turns with what they changed, each album's lane and reason, and up to 36 other Library albums, in one request with no tools. It talks about the latest unused revision of the lineup. Applying is PUT `/spin-session/lineup`. 409 without a model key, while a reply is pending, or once finalized |
 | DELETE | `/spin-session/refine` | | Start over: delete the open session's conversation |
-| PUT | `/spin-session/brief` | `{brief}` | The open session's brief: one line of mood, up to 200 characters, folded to one line; `""` clears it. The Producer reads it each turn, and `read_desk` returns it. |
+| PUT | `/spin-session/brief` | `{brief}` | The open session's brief: one line of mood, up to 200 characters, folded to one line; `""` clears it. The Producer reads it each turn, and `read_session` returns it. |
 | POST | `/spin-session/skip` | `{album_id}` or `{}` | Skip for the open session, or bring every skipped album back |
 | POST | `/spin-session/next` | | Close the open session and open the next, dated by the next New session day |
-| PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | `verdict` is `heavy`, `keep`, `neutral` or `pulled`. Verdicts only on closed sessions (409 otherwise) |
-| PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a catalog album |
-| PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out of the crate |
+| PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{verdict?, clear_verdict?, note?}` | `verdict` is `favourite`, `keep`, `neutral` or `not_for_me`. Verdicts only on closed sessions (409 otherwise) |
+| PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a Library album |
+| PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out |
 | DELETE | `/albums/{album_id}/kick` | | Bring a kicked album back |
-| DELETE | `/albums/{album_id}/links/{service}` | | Unpatch a service link |
-| PUT | `/policy` | full policy | Replace the rotation policy (422 if minimum ≥ maximum) |
+| DELETE | `/albums/{album_id}/links/{service}` | | Remove a service link |
+| PUT | `/rules` | every key of `rules` | Replace the rules (422 `invalid_rules` if minimum ≥ maximum) |
 | PUT | `/playlist-names` | `{session}` | The name template for sent playlists; it needs a date token such as `YYYY` or `DD` (422 otherwise). Older `weekly` and `daily` templates are kept for library sync. The desk returns them as `playlist_names` |
 | DELETE | `/picks/{album_id}` | | Remove a Pick |
 
@@ -63,10 +63,10 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | GET | `/api/spotify/callback` | Spotify's redirect target; stores the token or the error, then returns to `/#/settings` |
 | POST | `/spotify/sync` | 202: queue a library sync, or return the active one; `{job: {id, created}, desk}`. 409 `spotify_reconnect_required` until the owner connects again with every scope in `SCOPES` |
 | DELETE | `/spotify/sync` | Stop the active sync; albums it imported stay |
-| POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_catalog` |
-| POST | `/spotify/import` | `{ref, add}`: catalog the album, and add it to the open session |
-| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the show sheet's story as its description |
-| DELETE | `/spotify` | Forget the credentials and token; the catalog and links stay |
+| POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_library` |
+| POST | `/spotify/import` | `{ref, add}`: put the album in the Library, and add it to the open session |
+| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the playlist's description and cover |
+| DELETE | `/spotify` | Forget the credentials and token; the Library and links stay |
 
 ## Sources
 
@@ -77,7 +77,7 @@ Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikid
 | POST | `/sources/tags` | 202: queue genre tagging of Unsorted albums from MusicBrainz, or return the active run; `{job: {id, created}, desk}`. It links each album and its artists to their MusicBrainz IDs and sets the genre only on albums still Unsorted. A run that finds MusicBrainz busy for six steps in a row stops with `musicbrainz_busy` |
 | DELETE | `/sources/tags` | Stop tagging; genres already set stay |
 | POST | `/spin-session/features/clear` | `{title}`: break a Feature up; its albums stay on the lineup. Moving or ordering keeps a Feature's albums together |
-| POST | `/trails` | 202: queue Trails from Heavy rotation, or return the active run; `{job: {id, created}, desk}`. Drafts Pick proposals with interface `trails`; apply or dismiss them with the Producer's proposal routes |
+| POST | `/trails` | 202: queue Trails from Favourites, or return the active run; `{job: {id, created}, desk}`. Drafts Pick proposals with interface `trails`; apply or dismiss them with the Producer's proposal routes |
 | DELETE | `/trails` | Stop following trails; drafted Picks stay |
 
 ## Discover
@@ -90,7 +90,7 @@ Also under `/api/workspaces/{workspace_id}`, browser session only. A card is `{i
 | PUT | `/discover/guidance` | `{guidance}`, up to 300 characters, whitespace collapsed; later batches follow it. Answers like `GET` |
 | POST | `/discover` | 202: queue a batch until 12 albums wait, or return the active run; answers like `GET`. One web search request (at most three Exa searches) when the owner has a model key, then ListenBrainz and MusicBrainz |
 | DELETE | `/discover` | Stop the batch; albums already found stay |
-| POST | `/discover/{id}` | `{decision: "interested" \| "passed"}`. Interested makes the album a catalog record linked to MusicBrainz (and Spotify when one search finds it) and a Pick with the card's reason, puts it Up next, and returns the desk; Passed returns the card. 409 `discovery_settled` once decided |
+| POST | `/discover/{id}` | `{decision: "interested" \| "passed"}`. Interested makes the album a Library album linked to MusicBrainz (and Spotify when one search finds it) and a Pick with the card's reason, puts it Up next, and returns the desk; Passed returns the card. 409 `discovery_settled` once decided |
 | POST | `/discover/{id}/undo` | Back to waiting, and returns the desk. Undoing Interested removes its Pick, and the album when Discover made it and it is on no lineup |
 | DELETE | `/discover/up-next/{album_id}` | Take an album off Up next; it stays a Pick. Returns the desk, whose `up_next` lists the album IDs Generate places first, oldest first |
 
@@ -115,8 +115,8 @@ Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn w
 | POST | `/messages` | `{text}`: a streamed turn (SSE events `delta`, `tool`, `proposal`, `memory`, `done`, `error`) |
 | POST | `/proposals/{id}/apply`, `/proposals/{id}/dismiss` | Apply a Proposal (returns the desk) or dismiss it |
 | POST | `/memories/{id}/keep`, `/memories/{id}/dismiss` | Keep or dismiss a Memory |
-| GET | `/prep` | `{sheet, run, prep_hour}`: the latest Monday prep sheet (`state` preparing, ready or failed; `note`, `picks` with their Proposal state, `currents`, `gold`, `anniversaries`, `cost_usd`, `error`) and its job run |
-| POST | `/prep` | Prepare this week now (202); replaces this week's sheet. Drafted Picks are pending Proposals |
+| GET | `/prep` | `{sheet, run, prep_hour}`: the latest Monday Prep (`state` preparing, ready or failed; `note`, `picks` with their Proposal state, `new_releases`, `favourites`, `anniversaries`, `cost_usd`, `error`) and its job run |
+| POST | `/prep` | Prepare this week now (202); replaces this week's Prep. Drafted Picks are pending Proposals |
 
 ## API keys and tools
 
@@ -125,5 +125,5 @@ Under `/api/workspaces/{workspace_id}/producer`, browser sessions only. A turn w
 | GET, POST | `/api/api-keys` | List keys, or `{name}` to make one; the token is returned once |
 | DELETE | `/api/api-keys/{id}` | Revoke |
 | GET | `/api/tools` | The tool catalog with JSON schemas (`Authorization: Bearer pal_…`) |
-| POST | `/api/tools/{name}` | Run a tool with its arguments as the body. The source tools (`match_albums`, `musicbrainz_album`, `albums_for_genre`, `similar_artists`, `awards`) answer `musicbrainz_busy` (503), `<source>_unavailable` (502) or `<source>_not_found` (404) when a source fails |
-| POST | `/mcp` | The same catalog over MCP (streamable HTTP); see `technical/mcp-clients.md` |
+| POST | `/api/tools/{name}` | Run a tool with its arguments as the body. `read_desk` and `read_log_book` were renamed `read_session` and `read_history`; the old names answer with the new payload until 15 January 2027 and are not listed by `GET /api/tools`. The source tools (`match_albums`, `musicbrainz_album`, `albums_for_genre`, `similar_artists`, `awards`) answer `musicbrainz_busy` (503), `<source>_unavailable` (502) or `<source>_not_found` (404) when a source fails |
+| POST | `/mcp` | The same catalog over MCP (streamable HTTP), which also lists `read_desk` and `read_log_book` until 15 January 2027; see `technical/mcp-clients.md` |

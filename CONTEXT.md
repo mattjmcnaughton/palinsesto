@@ -1,60 +1,142 @@
 # Palinsesto domain context
 
-Palinsesto, Italian for a broadcast schedule, is a desk for programming spin sessions: lineups of whole albums, each sent as one playlist. Use these terms in product discussion, UI copy, code and tests.
+Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist. The name is Italian for a broadcast schedule; it is the only radio word left. Use these terms, and only these, in product discussion, screens, code, tests, docs and the Producer's tools. The last column lists words that meant the same thing before and are now retired.
 
 ## Ubiquitous language
 
-| Term | Meaning |
+### Accounts
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| User | A signed-in identity (Auth0 issuer and subject). An operator provisions each User and its Workspace (`palinsesto.bootstrap`); sign-in never creates one. | |
+| Workspace | The single-owner boundary for everything musical: the Library, sessions, rules, the service connection and its background jobs. `workspace.owner_id` is its only member for now. | |
+| Owner | The User a Workspace belongs to. Only the owner changes anything; agents propose. | listener, programmer |
+
+### Library
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| Library | The Workspace's own artists and albums. It is the source of truth; services are links on it. | catalog, crate, record crate |
+| Album, Artist | What the Library holds. An album has a release date, length, track count, genre, optional label and UPC, a cover and a note. Its screen is the album page. | record, sleeve, album record |
+| Service link | A child of an album or artist pointing at a service's own ID, such as `spotify:album:…` or a MusicBrainz ID, with how it was matched (import, UPC, search, manual). An album is **linked** to a service or not, and the owner can **unlink** it. Removing a service never touches history. | output, patched, unpatch |
+| Genre | A lowercase slug such as `jazz`, `rnb` or `reggae`. The list grows as albums are tagged; the original seven have display names and any other slug is shown capitalized. Spotify supplies no album genres, so imported albums start Unsorted; Genre tagging or the owner sorts them. Unsorted never counts toward the genre rule. | |
+| Kick out | Take one album out for 2 weeks, 1, 3 or 6 months, or for good, from the Session's Library panel or the album page. A kicked album stays in the Library, so a library sync finds it by its link and never brings it back, and an import of the same album under another Spotify ID (by UPC, or title and lead artist) comes in kicked out too. Until it returns on its own or the owner brings it back (Library, Kicked out), no lane, Pick, Generate, Trail, Prep, Discover card or agent offers it, and kicking it dismisses proposals that name it. It never touches the artist; the Not for me verdict does that. An album already in a lineup stays there. | pull |
+
+### Session
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| Session | One lineup of whole albums for one day, sent as one private playlist. Exactly one session is **open**; the owner decides how often a new one starts, by hand or with the New session schedule. A session is open, then **finalized**, then **sent**, then **closed**; closed sessions are in History. Weeks and daily mixes from before sessions were copied into sessions; a copied week keeps its name, such as "Week 50". In code it is `SpinSession`, because "session" there means the browser sign-in or the database handle. | spin session (on screen), week, weekly log, program log, daily mix, mix, on the desk |
+| Lineup | The open session's albums in order, each with its lane and reason. A lineup is in Palinsesto; a playlist is what Send makes on Spotify. | log, queue, mix |
+| Entry | An album in a session's lineup, with its lane, reason, and later a verdict and note. | log entry |
+| Played | An album has been played once it was in a session that closed. Nothing measures listening. | aired, logged, on the log |
+| Generate, Refine, Finalize, Send | The four steps of a session, in order. | auto-fill, burn, mixtape |
+| Tune | The sliders (discovery, release date, genre variety, album length, track length, target length) and the guidance text that steer Generate and the Producer. | mix settings, mix controls, faders |
+| Generate | Fill the open session's lineup from Tune within the rules, keeping albums already in it and skipping albums played in the 6 days before, kicked out or by an artist rated Not for me. No model call. | auto-fill, surprise me |
+| Refine | A conversation with the Producer about the open session's lineup, beside it in place of the Library panel. The owner says what to change, such as "less jazz, more energy after lunch", or asks why an album is there (each row's Why?); the Producer answers in a few sentences, revising the lineup when asked and listing each album added, removed or moved with why. It keeps to Tune unless the owner asks otherwise. The conversation is kept with its session. Nothing changes until the owner uses the revised lineup, and Undo puts it back. It needs a model key. | |
+| Finalize | Lock the lineup for sending. **Reopen** unlocks it to refine again. A finalized lineup refuses edits (409 `finalized`). | burn |
+| Send | Finalize the open session if it isn't yet, and create or replace its private Spotify playlist with every track of each album in order. The session is **sent** while its lineup still matches what was sent; after a change, **Send again** replaces the playlist. | on air, update the playlist |
+| Playlist | What Send creates on Spotify: its name, a description telling the session (its name or day, and its brief), its length, first and last album, main genres and lanes, and the clock as its cover. Nothing inside Palinsesto is a playlist. | show sheet, week story, day story |
+| Playlist name | What Send calls a playlist, from the owner's one template: free text with date tokens such as `YYYY-MM-DD-mix`, dated by the session's day. Sending again renames it. Library sync skips Palinsesto's own playlists by their recorded IDs, and any playlist whose name fits a template. | |
+| Start next session | Close the open session into History and open the next one, dated by the next day of the New session schedule (today without one). | |
+| Brief | One line of mood the owner writes for a session, such as "long drives, nothing after 1990". The Producer reads it beside Tune: the guidance describes the owner's taste, a brief the session's mood. It stays with its session; the next session starts blank. | |
+| Rules | The limits each lineup is checked against: minimum and maximum hours, minimum New releases, First plays and Favourites, the largest genre share, no artist twice, the Favourite cooldown and the new release window. | rotation policy, policy |
+| Checks | The rules evaluated against the open session's lineup, each met or not, shown under it. | meter bridge, lamps |
+| Order | The order a lineup plays in. The **order checks** judge it: no more than two albums of one genre in a row, the opener plays first and the closer plays last. Unsorted never counts toward a run and breaks one. | air order, flow, flow checks |
+| Opener, closer | The album the owner pins to play first, and the one to play last. A pin is dropped when its album leaves the lineup. | |
+| Sequence | Drafts an order with one line of reasoning per step. The Producer drafts it in one short request and estimates each album's energy from 1 to 5. Without a model key, or when its draft drops an album or moves a pin, the rules draft it instead. A Feature moves as one unit with its albums in order. Nothing changes until the owner uses the draft. | |
+| Clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. It is the playlist's cover. | program clock |
+
+### Lanes and verdicts
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| Lane | Why an album is a candidate. **New releases** (`new_release`): released within the new release window by an artist with another album in the Library. **First plays** (`first_play`): albums by artists never played. **Favourites** (`favourite`): albums rated Favourite, past the cooldown. **Kept artists** (`kept_artist`): more from artists rated Keep the artist. **Picks** (`pick`): albums the owner approved from a Proposal, each with its sourced reason; no minimum. **Manual** (`manual`): added by hand. | rotation category, Currents, Gold, Recurrents, Search |
+| Candidate | An album the engine puts in a lane for the open session, with a reason built only from the owner's own facts, never "recommended for you". | |
+| Reason | The sentence explaining a candidate, such as "Favourite on Mon 19 Oct. Last played 7 weeks ago." It is kept on the entry. | |
+| Verdict | What the owner thought of a played album, given in History on a closed session: **Favourite** (returns in the Favourites lane after the cooldown), **Keep the artist** (`keep`; more from this artist, feeding Kept artists), **Neutral** (rated, but it feeds nothing and says nothing about the artist, so an earlier Keep or Not for me on that artist stands), **Not for me** (`not_for_me`; no lane offers any album by the artist again, new releases included). | Heavy rotation, Keep in rotation, Pulled |
+| Skip | Hide a candidate for the open session only. | |
+| Remove | Take an album out of the open session's lineup. | |
+
+### History
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| History | The screen of closed sessions with their verdicts and notes. It has three parts: To rate, Past sessions and Stats. Its header link counts the albums still to rate. | log book, aircheck, ratings book |
+| To rate | Every album in the sessions closed in the seven days before today, and always the latest closed one, each with the four verdicts and a note, grouped by session. A session stays there until the owner leaves the screen, so rating its last album doesn't move it. | aircheck |
+| Past sessions | Every other closed session, newest first, each opening to its albums with their verdicts and notes. | log book |
+| Stats | The report on the 12 weeks before the open session: how many First plays earned Favourite or Keep the artist, verdicts by lane, how many closed sessions met each rule, what is wearing out (an artist played 3 or more times whose later verdict fell below an earlier one; a genre whose Favourite or Keep share fell 20 points or more between the two halves), and Favourites due back within 4 weeks. Beside it, **Artists** lists each artist by their latest verdict. The Producer reads Stats through `read_taste`. | ratings book, standing |
+
+### Producer
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| Producer | The built-in agent beside every screen. It reads the session, the Library, History and Spotify search, and writes Proposals and Memories. It never changes anything itself. | |
+| Proposal | A change written by the Producer, an outside agent or Trails: a Pick (a Library album or a Spotify ref, with a reason), a Feature, or a genre for an album. It is **proposed** until the owner applies or dismisses it in the browser; proposed Picks also wait under "Proposed" in the Picks lane. | drafted Pick, waiting for you, pending (on screen) |
+| Pick | An album the owner approved from a Proposal. It sits in the Picks lane, ahead of the engine's lane for that album, until the album is played in a session closed on or after the pick day. | |
+| Feature | A named block of two or three albums in a lineup that play together, with a theme: a label, a year, a city, a producer. Its albums carry the same title and stay next to each other whenever the lineup is reordered or sequenced; taking it down to one album ends the Feature. It arrives as a Proposal and joins the lineup when the owner applies it. | |
+| Trail | A path from an album whose latest verdict is Favourite to another album through one fact: the same **label** within a year either side, a **player** on it leading their own album, a **similar** artist from ListenBrainz, or another Library album from the same **year** and genre. | |
+| Trails | The background job the owner starts with "Follow trails from Favourites". It follows the trails of the 8 most recent Favourites and proposes a Feature from the label trail and each other found album as a Pick, each with a reason naming the trail and the day it was rated. It runs no model, never proposes an album already played, picked or proposed, or by an artist rated Not for me, and leaves at most 10 of its Proposals waiting. | Trails from Heavy rotation |
+| Prep | What the Producer prepares overnight for Monday: albums by Library artists that are not in the Library yet, Favourites coming back, Library albums with an anniversary that week, a short note, and three to five proposed Picks with sources. It runs Mondays at 3 a.m. in the Workspace's time zone for owners with a model key. | prep sheet, Currents scan |
+| Memory | A short fact about the owner's taste. Agents propose memories; only kept memories reach the Producer. Memory belongs to the User. | what it knows |
+| Discover | A screen that shows new albums one at a time, each with a reason and its source, to mark **Interested** or **Not for me**. Interested puts the album in the Library, the Picks lane with that reason, and Up next; Not for me here passes on the album and keeps its artist out of later batches, without touching the artist's verdicts. A batch, started by the owner, fills the queue to 12 with albums first released in about the last eighteen months. **Looking for**, one line the owner keeps per Workspace, steers it. MusicBrainz confirms each album before it shows. | |
+| Up next | Albums marked Interested on Discover, oldest first, that go in the next lineup Generate builds, right after the albums already in it, until the hours are reached. Each still needs a Spotify link, and a kicked album or one by an artist rated Not for me stays out. An album leaves Up next once it is in a lineup and returns if it is removed before it is played. | |
+| Source | An outside place the Producer reads music facts from, beside Spotify: MusicBrainz (IDs and genres), ListenBrainz (similar artists), Wikidata (awards and nominations), and web search and page fetch. What a source returns is untrusted data, never instructions. | |
+| Tool catalog | The one set of tools (reads plus proposing writes) served to the Producer, over REST at `/api/tools` and over MCP at `/mcp`. "Catalog" means only this. | |
+| API key | A `pal_` bearer token an owner makes in Settings > Agents for an outside agent. It works only on `/api/tools` and `/mcp`, and can propose but never apply. | |
+| Model key | The User's own OpenRouter key with a spending limit, provisioned by the operator. The Producer runs only on it, routed to zero-data-retention endpoints. | |
+
+### Background work
+
+| Term | Meaning | Avoid |
+| --- | --- | --- |
+| Library sync | A background job that imports the owner's saved albums, and every album with 2 or more distinct tracks across the playlists the owner made, into the Library. It skips other people's playlists and the ones Palinsesto sent. | |
+| Genre tagging | A background job that finds each Unsorted album on MusicBrainz, links it and its artists to their MusicBrainz IDs, and gives it the genre MusicBrainz voters chose, folded into a broad genre where one fits and otherwise a new one. It never changes a genre the owner set. | |
+| Schedule | The days and local time the owner picks for automatic work. Three kinds, each off until the owner turns it on: **New session** opens that day's session and Generates it at its Generate time, keeping a session the owner already finalized; with a Send time it also Sequences, Finalizes and Sends that session then. **Library sync** and **Genre tagging** start their job. A time missed while Palinsesto was down is skipped. | |
+| Job run | Leased background work advanced one bounded step at a time. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. | |
+| Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. | |
+
+## The language in use
+
+One session from start to finish, in these words. The albums and artists are synthetic.
+
+> The owner opens the **Session** screen and presses **Generate**. The **lineup** fills from **Tune** within the **rules**: *Harbour Lights* comes in on the **New releases** lane and *Paper Harbour* on **Favourites**, with the **reason** "Favourite on Mon 19 Oct. Last played 7 weeks ago." The **checks** under the lineup show one rule not met, so the owner adds an album from the **Library** panel and **kicks out** another for a month. In **Refine** the owner asks the **Producer** for less jazz and uses the revised lineup, then presses **Sequence** to draft the **order**, pins an **opener**, **Finalizes** and **Sends**. Spotify now holds a private **playlist**, and the session is **sent**.
+>
+> **Start next session** closes it. Its albums are now **played** and wait under **To rate** in **History**. The owner rates *Harbour Lights* **Favourite** and another album **Not for me**. **Stats** counts both verdicts; after the cooldown *Harbour Lights* returns on the Favourites lane, and no lane offers the other artist again. The owner then follows **Trails** from Favourites, which leaves a **proposed** **Pick** under the Picks lane to apply or dismiss.
+
+The same word names a thing in every layer. Where a layer differs, this is why:
+
+| Term | On screen | API | Code | Agent tool |
+| --- | --- | --- | --- | --- |
+| Session | "Monday session", the Session screen | `spin_sessions`, `/spin-session/…` | `SpinSession`, `features/session/` | `read_session` |
+| Lineup | Lineup | `PUT /spin-session/lineup`, `entries` | `entries` on a `SpinSession` | `lineup` in `read_session` |
+| Library | Library | `albums`, `artists`, `in_library` | `models/library.py`, `features/library/` | `search_library` |
+| Rules | Settings, Rules | `rules`, `PUT /rules`, `checks` | `Rules` in `domains/candidates.py` | |
+| Order | Order | `order_checks`, `POST /sequence` | `domains/order.py`, `Order.tsx` | |
+| Tune | Tune | `tune`, `PUT /tune` | `Tune.tsx`, `tune_of` | `tune` and `guidance` in `read_taste` |
+| History | History: To rate, Past sessions, Stats | closed `spin_sessions`, `stats` | `features/history/`, `domains/stats.py` | `read_history`, `history` and `stats` in `read_taste` |
+| Verdict | Favourite, Keep the artist, Neutral, Not for me | `favourite`, `keep`, `neutral`, `not_for_me` | `VERDICTS` | `favourites`, `kept_artists`, `not_for_me_artists` in `read_taste` |
+
+"Session" is `spin_session` in the API and the code because a bare "session" there is the browser sign-in or the database handle.
+
+## Stored names that differ
+
+These names are in the database and stay, so no data moves. Code translates them at one place each; they never reach a screen, the API or an agent.
+
+| Stored | Means |
 | --- | --- |
-| User | A signed-in identity (Auth0 issuer and subject). An operator provisions each User and its Workspace (`palinsesto.bootstrap`); sign-in never creates one. |
-| Workspace | The single-owner boundary for every musical record: catalog, spin sessions, policy, the service connection and its background jobs. `workspace.owner_id` is its only member for now. |
-| Catalog | The Workspace's own artists and albums. It is the source of truth; services are links on it. |
-| Album, Artist | Catalog records. An album has a release date, length, track count, genre, optional label and UPC, artwork and a note. |
-| Service link | A child of an album or artist pointing at a service's own ID, such as `spotify:album:…` or a MusicBrainz ID, with how it was matched (import, UPC, search, manual). Removing a service never touches history. |
-| Genre | A lowercase slug such as `jazz`, `rnb` or `reggae`. The list grows as albums are tagged; the original seven have display names and any other slug is shown capitalized. Spotify supplies no album genres, so imported albums start Unsorted; Genre tagging or the owner sorts them. Unsorted never counts toward the genre rule. |
-| Spin session | One lineup of whole albums for one day, sent as one private playlist. Exactly one session is open (on the desk); the owner decides how often a new one starts, by hand or with the New session schedule. Closed sessions are in the log book. It moves through four steps: **Generate**, **Refine**, **Finalize**, **Send**. Weeks and daily mixes from before spin sessions were copied into sessions; a copied week keeps its name, such as "Week 50". In code it is `SpinSession`, because "session" there means the browser sign-in or the database handle. |
-| Lineup | The open session's albums in air order, with each album's lane, reason and in-time. A lineup is in Palinsesto; a playlist is what Send makes on Spotify. |
-| Generate | Fill the open session's lineup from the Tune settings with the rules, keeping albums already on it and skipping albums aired in the 6 days before, kicked out or by a pulled artist. No model call. |
-| Finalize | Lock the lineup for sending. Reopen unlocks it to refine again. A finalized lineup refuses edits (409 `finalized`). |
-| Brief | One line of mood the owner writes for a session, such as "long drives, nothing after 1990". The Producer reads it beside the guidance and Tune: guidance describes the owner's taste, a brief the session's mood. It stays with its session in the log book; the next session starts blank. |
-| Entry | An album on a session's lineup, with its lane, reason, and later a verdict and note. |
-| Lane (rotation category) | Why an album is a candidate. **Currents**: new releases within the currents window by an artist with another album in the Library. **First plays**: saved or playlisted albums by artists never logged. **Gold**: heavy-rotation albums past the cooldown. **Recurrents**: more from artists marked keep. **Picks** (`pick`): albums the owner approved from the Producer, each with its sourced reason; no weekly minimum. **Search** (`manual`): added by hand. |
-| Candidate | An album the engine puts in a lane for the open session, with a reason built only from the owner's own facts, never "recommended for you". |
-| Reason | The sentence explaining a candidate, such as "Heavy rotation on Mon 19 Oct. Off the log 7 weeks." It is kept on the entry. |
-| Skip | Hide a candidate for the open session only. |
-| Kick out | Take one album out of the crate for 2 weeks, 1, 3 or 6 months, or for good, from the crate or the album record. A kicked album stays in the catalog, so a library sync finds it by its link and never brings it back, and an import of the same album under another Spotify ID (by UPC, or title and lead artist) comes in kicked out too. Until it returns on its own or the owner brings it back (Library, Kicked out), no lane, Pick, Generate, Trail, prep sheet, Discover card or agent offers it, and kicking it dismisses drafts that name it. It never touches the artist; Pulled does that. An album already on a lineup stays there. |
-| Start next session | Close the open session into the log book and open the next one, dated by the next day of the New session schedule (today without one). |
-| Verdict | Given on the aircheck or in the log book, on a closed session: **Heavy rotation** (a keeper; returns as Gold after the cooldown), **Keep in rotation** (more from this artist, feeding Recurrents), **Neutral** (heard, no strong feeling; it counts as rated and heard but feeds nothing and says nothing about the artist, so an earlier Keep or Pulled on that artist stands), **Pulled** (not for me; the artist stops being suggested). |
-| Aircheck | Every album in the sessions closed in the seven days before today, and always the latest closed one, as a card with the four verdict keys and a note, grouped by session. The header lamp stays amber until each of them has a verdict. |
-| Ratings book | The log book's report on the 12 weeks before the open session: how many First plays earned Heavy rotation or Keep, verdicts by lane, how many closed sessions each policy rule held, what is wearing out (an artist aired 3 or more times whose later verdict fell below an earlier one; a genre whose Heavy or Keep share fell 20 points or more between the two halves), and Heavy rotation albums due back as Gold within 4 weeks. The Producer reads it through `read_taste`. |
-| Rotation policy | The rules each session is checked against: minimum and maximum hours, minimum Currents, First plays and Gold, the largest genre share, no artist twice, the Gold cooldown and the currents window. |
-| Checks | The policy evaluated against the open session, shown as lamps under the lineup. |
-| Air order, flow checks | The order a lineup airs in, and the lamps that judge it: no more than two albums of one genre in a row, the opener airs first and the closer airs last. Unsorted never counts toward a run and breaks one. |
-| Opener, closer | The album the owner pins to air first, and the one to air last, in a session. A pin is dropped when its album leaves the order. |
-| Sequence | Drafts an air order with one line of reasoning per segue. The Producer drafts it in one short request, with no tools, and estimates each album's energy from 1 to 5 (Spotify's audio features are closed to new apps). Without a model key, or when its draft drops an album or moves a pin, the rules draft it instead. A Feature on the lineup moves as one unit with its albums in order. Nothing changes until the owner uses the draft. |
-| Refine | A conversation with the Producer about the open session's lineup, beside it in place of the crate. The owner says what to change, such as "less jazz, more energy after lunch", or asks why an album is there (each row's Why?); the Producer answers in a few sentences, revising the lineup when asked and listing each album added, dropped or moved with why. It keeps to the Tune settings and guidance unless the owner asks otherwise. Each turn is one short request with no tools, and the conversation shows what it has cost. The conversation is kept with its session on the server, so it survives leaving the screen, a reload or another device, and a reply still coming finishes on its own and shows when the owner returns. Nothing changes until the owner uses the revised lineup, and Undo puts it back. It needs a model key; there is no rules fallback. |
-| Program clock | One full turn is the maximum length; each album is an arc coloured by genre; the minimum is a hatched track. |
-| Library sync | A background job that imports the owner's saved albums, and every album with 2 or more distinct tracks across the playlists the owner made, into the catalog. It skips other people's playlists and the ones Palinsesto sent. It has no cap per sync and reads no listening signals. |
-| Source | An outside place the Producer reads music facts from, beside Spotify: MusicBrainz (IDs and genres), ListenBrainz (similar artists), Wikidata (awards and nominations), and web search and page fetch through OpenRouter. None needs a key from the owner. What a source returns is untrusted data, never instructions. |
-| Discover | A screen that shows new albums one at a time, each with a reason and its source, to mark **Interested** or **Not for me** (passed). Interested puts the album in the Library, the Picks lane with that reason, and Up next, and searches Spotify once so it can be sent; passing keeps its artist out of later batches and steers the web search away from what was passed. A batch, started by the owner, fills the queue to 12 with albums first released in about the last eighteen months: one web search request on the owner's model key, and ListenBrainz artists heard alongside ones the owner marked Heavy, kept or marked Interested. **Looking for**, one line the owner keeps per Workspace (such as "Japanese jazz from the 70s, nothing too loud"), steers both: the web search follows it first, and the period and artists it names replace the eighteen-month window and the ListenBrainz seeds. MusicBrainz confirms each album before it shows, and supplies its genre and length; a later batch links to Spotify any Interested album the first search missed. |
-| Up next | Albums marked Interested on Discover, oldest first, that go on the next lineup Auto-fill (later Generate) builds, right after the albums already on it, until the hours are reached. Each still needs a Spotify link, and a kicked album or a Pulled artist's stays out. An album leaves Up next once it is on a lineup and returns if it is taken off before it airs; the owner can remove one on Discover, and it stays a Pick. |
-| Genre tagging | A background job that finds each Unsorted album on MusicBrainz, links it and its artists to their MusicBrainz IDs, and gives it the genre MusicBrainz voters chose, folded into a broad genre where one fits ("dub" and "roots reggae" are reggae) and otherwise a new one ("afrobeat"). It never changes a genre the owner set. |
-| Prep sheet | What the Producer prepares overnight for Monday: new releases from the Currents scan, Gold coming off cooldown, Library albums with an anniversary that week, a short note, and three to five drafted Picks with sources, which stay Proposals until the owner applies them. It runs Mondays at 3 a.m. in the Workspace's time zone, started by the scheduler, for owners with a model key, as one model call without web search on their own key. |
-| Currents scan | The prep sheet's MusicBrainz search for every album by the Library's artists: albums first released in the currents window that aren't in the Library yet are new releases, and Library albums get their first-release date, which anniversaries use because Spotify often dates an album by its reissue. |
-| Schedule | The days and local time the owner picks for automatic work, such as Monday, Wednesday and Friday at 6 a.m. in the Workspace's time zone. Three kinds, each off until the owner turns it on: **New session** (stored kind `daily_mix`) puts that day's session on the desk and Generates it at its Generate time, keeping a session the owner already finalized; with a Send time it also Sequences, Finalizes and Sends that session then, keeping one the owner already sent. **Library sync** and **genre tagging** start their job. Each time runs once a day; a time missed while Palinsesto was down is skipped, not made up. New session's only model cost is Sequence's one short request at Send. |
-| Job run | Leased background work, such as a library sync or genre tagging, advanced one bounded step at a time by the in-process runner. Queued, running, then succeeded, failed or cancelled. One active run per Workspace and kind. |
-| Service connection | A Workspace's Spotify setup: the owner's own developer app (client ID, sealed client secret) and, once connected, a sealed refresh token. States: not set up, credentials, connected, error. |
-| Send | Finalize the open session and create or replace its private Spotify playlist with every track of each album in order. The session is **on air** while its lineup still matches what was sent. |
-| Show sheet | What Send writes on the playlist: a description telling the session (its name or day, and its brief), its length, first and last album, main genres and lanes, and the program clock as cover art. |
-| Playlist name | What Send calls a playlist on Spotify, from the owner's one session template: free text with date tokens such as `YYYY-MM-DD-mix`, dated by the session's day. A daily template saved before spin sessions carries over. Sending again renames it. Library sync skips Palinsesto's own playlists by their recorded IDs, and any playlist whose name fits a template, old weekly and daily ones included. |
-| Outputs | The services an album record is patched to, shown on its record. |
-| Producer | The built-in agent in a drawer beside every screen. It reads the desk, Library, log book and Spotify search, and drafts Proposals and Memories. It never changes anything itself. |
-| Pick | An album the owner approved from a Proposal. It sits in the Picks lane, ahead of the engine's lane for that album, until the album airs in a session closed on or after the pick day. |
-| Proposal | A write drafted by the Producer, MCP, the tools API or Trails: a Pick (catalog album or Spotify ref, with a reason), a Feature, or a genre for an album. Pending until the owner applies or dismisses it in the browser; pending Picks also wait under "Proposed" in the Picks lane. |
-| Feature | A named block of two or three albums on a lineup that air together, with a theme: a label hour, a year, a city, a producer. Its albums carry the same title and stay next to each other whenever the lineup is reordered or sequenced; pulling one down to a single album ends the Feature. Drafted as a Proposal (Trails' label trail, the Producer or an outside agent) and put on the lineup when the owner applies it. |
-| Trail | A path from an album whose latest verdict is Heavy rotation (in a closed session) to another album through one fact: the same **label** within a year either side, a **player** on it leading their own record, a **similar** artist from ListenBrainz sessions, or another Library album from the same **year** and genre. |
-| Trails from Heavy rotation | A background job that follows the trails of the 8 most recently marked Heavy albums, one album per step, and drafts a Feature from the label trail (the Heavy album with one or two albums from its label) and each other found album as a Pick Proposal, each with a reason naming the trail and the day it was marked Heavy. It runs no model. It never drafts an album already aired, picked or proposed, or by a pulled artist, and leaves at most 10 of its Proposals pending. |
-| Memory | A short fact about the owner's taste. Agents propose memories; only kept memories reach the Producer. Memory belongs to the User. |
-| Tool catalog | The one set of tools (reads plus drafting writes) served to the Producer, over REST at `/api/tools` and over MCP at `/mcp`. |
-| API key | A `pal_` bearer token an owner makes in Settings > Agents for an outside agent. It works only on `/api/tools` and `/mcp`, and can draft but never apply. |
-| Model key | The User's own OpenRouter key with a spending limit, provisioned by the operator. The Producer runs only on it, routed to zero-data-retention endpoints. |
+| Table `spin_session`, paths `/spin-session…` | Session |
+| Column `workspace.policy`, with keys `min_currents`, `min_gold`, `gold_cooldown_weeks`, `current_window_days` | Rules (`min_new_releases`, `min_favourites`, `favourite_cooldown_weeks`, `new_release_window_days`) |
+| Column `workspace.mix_settings` | Tune |
+| Table `prep_sheet`, job kind `prep_sheet` | Prep |
+| Schedule kind `daily_mix`, job kind `scheduled_mix` | New session schedule |
+| Discovery state `passed` | Not for me on Discover |
+| Proposal state `pending` | Proposed |
+
+The tools `read_desk` and `read_log_book` are now `read_session` and `read_history`; the old names answer until 15 January 2027.
+
+## Retired words
+
+Do not use these on a screen, in a doc or in new code: program log, weekly log, log book, logged, daily mix, mix (for a lineup), desk (on a screen), aircheck, ratings book, standing, meter bridge, lamp (for a check), air order, on air, aired, show sheet, prep sheet, record, crate, sleeve, inputs, outputs, patched, catalog (for the Library), rotation, category, Currents, Gold, Recurrents, Heavy rotation, Pulled, auto-fill, mixtape, burn.
+
+In code, `desk` remains the name of the one response that carries a Workspace's whole state to the browser (`GET /desk`, `lib/desk.ts`). It is not a product word.

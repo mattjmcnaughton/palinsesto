@@ -4,6 +4,7 @@ import { ApiError, fetchJson } from "../../lib/api";
 import { type Desk, type SpotifyErrorCode, type SyncRun, syncing } from "../../lib/desk";
 import { deskKey, useStore } from "../../lib/store";
 import { JobActivity, syncStages, syncTallies } from "./JobActivity";
+import { SyncImports } from "./SyncImports";
 
 export const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -285,6 +286,7 @@ export function SpotifySetup() {
               }
             />
           )}
+          {desk.sync && <SyncImports desk={desk} workspaceId={workspaceId} />}
           <div className="row-btns">
             <button
               type="button"

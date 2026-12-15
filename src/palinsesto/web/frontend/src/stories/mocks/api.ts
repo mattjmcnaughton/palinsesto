@@ -353,6 +353,24 @@ export function mockApi(options: Options = {}) {
     http.get(`${base}/desk`, () => answer(desk)),
     http.get(`${base}/spotify/setup`, () => answer(options.setup ?? setup)),
     http.post(`${base}/spotify/search`, () => HttpResponse.json(SEARCH)),
+    http.get(`${base}/spotify/sync/imports`, ({ request }) => {
+      // Every album in the desk, newest first, as if the last sync imported it.
+      const ids = typeof desk === "string" ? [] : Object.keys(desk.albums);
+      const url = new URL(request.url);
+      const before = Number(url.searchParams.get("before") ?? ids.length + 1);
+      const limit = Number(url.searchParams.get("limit") ?? 20);
+      const rows = ids
+        .map((album_id, i) => ({
+          cursor: i + 1,
+          album_id,
+          source: i % 3 === 0 ? "saved" : "playlist",
+          imported_at: "2026-12-14T12:30:00+00:00",
+        }))
+        .filter((r) => r.cursor < before)
+        .reverse()
+        .slice(0, limit);
+      return HttpResponse.json(rows);
+    }),
     http.get(`${base}/producer`, () => answer(options.producer ?? producer)),
     http.get(`${base}/producer/usage`, () => HttpResponse.json({ usd_month: 0.42, limit_usd: 10 })),
     http.get(`${base}/producer/conversation`, () =>

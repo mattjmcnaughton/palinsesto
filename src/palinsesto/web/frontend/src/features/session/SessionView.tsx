@@ -15,11 +15,13 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Clock } from "../../components/Clock";
 import { Cover } from "../../components/Cover";
 import {
   type Album,
+  type Desk,
   LANES,
   artistNames,
   dayLabel,
@@ -32,7 +34,7 @@ import {
   spotifyLink,
 } from "../../lib/desk";
 import { playlistName, sessionTemplate } from "../../lib/playlistNames";
-import { useStore } from "../../lib/store";
+import { deskKey, useStore } from "../../lib/store";
 import { KickDialog } from "../library/Kick";
 import {
   LIBRARY_ORDERS,
@@ -42,21 +44,29 @@ import {
 } from "../library/libraryOrder";
 import { Order } from "./Order";
 import { Proposed } from "./Proposed";
-import { Refine, type RefineHandle } from "./Refine";
+import { type Lineup, Refine, type RefineHandle, sameLineup } from "./Refine";
 import { SessionArtwork } from "./SessionArtwork";
-import { SessionBrief } from "./SessionBrief";
+import { type BriefHandle, SessionBrief } from "./SessionBrief";
 import { Tune } from "./Tune";
 import "./session.css";
 
 const STEPS = ["Generate", "Refine", "Finalize", "Send"] as const;
 const PANEL = "palinsesto-session-panel";
 
+function lineupOf(desk: Desk): Lineup {
+  const s = openSession(desk);
+  const ids = s.entries.map((e) => e.album_id).filter((id) => desk.albums[id]);
+  return { album_ids: ids, opener: s.opener, closer: s.closer };
+}
+
 /** The open session: Generate it from Tune, Refine it with the Producer,
  *  Finalize it, then Send it to Spotify. */
 export function SessionView() {
-  const { desk, busy, act } = useStore();
+  const { desk, workspaceId, busy, act } = useStore();
+  const client = useQueryClient();
   const s = openSession(desk);
-  const ids = s.entries.map((e) => e.album_id).filter((id) => desk.albums[id]);
+  const current = lineupOf(desk);
+  const ids = current.album_ids;
   const queue = ids.map((id) => desk.albums[id]);
   const total = queue.reduce((t, a) => t + a.seconds, 0);
   const tracks = queue.reduce((t, a) => t + a.tracks, 0);
@@ -74,7 +84,13 @@ export function SessionView() {
   const [browsing, setBrowsing] = useState(panel === "producer");
   const bench = useRef<HTMLDivElement>(null);
   const refine = useRef<RefineHandle>(null);
-  const [undo, setUndo] = useState<string[]>();
+  // The lineup before the last edit, offered while the lineup is still the
+  // one that edit left.
+  const [undo, setUndo] = useState<{ before: Lineup; after: Lineup }>();
+  const canUndo = undo && sameLineup(undo.after, current);
+  const brief = useRef<BriefHandle>(null);
+  const [briefSaving, setBriefSaving] = useState(false);
+  const stepping = useRef(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(12);
@@ -105,10 +121,30 @@ export function SessionView() {
       bench.current.scrollIntoView();
   }
   async function save(next: string[], opener = s.opener, closer = s.closer) {
-    const saved = await act("PUT", "/spin-session/lineup", { album_ids: next, opener, closer });
-    if (saved) setUndo(ids);
+    const before = current;
+    // A pin is dropped with its album.
+    const saved = await act("PUT", "/spin-session/lineup", {
+      album_ids: next,
+      opener: opener && next.includes(opener) ? opener : null,
+      closer: closer && next.includes(closer) ? closer : null,
+    });
+    const after = client.getQueryData<Desk>(deskKey(workspaceId));
+    if (saved && after) setUndo({ before, after: lineupOf(after) });
     return saved;
   }
+  /** A step clicked while the brief saves runs once, after the save, and
+   *  not at all when it fails. */
+  async function runStep(run: () => unknown) {
+    if (stepping.current) return;
+    stepping.current = true;
+    try {
+      if ((await brief.current?.flush()) !== false) await run();
+    } finally {
+      stepping.current = false;
+    }
+  }
+  // The brief's own save leaves the steps on, so a click that blurred it lands.
+  const held = busy && !briefSaving;
   function move(i: number, to: number) {
     const next = [...ids];
     next.splice(to, 0, ...next.splice(i, 1));
@@ -251,7 +287,7 @@ export function SessionView() {
           <b /> <span>{fmtHM(total)}</span>
           {isSent && <span className="sent-tag">Sent</span>}
         </div>
-        <SessionBrief disabled={s.finalized} />
+        <SessionBrief ref={brief} disabled={s.finalized} onSaving={setBriefSaving} />
         <ol className="steps">
           {STEPS.map((name, i) => {
             const { run, off } = actions[name];
@@ -270,8 +306,8 @@ export function SessionView() {
                   type="button"
                   className={i < step ? "done" : ""}
                   aria-current={i === step ? "step" : undefined}
-                  disabled={busy || off}
-                  onClick={() => void run()}
+                  disabled={held || off}
+                  onClick={() => void runStep(run)}
                 >
                   <b>{i < step ? <Check aria-label="Done" /> : i + 1}</b>
                   {label}
@@ -321,12 +357,14 @@ export function SessionView() {
             </h2>
             {!s.finalized && (
               <>
-                {undo && (
+                {canUndo && (
                   <button
                     type="button"
                     aria-label="Undo last edit"
                     disabled={busy}
-                    onClick={() => save(undo)}
+                    onClick={() =>
+                      save(undo.before.album_ids, undo.before.opener, undo.before.closer)
+                    }
                   >
                     <Undo2 />
                   </button>
@@ -335,8 +373,8 @@ export function SessionView() {
                 <button
                   className="fill"
                   type="button"
-                  disabled={busy || ids.length >= 100}
-                  onClick={() => void generate()}
+                  disabled={held || ids.length >= 100}
+                  onClick={() => void runStep(generate)}
                 >
                   <Wand2 /> Generate
                 </button>
@@ -451,9 +489,10 @@ export function SessionView() {
             <div className="producer-pane">
               {panel === "producer" && (
                 <Refine
+                  key={s.id}
                   ref={refine}
                   sessionId={s.id}
-                  order={ids}
+                  lineup={current}
                   apply={(next, opener, closer) => save(next, opener, closer)}
                 />
               )}

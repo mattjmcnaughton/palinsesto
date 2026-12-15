@@ -7,6 +7,17 @@ import "./refine.css";
 
 const SIGN = { added: "+", removed: "−", moved: "↕" } as const;
 
+/** A lineup with its pins, as the server keeps it. */
+export interface Lineup {
+  album_ids: string[];
+  opener: string | null;
+  closer: string | null;
+}
+export const sameLineup = (a: Lineup, b?: Partial<Lineup>) =>
+  a.album_ids.join() === b?.album_ids?.join() &&
+  a.opener === (b.opener ?? null) &&
+  a.closer === (b.closer ?? null);
+
 /** One stored turn. A Producer turn is pending until its job run answers it,
  *  then carries the lineup it leaves and what changed. */
 export interface RefineTurn {
@@ -15,7 +26,7 @@ export interface RefineTurn {
   text: string;
   state: "pending" | "done" | "failed";
   error: string | null;
-  base?: { album_ids: string[]; opener: string | null; closer: string | null };
+  base?: Lineup;
   album_ids?: string[];
   opener?: string | null;
   closer?: string | null;
@@ -39,12 +50,17 @@ export const refineKey = (workspaceId: string, sessionId: string) => [
 ];
 
 /** The latest revision that grew from this lineup: each answered turn works
- *  on the one before it while that is unused, so follow them back to it. */
-function latestRevision(turns: RefineTurn[], order: string[]) {
-  const done = turns.filter((t) => t.role === "producer" && t.state === "done" && t.album_ids);
+ *  on the one before it while that is unused, so follow them back to it, pins
+ *  included. The server picks the same one for the next turn. */
+function latestRevision(turns: RefineTurn[], lineup: Lineup) {
+  const done = turns.flatMap((t) =>
+    t.role === "producer" && t.state === "done" && t.album_ids
+      ? [{ ...t, album_ids: t.album_ids, opener: t.opener ?? null, closer: t.closer ?? null }]
+      : [],
+  );
   for (let i = done.length - 1; i >= 0; i--) {
-    if (done[i].base?.album_ids.join() === order.join()) return done[done.length - 1];
-    if (done[i].base?.album_ids.join() !== done[i - 1]?.album_ids?.join()) return undefined;
+    if (sameLineup(lineup, done[i].base)) return done[done.length - 1];
+    if (!i || !sameLineup(done[i - 1], done[i].base)) return undefined;
   }
   return undefined;
 }
@@ -54,12 +70,12 @@ function latestRevision(turns: RefineTurn[], order: string[]) {
  *  the owner comes back. It fills its container and assumes no column or width. */
 export function Refine({
   sessionId,
-  order,
+  lineup,
   apply,
   ref,
 }: {
   sessionId: string;
-  order: string[];
+  lineup: Lineup;
   apply: (order: string[], opener: string | null, closer: string | null) => Promise<boolean>;
   ref?: Ref<RefineHandle>;
 }) {
@@ -76,8 +92,9 @@ export function Refine({
   const [message, setMessage] = useState("");
   const turns = query.data?.turns ?? [];
   const waiting = turns.some((t) => t.state === "pending");
-  const draft = latestRevision(turns, order);
-  const changed = draft && draft.album_ids?.join() !== order.join();
+  const draft = latestRevision(turns, lineup);
+  // A reply still coming revises this draft, so it waits for that.
+  const changed = draft && !waiting && !sameLineup(draft, lineup);
 
   async function send(text: string) {
     if (!text || waiting) return;
@@ -97,7 +114,7 @@ export function Refine({
       if (!busy) void send(text.trim());
     },
   }));
-  if (!order.length) return null;
+  if (!lineup.album_ids.length) return null;
 
   return (
     <div className="refine">
@@ -154,7 +171,7 @@ export function Refine({
           </button>
         )}
       </form>
-      {changed && draft?.album_ids && (
+      {changed && draft && (
         <div className="draft-acts">
           <span className="hint">
             {draft.album_ids.length} albums · {fmtHM(draft.seconds ?? 0)}
@@ -163,9 +180,7 @@ export function Refine({
             type="button"
             className="btn primary"
             disabled={busy}
-            onClick={() =>
-              draft.album_ids && apply(draft.album_ids, draft.opener ?? null, draft.closer ?? null)
-            }
+            onClick={() => apply(draft.album_ids, draft.opener, draft.closer)}
           >
             Use this lineup
           </button>

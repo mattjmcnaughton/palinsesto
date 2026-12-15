@@ -1,0 +1,274 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Desk, SpinSession } from "../../lib/desk";
+import { DeskProvider } from "../../lib/store";
+import { WORKSPACE, demoDesk, withOpenSession } from "../../stories/mocks/api";
+import type { RefineConversation, RefineTurn } from "./Refine";
+import { SessionView } from "./SessionView";
+
+const base = `/api/workspaces/${WORKSPACE}`;
+const LINEUP = openOf(demoDesk).entries.map((e) => e.album_id);
+const OTHER = Object.keys(demoDesk.albums).find((id) => !LINEUP.includes(id)) as string;
+const title = (id: string) => demoDesk.albums[id].title;
+
+function openOf(desk: Desk): SpinSession {
+  return desk.spin_sessions.find((s) => s.id === desk.open_spin_session_id) as SpinSession;
+}
+
+/** A fake server for the Session screen: it keeps the desk and the Refine
+ *  conversation, logs each write, and can hold or fail one. The Producer
+ *  answers a turn by swapping the lineup's last album for `OTHER`. */
+function fakeServer(start: Desk) {
+  let desk = start;
+  let talk: RefineConversation = { turns: [] };
+  const writes: string[] = [];
+  const held = new Map<string, () => void>();
+  const failing = new Set<string>();
+  const open = () => openOf(desk);
+  const change = (edit: (s: SpinSession) => SpinSession) => {
+    desk = withOpenSession(edit, desk);
+  };
+  const lineup = () => {
+    const s = open();
+    return { album_ids: s.entries.map((e) => e.album_id), opener: s.opener, closer: s.closer };
+  };
+  const entry = (album_id: string) =>
+    LINEUP.includes(album_id)
+      ? (openOf(demoDesk).entries.find((e) => e.album_id === album_id) as SpinSession["entries"][0])
+      : { album_id, lane: "manual" as const, reason: "", verdict: null, note: "", feature: null };
+
+  const answer = async (route: string, body: Record<string, unknown>) => {
+    switch (route) {
+      case "PUT /spin-session/brief":
+        return change((s) => ({ ...s, brief: String(body.brief) }));
+      case "POST /spin-session/generate":
+        return change((s) => ({
+          ...s,
+          entries: [...new Set([...s.entries.map((e) => e.album_id), ...LINEUP])].map(entry),
+        }));
+      case "PUT /spin-session/lineup": {
+        const ids = body.album_ids as string[];
+        return change((s) => ({
+          ...s,
+          entries: ids.map(entry),
+          opener: (body.opener as string | null) ?? null,
+          closer: (body.closer as string | null) ?? null,
+        }));
+      }
+      case "PUT /spin-session/finalize":
+        return change((s) => ({ ...s, finalized: Boolean(body.final) }));
+      case "POST /spotify/send": {
+        const ids = open().entries.map((e) => e.album_id);
+        return change((s) => ({
+          ...s,
+          finalized: true,
+          sent: {
+            at: "2026-12-15T12:00:00+00:00",
+            service: "spotify",
+            playlist_ref: "spotify:playlist:synthetic",
+            album_ids: ids,
+            tracks: 40,
+            left_out: 0,
+          },
+        }));
+      }
+    }
+  };
+
+  const fetch = async (path: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET";
+    const route = `${method} ${path.slice(base.length)}`;
+    if (route === "GET /desk") return Response.json(desk);
+    if (route.endsWith(" /spin-session/refine")) {
+      if (method === "POST") {
+        writes.push(route);
+        const n = talk.turns.length;
+        const owner: RefineTurn = {
+          id: `t${n}`,
+          role: "owner",
+          text: JSON.parse(String(init.body)).message,
+          state: "done",
+          error: null,
+        };
+        const reply: RefineTurn = {
+          id: `t${n + 1}`,
+          role: "producer",
+          text: "",
+          state: "pending",
+          error: null,
+          base: lineup(),
+        };
+        talk = { turns: [...talk.turns, owner, reply] };
+      } else if (method === "GET") {
+        // The job run answers while the screen checks back.
+        talk = {
+          turns: talk.turns.map((t) => {
+            if (t.state !== "pending" || !t.base) return t;
+            const ids = [...t.base.album_ids.slice(0, -1), OTHER];
+            const keep = (pin: string | null) => (pin && ids.includes(pin) ? pin : null);
+            return {
+              ...t,
+              state: "done",
+              text: "Swapped the closer.",
+              album_ids: ids,
+              opener: keep(t.base.opener),
+              closer: keep(t.base.closer),
+              changes: [{ album_id: OTHER, change: "added", why: "Ends softer." }],
+              seconds: 0,
+            };
+          }),
+        };
+      }
+      return Response.json(talk);
+    }
+    writes.push(route);
+    const wait = held.get(route);
+    if (wait) await new Promise<void>((resolve) => held.set(route, resolve));
+    if (failing.delete(route))
+      return Response.json(
+        { detail: { code: "unavailable", message: "Try again." } },
+        { status: 503 },
+      );
+    await answer(route, init.body ? JSON.parse(String(init.body)) : {});
+    return Response.json(desk);
+  };
+
+  return {
+    fetch,
+    writes,
+    desk: () => desk,
+    lineup,
+    /** Hold the next `route` until release() is called. */
+    hold(route: string) {
+      held.set(route, () => {});
+      return () => {
+        const resolve = held.get(route);
+        held.delete(route);
+        resolve?.();
+      };
+    },
+    failNext: (route: string) => failing.add(route),
+  };
+}
+
+function show(start: Desk) {
+  const server = fakeServer(start);
+  vi.stubGlobal("fetch", server.fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DeskProvider workspaceId={WORKSPACE} fallback={() => null}>
+        <SessionView />
+      </DeskProvider>
+    </QueryClientProvider>,
+  );
+  return server;
+}
+
+/** A step button; the first of its name is the step's own. */
+const step = (name: string) =>
+  screen.getAllByRole("button", { name: new RegExp(`^(\\d|Done)?\\s*${name}$`) })[0];
+const pins = () => document.querySelectorAll<HTMLSelectElement>(".pins select");
+const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
+
+beforeEach(() => {
+  // Where the panel choice is kept; Node's own localStorage shadows jsdom's.
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => kept.set(k, v),
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("generates, refines, applies and undoes with the pins, then finalizes and sends", async () => {
+  const empty = withOpenSession((s) => ({ ...s, entries: [], opener: null, closer: null }));
+  const server = show(empty);
+
+  await screen.findByText("Generate, or add an album from your Library.");
+  fireEvent.click(step("Generate"));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual(LINEUP));
+
+  // Pin an opener and a closer.
+  fireEvent.change((await waitFor(() => pins()))[0], { target: { value: LINEUP[0] } });
+  await waitFor(() => expect(server.lineup().opener).toBe(LINEUP[0]));
+  fireEvent.change(pins()[1], { target: { value: LINEUP[LINEUP.length - 1] } });
+  await waitFor(() => expect(server.lineup().closer).toBe(LINEUP[LINEUP.length - 1]));
+  const pinned = server.lineup();
+
+  // Why? on a row opens the Producer and asks there.
+  fireEvent.click(screen.getByRole("button", { name: `Why ${title(LINEUP[2])}?` }));
+  expect(await screen.findByText(`Why is ${title(LINEUP[2])}`, { exact: false })).toBeTruthy();
+  expect(await screen.findByText("Swapped the closer.", {}, { timeout: 4000 })).toBeTruthy();
+
+  // Using the revision drops the closer with its album; Undo brings both back.
+  fireEvent.click(await screen.findByRole("button", { name: "Use this lineup" }));
+  await waitFor(() => expect(server.lineup().album_ids).toContain(OTHER));
+  expect(server.lineup().closer).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Undo last edit" }));
+  await waitFor(() => expect(server.lineup()).toEqual(pinned));
+
+  // The revision grew from this lineup, pins and all, so it is offered again;
+  // moving a pin makes it another lineup.
+  expect(await screen.findByRole("button", { name: "Use this lineup" })).toBeTruthy();
+  fireEvent.change(pins()[0], { target: { value: "" } });
+  await waitFor(() => expect(server.lineup().opener).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Use this lineup" })).toBeNull());
+
+  // Undo answers only for the lineup its edit left: Generate moves past it.
+  fireEvent.click(screen.getByRole("button", { name: `Remove ${title(LINEUP[1])}` }));
+  await waitFor(() => expect(server.lineup().album_ids).not.toContain(LINEUP[1]));
+  fireEvent.click(step("Generate"));
+  await waitFor(() => expect(server.lineup().album_ids).toContain(LINEUP[1]));
+  await settle();
+  expect(screen.queryByRole("button", { name: "Undo last edit" })).toBeNull();
+
+  // Finalize, then a Send that fails, then one that works.
+  fireEvent.click(step("Finalize"));
+  await waitFor(() => expect(openOf(server.desk()).finalized).toBe(true));
+  server.failNext("POST /spotify/send");
+  fireEvent.click(screen.getByRole("button", { name: "Send to Spotify" }));
+  await waitFor(() => expect(server.writes[server.writes.length - 1]).toBe("POST /spotify/send"));
+  await settle();
+  expect(openOf(server.desk()).sent).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Send to Spotify" }));
+  expect(await screen.findByRole("button", { name: "Start next session" })).toBeTruthy();
+  expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(2);
+}, 20000);
+
+it("saves an edited brief before a step clicked while it saves, once, and not after a failed save", async () => {
+  const server = show(demoDesk);
+  const brief = await screen.findByLabelText("Brief");
+  const finalize = step("Finalize");
+
+  // Edit, then click Finalize: the click blurs the field, whose save is slow.
+  const release = server.hold("PUT /spin-session/brief");
+  server.failNext("PUT /spin-session/brief");
+  fireEvent.change(brief, { target: { value: "long  drives" } });
+  act(() => brief.focus());
+  act(() => finalize.focus());
+  fireEvent.click(finalize);
+  fireEvent.click(finalize);
+  await settle();
+  expect(server.writes).toEqual(["PUT /spin-session/brief"]);
+  // The save fails: the step waits for the owner.
+  release();
+  await settle();
+  await settle();
+  expect(server.writes).toEqual(["PUT /spin-session/brief"]);
+  expect(openOf(server.desk()).finalized).toBe(false);
+
+  // Clicking again saves the brief first, then finalizes on it.
+  fireEvent.click(step("Finalize"));
+  await waitFor(() => expect(openOf(server.desk()).finalized).toBe(true));
+  expect(server.writes).toEqual([
+    "PUT /spin-session/brief",
+    "PUT /spin-session/brief",
+    "PUT /spin-session/finalize",
+  ]);
+  expect(openOf(server.desk()).brief).toBe("long drives");
+  expect(within(document.body).getByLabelText("Brief")).toHaveProperty("value", "long drives");
+});

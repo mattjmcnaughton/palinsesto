@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     job_concurrent_steps: int = 2
     job_step_timeout: float = 240
     job_stale_after: float = 600
-    # How often the runner checks the queue without being woken.
+    # How long the runner waits to try again after a pass that failed.
     job_poll_interval: float = 30
     # The Producer (built-in agent). Each User's turns run on their own
     # OpenRouter key, which the operator provisions with a spend limit

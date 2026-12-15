@@ -9,7 +9,7 @@ run. Settling requires a current, unexpired claim.
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, or_, select, text, update
+from sqlalchemy import Float, and_, case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -142,6 +142,18 @@ async def claim(session, kinds) -> JobRun | None:
         )
     ).one_or_none()
     return JobRun(**row._mapping) if row else None
+
+
+async def next_due(session, kinds) -> float | None:
+    """Seconds until the next queued run of these kinds waiting out a delay
+    may be claimed, by the database's clock; None when none waits."""
+    if not kinds:
+        return None
+    return await session.scalar(
+        select(
+            func.extract("epoch", func.min(r.c.not_before) - func.now()).cast(Float)
+        ).where(r.c.kind.in_(kinds), r.c.state == "queued", r.c.not_before > func.now())
+    )
 
 
 async def settle(

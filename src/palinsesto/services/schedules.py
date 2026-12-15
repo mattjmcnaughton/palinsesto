@@ -22,7 +22,8 @@ the app was down is not made up.
 """
 
 import asyncio
-from datetime import UTC, date, datetime, time
+import contextlib
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 import structlog
@@ -42,6 +43,7 @@ from palinsesto.services import model_keys
 from palinsesto.services import sequence as sequencing
 from palinsesto.services.access import RejectionError, owned_workspace
 from palinsesto.services.jobs import Step, StepError
+from palinsesto.services.prep import PREP_HOUR
 from palinsesto.services.producer import browser_only
 from palinsesto.services.sources import TAG_KIND
 from palinsesto.services.spotify import (
@@ -55,7 +57,12 @@ log = structlog.get_logger(__name__)
 
 GENERATE_KIND = "scheduled_mix"
 SEND_KIND = "scheduled_send"
-CHECK_EVERY = 60
+# The scheduler sleeps until the next schedule time; after a failed read it
+# tries again sooner, and no nap lasts longer than an hour.
+RETRY_AFTER = 60
+MAX_NAP = 3600
+NEVER = datetime.max.replace(tzinfo=UTC)
+MONDAY = cadence.mask([0])
 # What a new schedule shows before the owner saves one: off.
 DEFAULTS = {
     cadence.NEW_SESSION: (cadence.mask([0, 2, 4]), time(6)),
@@ -131,6 +138,8 @@ class Schedules:
         self.sessions, self.config = sessions, config
         self.spotify, self.prep = spotify, prep
         self.sequence_model = sequence_model
+        # Set when the owner saves a schedule, so the scheduler reads it again.
+        self.changed = asyncio.Event()
 
     # --- settings -----------------------------------------------------------------
 
@@ -179,6 +188,7 @@ class Schedules:
                     index_elements=["workspace_id", "kind"], set_=values
                 )
             )
+        self.changed.set()
         return await self.read(session, actor, workspace_uuid)
 
     # --- the scheduler ------------------------------------------------------------
@@ -264,21 +274,70 @@ class Schedules:
         log.info("schedule_started", kind=kind, outcome=outcome, code=blocker)
         return int(blocker is None)
 
-    async def every_minute(self, wake) -> None:
-        """The lifespan's scheduler loop: due schedules and Monday's Prep."""
+    async def next_due(self, now: datetime) -> datetime | None:
+        """When the next schedule time or Monday's Prep falls due after `now`."""
+        async with self.sessions() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        schedules.c.weekdays,
+                        schedules.c.at,
+                        schedules.c.send_at,
+                        schedules.c.saved_at,
+                        workspaces.c.time_zone,
+                    )
+                    .join(workspaces, workspaces.c.id == schedules.c.workspace_id)
+                    .where(schedules.c.enabled, schedules.c.weekdays > 0)
+                )
+            ).all()
+            zones = (await session.scalars(select(workspaces.c.time_zone))).all()
+        times = [
+            cadence.next_run(row.weekdays, at, row.saved_at, now, row.time_zone)
+            for row in rows
+            for at in (row.at, row.send_at)
+            if at is not None
+        ]
+        times += [
+            cadence.next_run(MONDAY, time(PREP_HOUR), now, now, zone)
+            for zone in set(zones)
+        ]
+        return min((t for t in times if t), default=None)
+
+    async def run_forever(self, wake) -> None:
+        """The lifespan's scheduler loop: due schedules and Monday's Prep.
+
+        It checks Postgres at startup, when a schedule falls due, and after the
+        owner saves one; between those it sleeps, so Neon can suspend.
+        """
+        due_at: datetime | None = None  # None: check now
         while True:
+            self.changed.clear()
             now = datetime.now(UTC)
-            for name, check in (
-                ("schedules", self.tick),
-                ("prep", self.prep().schedule),
-            ):
+            if due_at is None or now >= due_at:
+                for name, check in (
+                    ("schedules", self.tick),
+                    ("prep", self.prep().schedule),
+                ):
+                    try:
+                        if await check(now):
+                            wake()
+                    except Exception as error:  # keep the loop alive; log the type
+                        log.warning("schedule_check_failed", check=name,
+                                    error=type(error).__name__)  # fmt: skip
                 try:
-                    if await check(now):
-                        wake()
-                except Exception as error:  # keep the loop alive; log only the type
-                    log.warning("schedule_check_failed", check=name,
+                    due_at = await self.next_due(now) or NEVER
+                except Exception as error:
+                    log.warning("schedule_check_failed", check="next",
                                 error=type(error).__name__)  # fmt: skip
-            await asyncio.sleep(CHECK_EVERY)
+                    due_at = now + timedelta(seconds=RETRY_AFTER)
+            # Naps stay short of an hour, so a clock change or a suspended
+            # host costs at most that; a nap that ends early reads nothing.
+            nap = min((due_at - datetime.now(UTC)).total_seconds(), MAX_NAP)
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(max(nap, 0)):
+                    await self.changed.wait()
+            if self.changed.is_set():
+                due_at = None
 
     # --- the scheduled session ----------------------------------------------------
 

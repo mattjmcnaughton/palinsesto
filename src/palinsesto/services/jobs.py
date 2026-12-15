@@ -3,7 +3,10 @@
 Copied from Accanto (after aleph's services/lifecycle.py). The FastAPI lifespan
 starts one JobRunner and stops it on shutdown. It claims queued job runs
 (repositories/jobs.py) on startup, after an enqueue commits (`wake`), when a
-step frees a slot, and every `job_poll_interval` seconds as a safety net.
+step frees a slot, and when a run waiting out a delay falls due. It does not
+poll: an idle runner leaves Postgres alone, so Neon can suspend. That holds
+for one process per deployment, as on the Box; a run another process queued
+waits for this one's next wake.
 
 - A step is one bounded unit of work, such as one page of saved albums. Its
   handler returns counts, a cursor and whether the run is done; otherwise the
@@ -122,13 +125,18 @@ class JobRunner:
             # Clear before hitting Postgres: a commit during the scan must
             # still cause another pass, even if this scan sees an empty queue.
             self._wake.clear()
+            wait = self.config.job_poll_interval
             try:
                 await self.tick()
+                async with self.sessions() as session:
+                    wait = await jobs.next_due(session, list(self.handlers))
             except Exception as error:  # one bad pass must not stop the loop
                 log.warning("job_runner_failed", error=type(error).__name__)
-            # The poll picks up runs another process released or queued.
+            # Sleep until the next delayed run is due, or until woken; with
+            # nothing waiting, only a wake. Postgres hears nothing meanwhile,
+            # so an idle Neon compute can suspend.
             with contextlib.suppress(TimeoutError):
-                async with asyncio.timeout(self.config.job_poll_interval):
+                async with asyncio.timeout(wait):
                     await self._wake.wait()
 
     async def tick(self) -> int:

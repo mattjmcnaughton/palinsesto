@@ -3,7 +3,9 @@
 The scheduler is driven with an explicit `now`, so no test waits for a clock.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from palinsesto.models.connections import connections
 from palinsesto.routers.schedules import schedules_for
@@ -193,6 +195,67 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             assert listed["daily_mix"]["error"] == "spotify_invalid_grant"
         finally:
             # Other tests share the database and tick every Workspace.
+            for kind in ("daily_mix", "library_sync", "genre_tagging"):
+                await h.call(
+                    "PUT", f"/schedules/{kind}", json={**NEW_SESSION, "enabled": False}
+                )
+
+    run(scenario)
+
+
+def test_the_scheduler_sleeps_until_the_next_schedule_time():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        scheduler = schedules_for(h.app)
+        york = ZoneInfo("America/New_York")
+
+        async def due_at(now):
+            due = await scheduler.next_due(now)
+            assert due is not None
+            return due.astimezone(york).isoformat()
+
+        try:
+            await h.call("PUT", "/schedules/daily_mix", json=NEW_SESSION)
+            await h.call(
+                "PUT", "/schedules/library_sync", json={**NEW_SESSION, "days": [1]}
+            )
+            # Monday 6:30 in New York: next is Monday's send at 9, then Tuesday's
+            # sync at 6; Monday's Prep at 3 has passed.
+            assert await due_at(MONDAY_630) == f"{on(0)}T09:00:00-05:00"
+            await h.call(
+                "PUT", "/schedules/daily_mix", json={**NEW_SESSION, "send_time": None}
+            )
+            assert await due_at(MONDAY_630) == f"{on(1)}T06:00:00-05:00"
+            # Sunday noon: Monday's Prep at 3 comes first.
+            assert (
+                await due_at(MONDAY_630 - timedelta(hours=18))
+                == f"{on(0)}T03:00:00-05:00"
+            )
+
+            # The loop reads Postgres once, then sleeps without touching it,
+            # until a save makes it read again.
+            opened = 0
+            real = scheduler.sessions
+
+            def counting():
+                nonlocal opened
+                opened += 1
+                return real()
+
+            scheduler.sessions = counting
+            loop = asyncio.create_task(scheduler.run_forever(lambda: None))
+            await asyncio.sleep(0.5)
+            first = opened
+            assert first > 0
+            await asyncio.sleep(0.5)
+            assert opened == first
+            scheduler.changed.set()
+            await asyncio.sleep(0.5)
+            assert opened > first
+            loop.cancel()
+            scheduler.sessions = real
+        finally:
             for kind in ("daily_mix", "library_sync", "genre_tagging"):
                 await h.call(
                     "PUT", f"/schedules/{kind}", json={**NEW_SESSION, "enabled": False}

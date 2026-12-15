@@ -1053,6 +1053,10 @@ def test_background_jobs_leave_the_owner_a_share_of_the_daily_budget():
         assert sync["state"] == "queued", sync
         assert datetime.fromisoformat(sync["not_before"]) > datetime.now(UTC)
         assert not h.spotify.calls
+        # The runner sleeps until then, with no query in between.
+        async with h.sessions() as db:
+            wait = await jobs.next_due(db, [SYNC_KIND])
+        assert wait is not None and 0 < wait <= budget.WINDOW.total_seconds()
 
         # The owner's own request still fits, and is counted.
         await h.call("POST", "/spotify/search", json={"q": "brass"})

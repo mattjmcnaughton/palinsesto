@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI):
     app.state.wake_jobs = runner.wake
     # Starts due schedules and Monday's Prep; the runner does the work.
     schedule = asyncio.create_task(
-        schedules.schedules_for(app).every_minute(runner.wake)
+        schedules.schedules_for(app).run_forever(runner.wake)
     )
     try:
         async with app.state.mcp.serving():

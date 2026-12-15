@@ -12,7 +12,12 @@ class Base(DeclarativeBase):
     """Shared metadata for application models and migrations."""
 
 
-engine = create_async_engine(settings.database_url, hide_parameters=True)
+# Neon suspends after 5 idle minutes and cuts every connection. A pooled
+# connection idle for 4 minutes is replaced on checkout instead, so the first
+# query after a suspend never lands on a cut one, without a ping per checkout.
+engine = create_async_engine(
+    settings.database_url, hide_parameters=True, pool_recycle=240
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

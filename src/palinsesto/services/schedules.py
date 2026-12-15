@@ -42,6 +42,7 @@ from palinsesto.services import desk as desk_service
 from palinsesto.services import model_keys
 from palinsesto.services import sequence as sequencing
 from palinsesto.services.access import RejectionError, owned_workspace
+from palinsesto.services.guided import fill as guided_fill
 from palinsesto.services.jobs import Step, StepError
 from palinsesto.services.prep import PREP_HOUR
 from palinsesto.services.producer import browser_only
@@ -133,11 +134,15 @@ async def spotify_blocker(session, workspace_id: int) -> str | None:
 class Schedules:
     """One per app: the scheduler loop, the Generate step and the settings reads."""
 
-    def __init__(self, sessions, config, spotify, prep, sequence_model=lambda: None):
-        # spotify, prep and sequence_model: factories, read per use so tests swap them.
+    def __init__(
+        self, sessions, config, spotify, prep, sequence_model=lambda: None, guided=None
+    ):
+        # spotify, prep, sequence_model and guided: factories, read per use so
+        # tests swap them.
         self.sessions, self.config = sessions, config
         self.spotify, self.prep = spotify, prep
         self.sequence_model = sequence_model
+        self.guided = guided
         # Set when the owner saves a schedule, so the scheduler reads it again.
         self.changed = asyncio.Event()
 
@@ -397,16 +402,16 @@ class Schedules:
             )
         )
 
-    async def _on_desk(self, session, workspace, day: date, kept) -> bool:
-        """Open `day`'s session and Generate it if it has no albums.
-        Returns False, changing nothing, when `kept(session row)` says the owner
-        already moved past it."""
+    async def _open(self, session, workspace, day: date, kept) -> bool | None:
+        """Open `day`'s session. Returns None, changing nothing, when
+        `kept(session row)` says the owner already moved past it; otherwise
+        whether it has no albums yet."""
         await desk_service.ensure_open_session(session, workspace)
         on_desk = await desk_repo.open_session(session, workspace["id"])
         if on_desk["starts_on"] > day or (
             on_desk["starts_on"] == day and kept(on_desk)
         ):
-            return False
+            return None
         entries = await desk_service.entries_of(session, on_desk["id"])
         if on_desk["starts_on"] < day:
             if entries:
@@ -418,10 +423,34 @@ class Schedules:
                     .values(starts_on=day)
                 )
             entries = []
-        if not entries:
-            filled = await desk_service.fill(session, workspace)
-            if not filled["spin_sessions"][-1]["entries"]:
-                raise StepError("no_albums")
+        return not entries
+
+    async def _on_desk(self, workspace_id: int, day: date, kept, top_up=False) -> bool:
+        """Open `day`'s session and Generate it if it has no albums, or
+        `top_up` it when the owner already started it. The guided plan
+        (services/guided.py) runs between opening and filling, outside the
+        Workspace lock. Returns False, changing nothing, when `kept` says the
+        owner already moved past it."""
+        async with self.sessions() as session, session.begin():
+            workspace = await self._lock(session, workspace_id)
+            empty = await self._open(session, workspace, day, kept)
+        if empty is None:
+            return False
+        if not (empty or top_up):
+            return True
+        plan = None
+        if self.guided is not None:
+            plan = await self.guided().plan(workspace_id, workspace["owner_id"])
+        async with self.sessions() as session, session.begin():
+            workspace = await self._lock(session, workspace_id)
+            # The owner may have moved on while the plan was drafted.
+            empty = await self._open(session, workspace, day, kept)
+            if empty is None:
+                return False
+            if empty or top_up:
+                filled = await guided_fill(session, workspace, plan)
+                if not filled["spin_sessions"][-1]["entries"]:
+                    raise StepError("no_albums")
         return True
 
     async def _create(self, workspace_id: int) -> Step:
@@ -430,18 +459,16 @@ class Schedules:
             day = await self._day(session, workspace_id, schedules.c.last_run_on)
             if day is None:
                 return Step({}, True)
-            workspace = await self._lock(session, workspace_id)
             on_desk = await desk_repo.open_session(session, workspace_id)
             fresh = not on_desk or on_desk["starts_on"] != day
-            ready = await self._on_desk(
-                session,
-                workspace,
-                day,
-                lambda s: s["finalized_at"] is not None or s["sent"] is not None,
-            )
-            if ready and not fresh:
-                # Generate tops up a session the owner already started.
-                await desk_service.fill(session, workspace)
+        # Generate tops up a session the owner already started.
+        ready = await self._on_desk(
+            workspace_id,
+            day,
+            lambda s: s["finalized_at"] is not None or s["sent"] is not None,
+            top_up=not fresh,
+        )
+        async with self.sessions() as session, session.begin():
             data = await desk_service.load(session, workspace_id)
         if not ready:
             await self._finish(workspace_id, "kept", None, day=day.isoformat())
@@ -467,10 +494,9 @@ class Schedules:
             day = await self._day(session, workspace_id, schedules.c.last_sent_on)
             if day is None:
                 return Step({}, True)
+        ready = await self._on_desk(workspace_id, day, lambda s: s["sent"] is not None)
+        async with self.sessions() as session, session.begin():
             workspace = await self._lock(session, workspace_id)
-            ready = await self._on_desk(
-                session, workspace, day, lambda s: s["sent"] is not None
-            )
             data = await desk_service.load(session, workspace_id)
             key = await model_keys.key_for(session, workspace["owner_id"], self.config)
         if not ready:
@@ -491,7 +517,7 @@ class Schedules:
             order = [a for unit in ordering.units(order, feature) for a in unit]
             steps, note = await sequencing.sequence(
                 order, desk.artists, opener, closer, feature, key, self.config,
-                self.sequence_model(),
+                self.sequence_model(), sequencing.wishes(data),
             )  # fmt: skip
             ids = [s.album_id for s in steps]
         spotify = self.spotify()

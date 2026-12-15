@@ -657,19 +657,14 @@ def set_lineup(album_ids: list[UUID], slots: dict | None = None):
     return change
 
 
-async def fill(session, workspace, rng=None) -> dict:
+async def fill(session, workspace, rng=None, data: dict | None = None) -> dict:
     """Generate: the lineup filled to Tune's target length with its settings.
-    Returns the desk's records with the new lineup."""
-    data = await load(session, workspace["id"])
+    `data` is the desk's records read under this lock, if the caller has them.
+    Returns them with the new lineup."""
+    if data is None:
+        data = await load(session, workspace["id"])
     ids = [UUID(i) for i in g.fill(data, data["tune"], rng)]
     return await put_lineup(session, workspace, ids, None, data)
-
-
-def generate():
-    async def change(session, workspace):
-        return await fill(session, workspace)
-
-    return change
 
 
 def set_order(album_ids: list[UUID], slots: dict):

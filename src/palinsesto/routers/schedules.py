@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from palinsesto.db import async_session
 from palinsesto.dtos.desk import ScheduleInput
 from palinsesto.routers.authentication import Session, Token
+from palinsesto.routers.desk import guided_for
 from palinsesto.routers.producer import prep_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.services.schedules import Schedules
@@ -26,6 +27,7 @@ def schedules_for(app) -> Schedules:
             lambda: prep_for(app),
             # Tests put a pydantic-ai FunctionModel here, as for Sequence.
             lambda: getattr(state, "sequence_model", None),
+            lambda: guided_for(app),
         )
     return state.schedules
 

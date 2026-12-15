@@ -49,6 +49,80 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
     return familiar, not_for_me
 
 
+def addable(data: dict) -> set[str]:
+    """Albums Generate may add to the open session: linked to Spotify, not in
+    a session in the FRESH_DAYS before it, not kicked, and not by a Not for me
+    artist."""
+    current = data["spin_sessions"][-1]
+    since = date.fromisoformat(current["starts_on"]) - timedelta(days=FRESH_DAYS)
+    used = {
+        e["album_id"]
+        for s in data["spin_sessions"]
+        if since.isoformat() <= s["starts_on"]
+        for e in s["entries"]
+    }
+    _, not_for_me = _excluded_artists(data)
+    return {
+        a["id"]
+        for a in data["albums"].values()
+        if any(link["service"] == "spotify" for link in a["links"])
+        and a["id"] not in used
+        and not a["kicked"]
+        and not any(x in not_for_me for x in a["artist_ids"])
+    }
+
+
+def follow(
+    data: dict, settings: dict, wanted: list[str], base: list[str], keep_last: bool
+) -> list[str]:
+    """The lineup in the order the guidance asked for.
+
+    `wanted` is the albums placed for the guidance, in order; `base` is
+    `fill`'s lineup. Every album already in the session stays: one the plan
+    didn't place comes after the wanted ones. An album Generate may not add,
+    a repeat or a second album by one artist is dropped. Then `base` tops it
+    up to `settings["hours"]`, before the last album when `keep_last` pins
+    it as the closer."""
+    albums = data["albums"]
+    current = [
+        e["album_id"]
+        for e in data["spin_sessions"][-1]["entries"]
+        if e["album_id"] in albums
+    ]
+    allowed = addable(data)
+    artists = {x for i in current for x in albums[i]["artist_ids"]}
+    chosen: list[str] = []
+    for album_id in wanted:
+        a = albums.get(album_id)
+        if not a or album_id in chosen or len(chosen) >= MAX_ALBUMS:
+            continue
+        if album_id not in current:
+            if album_id not in allowed or artists & set(a["artist_ids"]):
+                continue
+            artists.update(a["artist_ids"])
+        chosen.append(album_id)
+    last = chosen.pop() if keep_last and chosen else None
+    chosen += [i for i in current if i not in chosen and i != last]
+    room = MAX_ALBUMS - (1 if last else 0)
+    length = sum(albums[i]["seconds"] for i in [*chosen, *([last] if last else [])])
+    for album_id in base:
+        if length >= settings["hours"] * 3600 or len(chosen) >= room:
+            break
+        a = albums.get(album_id)
+        if (
+            not a
+            or album_id in chosen
+            or album_id == last
+            or album_id not in allowed
+            or artists & set(a["artist_ids"])
+        ):
+            continue
+        chosen.append(album_id)
+        artists.update(a["artist_ids"])
+        length += a["seconds"]
+    return chosen + ([last] if last else [])
+
+
 def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[str]:
     """Album IDs for the open session: its current albums, then Up next
     (`data["up_next"]`, in order), then fresh ones until it reaches

@@ -28,7 +28,10 @@ from palinsesto.dtos.desk import (
     TuneInput,
 )
 from palinsesto.routers.authentication import Session, Token
+from palinsesto.routers.sources import sources_for
+from palinsesto.routers.spotify import connection_for
 from palinsesto.services import desk, refine, sequence
+from palinsesto.services.guided import Guided
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["desk"])
 
@@ -66,10 +69,25 @@ async def lineup(workspace_id: UUID, body: LineupInput, session: Session, token:
     return await desk.write(session, token, workspace_id, change)
 
 
+def guided_for(app) -> Guided:
+    state = app.state
+    if getattr(state, "guided", None) is None:
+        state.guided = Guided(
+            getattr(state, "sessions", async_session),
+            state.auth_settings,
+            lambda: sources_for(app),
+            lambda: connection_for(app),
+            # Tests put a pydantic-ai FunctionModel here, as for Sequence.
+            lambda: getattr(state, "generate_model", None),
+        )
+    return state.guided
+
+
 @router.post("/spin-session/generate")
-async def generate(workspace_id: UUID, session: Session, token: Token):
-    """Fill the lineup from Tune, keeping albums already on it."""
-    return await desk.write(session, token, workspace_id, desk.generate())
+async def generate(workspace_id: UUID, request: Request, token: Token):
+    """Fill the lineup from Tune and the guidance and brief, keeping albums
+    already on it."""
+    return await guided_for(request.app).generate(token, workspace_id)
 
 
 @router.put("/spin-session/finalize")

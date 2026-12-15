@@ -2,7 +2,7 @@
 
 import random
 
-from palinsesto.domains.generate import fill
+from palinsesto.domains.generate import fill, follow
 
 SETTINGS = {
     "hours": 2,
@@ -73,3 +73,27 @@ def test_up_next_goes_first_unless_its_artist_is_not_for_me():
     for seed in range(8):
         chosen = fill(queued, {**SETTINGS, "hours": 1}, random.Random(seed))
         assert chosen == ["c1"]
+
+
+def test_follow_plays_the_guidance_first_and_keeps_the_sessions_albums():
+    # The guidance placed w1 (worship) first and e1 last. c1 was already in the
+    # session, so it stays though the plan left it out; b1 played four days
+    # ago and k1 is kicked, so neither comes in; a2 repeats a1's artist.
+    plan = data(session("2026-12-10", ("b1", None)), current=["c1"])
+    plan["albums"] |= {
+        "w1": album("w1", "W", seconds=1800),
+        "e1": album("e1", "E", seconds=1800),
+        "k1": {**album("k1", "K"), "kicked": {"on": "2026-12-01", "until": None}},
+        "a2": album("a2", "A"),
+    }
+    wanted = ["w1", "b1", "k1", "a1", "a2", "e1"]
+    assert follow(plan, SETTINGS, wanted, ["c1"], False) == ["w1", "a1", "e1", "c1"]
+    # Pinned as closer, e1 stays last; the base tops the lineup up before it
+    # to the target length, skipping what the plan already holds.
+    short = ["w1", "e1"]
+    assert follow(plan, {**SETTINGS, "hours": 4}, short, ["c1", "w1", "a1"], True) == [
+        "w1",
+        "c1",
+        "a1",
+        "e1",
+    ]

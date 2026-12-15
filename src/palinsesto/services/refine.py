@@ -323,6 +323,25 @@ def lineup_of(data: dict) -> dict:
     }
 
 
+LINEUP = ("album_ids", "opener", "closer")
+
+
+def _same(a: dict, b: dict | None) -> bool:
+    return b is not None and all(a.get(k) == b.get(k) for k in LINEUP)
+
+
+def unused_revision(drafts: list[dict], lineup: dict) -> dict | None:
+    """The newest revision grown from this lineup, or None. Each answered
+    turn works on the one before it while that is unused, so follow the
+    chain of revisions back to the lineup, pins included."""
+    for i in range(len(drafts) - 1, -1, -1):
+        if _same(lineup, drafts[i]["base"]):
+            return {k: drafts[-1][k] for k in LINEUP}
+        if not i or not _same(drafts[i - 1], drafts[i]["base"]):
+            return None
+    return None
+
+
 def turn_view(row) -> dict:
     draft = row["draft"] or {}
     return {
@@ -374,19 +393,21 @@ class Refine:
         )
         return bool(latest and latest["state"] in ("queued", "running"))
 
-    async def _restart(self, session, workspace, turns) -> bool:
+    async def _restart(self, session, workspace, turns: list) -> bool:
         """Start a run for a reply left pending by a restart, or fail it once
-        it has had its tries. True when a run should be woken."""
-        pending = [t for t in turns if t["state"] == "pending"]
+        it has had its tries, in `turns` too. True when a run should be woken."""
+        pending = [i for i, t in enumerate(turns) if t["state"] == "pending"]
         if not pending or await self._active(session, workspace["id"]):
             return False
-        turn = pending[-1]
+        turn = turns[pending[-1]]
         if (turn["draft"] or {}).get("attempts", 0) >= ATTEMPTS:
+            failed = {"state": "failed", "error": "refine_failed", "text": FAILED}
             await session.execute(
                 update(refine_turns)
                 .where(refine_turns.c.id == turn["id"])
-                .values(state="failed", error="refine_failed", text=FAILED)
+                .values(**failed)
             )
+            turns[pending[-1]] = {**turn, **failed}
             return False
         await jobs.start(
             session,
@@ -407,8 +428,6 @@ class Refine:
                 return {"turns": []}, False
             turns = await self._turns(session, current["id"])
             wake = await self._restart(session, workspace, turns)
-            if not wake:
-                turns = await self._turns(session, current["id"])
         return self.view(turns), wake
 
     @staticmethod
@@ -436,13 +455,12 @@ class Refine:
                     "refine_busy", "The Producer is still answering.", 409
                 )
             # Keep talking about an unused revision of this lineup.
-            base = lineup_of(data)
-            for t in reversed(turns):
-                draft = t["draft"] or {}
-                if t["state"] == "done" and "album_ids" in draft:
-                    if draft["base"]["album_ids"] == base["album_ids"]:
-                        base = {k: draft[k] for k in ("album_ids", "opener", "closer")}
-                    break
+            drafts = [
+                t["draft"]
+                for t in turns
+                if t["state"] == "done" and "album_ids" in (t["draft"] or {})
+            ]
+            base = unused_revision(drafts, lineup_of(data)) or lineup_of(data)
             position = len(turns) and turns[-1]["position"] + 1
             await session.execute(
                 insert(refine_turns).values(
@@ -515,7 +533,7 @@ class Refine:
             turn = (
                 (
                     await session.execute(
-                        select(refine_turns)
+                        select(refine_turns, spin_sessions.c.closed_at)
                         .join(
                             spin_sessions,
                             spin_sessions.c.id == refine_turns.c.session_id,
@@ -534,6 +552,14 @@ class Refine:
             )
             if turn is None:
                 return 0
+            if turn["closed_at"] is not None:
+                # Nothing reads a closed session's conversation: no model request.
+                await session.execute(
+                    update(refine_turns)
+                    .where(refine_turns.c.id == turn["id"])
+                    .values(state="failed", error="refine_failed", text=FAILED)
+                )
+                return 1
             draft = {**turn["draft"], "attempts": turn["draft"].get("attempts", 0) + 1}
             await session.execute(
                 update(refine_turns)

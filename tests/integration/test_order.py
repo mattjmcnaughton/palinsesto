@@ -12,7 +12,7 @@ from sqlalchemy import update
 
 from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.library import albums as album_table
-from palinsesto.models.spin_sessions import spin_entries
+from palinsesto.models.spin_sessions import refine_turns, spin_entries
 from tests.integration.test_desk_api import run
 from tests.integration.test_sources import library
 
@@ -391,12 +391,69 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         await h.call("POST", refine, json={"message": "open with folk"}, status=202)
         await h.run_jobs()
         moved = (await h.call("GET", refine))["turns"][-1]
-        assert moved["base"]["album_ids"] == new
+        # The unused revision had other pins, so the next turn starts from
+        # the lineup as it is.
+        assert moved["base"] == unpinned
         assert moved["changes"] == [
             {"album_id": ids["Paper Harbour"], "change": "moved", "why": None}
         ]
         # Starting over clears the conversation.
         assert (await h.call("DELETE", refine))["turns"] == []
         await h.call("POST", refine, json={"message": "  "}, status=422)
+
+        # Each turn works on the unused revision before it, however many.
+        def rotate(messages, info):
+            refs, _, _ = sent_to(messages)
+            lineup = sorted(
+                (r for r in refs.values() if r.startswith("L")), key=lambda r: r[1:]
+            )
+            tool = info.output_tools[0].name
+            args = {"reply": "Turned.", "lineup": lineup[-1:] + lineup[:-1]}
+            return ModelResponse(parts=[ToolCallPart(tool, args)])
+
+        h.app.state.refine_model = FunctionModel(rotate)
+        for message in ("turn", "again", "once more"):
+            await h.call("POST", refine, json={"message": message}, status=202)
+            await h.run_jobs()
+        revisions = (await h.call("GET", refine))["turns"][1::2]
+        assert revisions[0]["base"]["album_ids"] == new
+        for before, after in zip(revisions, revisions[1:], strict=False):
+            assert after["base"]["album_ids"] == before["album_ids"]
+        assert revisions[2]["album_ids"] == new
+
+        # Pinning an opener makes it another lineup, even with the same albums.
+        pinned_now = {**unpinned, "opener": new[0]}
+        await h.call("DELETE", refine)
+        await h.call("POST", refine, json={"message": "turn"}, status=202)
+        await h.run_jobs()
+        await h.call("PUT", "/spin-session/lineup", json=pinned_now)
+        h.app.state.refine_model = FunctionModel(explain)
+        await h.call("POST", refine, json={"message": "why?"}, status=202)
+        await h.run_jobs()
+        assert (await h.call("GET", refine))["turns"][-1]["base"] == pinned_now
+
+        # A reply out of tries fails when it is read, in the same answer.
+        await h.call("POST", refine, json={"message": "and now?"}, status=202)
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(job_runs)
+                .where(job_runs.c.kind == "refine", job_runs.c.state == "queued")
+                .values(state="failed", error_code="interrupted")
+            )
+            await db.execute(
+                update(refine_turns)
+                .where(refine_turns.c.state == "pending")
+                .values(draft=refine_turns.c.draft + {"attempts": 2})
+            )
+        last = (await h.call("GET", refine))["turns"][-1]
+        assert (last["state"], last["error"]) == ("failed", "refine_failed")
+
+        # A reply for a session closed meanwhile asks no model.
+        asked = len(sent)
+        await h.call("POST", refine, json={"message": "why?"}, status=202)
+        await h.call("POST", "/spin-session/next")
+        await h.run_jobs()
+        assert len(sent) == asked
+        assert (await h.call("GET", refine))["turns"] == []
 
     run(scenario)

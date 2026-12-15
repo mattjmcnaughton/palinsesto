@@ -356,6 +356,9 @@ const active = (run: JobRun | null) => run?.state === "queued" || run?.state ===
 export const syncing = (d: Desk) => active(d.sync);
 export const tagging = (d: Desk) => active(d.tagging);
 export const following = (d: Desk) => active(d.trails);
+/** The desk's job runs, as GET /jobs returns them while one runs. */
+export type JobRuns = Pick<Desk, "sync" | "tagging" | "trails">;
+export const working = (d: JobRuns) => active(d.sync) || active(d.tagging) || active(d.trails);
 
 /** The open session, always last. */
 export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length - 1];

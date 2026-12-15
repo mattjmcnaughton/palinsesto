@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Cover } from "../../components/Cover";
 import {
   type RateItem,
@@ -19,17 +19,26 @@ import "./to-rate.css";
 /** Played albums waiting on a verdict: a card each, with verdict keys and a note. */
 export function ToRate({ sessions }: { sessions: Waiting["sessions"] }) {
   const { desk, act } = useStore();
-  // Show a tapped key at once; the desk the write returns confirms it.
-  const [pending, setPending] = useState<Record<string, Verdict | null>>({});
-  const shown = (x: RateItem) => (x.path in pending ? pending[x.path] : x.verdict);
+  // Show a tapped key at once; the desk the write returns confirms it. Each tap
+  // gets a number, so an earlier tap's answer leaves a later one showing.
+  const [pending, setPending] = useState<Record<string, { verdict: Verdict | null; tap: number }>>(
+    {},
+  );
+  const taps = useRef(0);
+  const shown = (x: RateItem) => (x.path in pending ? pending[x.path].verdict : x.verdict);
   const items = sessions.flatMap((g) => g.items);
   const unrated = items.filter((x) => !shown(x)).length;
 
   const rate = async (x: RateItem, v: Verdict) => {
     const next = shown(x) === v ? null : v;
-    setPending((p) => ({ ...p, [x.path]: next }));
+    const tap = ++taps.current;
+    setPending((p) => ({ ...p, [x.path]: { verdict: next, tap } }));
     await act("PATCH", x.path, next ? { verdict: next } : { clear_verdict: true });
-    setPending(({ [x.path]: _, ...rest }) => rest);
+    setPending((p) => {
+      if (p[x.path]?.tap !== tap) return p;
+      const { [x.path]: _, ...rest } = p;
+      return rest;
+    });
   };
 
   const card = (x: RateItem) => {

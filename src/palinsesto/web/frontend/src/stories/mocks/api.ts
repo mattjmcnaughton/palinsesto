@@ -351,6 +351,10 @@ export function mockApi(options: Options = {}) {
       answer(options.session ?? (desk === "signed_out" ? "signed_out" : session)),
     ),
     http.get(`${base}/desk`, () => answer(desk)),
+    http.get(`${base}/jobs`, () => {
+      const { sync, tagging, trails } = typeof desk === "string" ? demoDesk : desk;
+      return HttpResponse.json({ sync, tagging, trails });
+    }),
     http.get(`${base}/spotify/setup`, () => answer(options.setup ?? setup)),
     http.post(`${base}/spotify/search`, () => HttpResponse.json(SEARCH)),
     http.get(`${base}/spotify/sync/imports`, ({ request }) => {

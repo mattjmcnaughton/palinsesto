@@ -38,6 +38,12 @@ async def read_desk(workspace_id: UUID, session: Session, token: Token):
     return await desk.read(session, token, workspace_id)
 
 
+@router.get("/jobs")
+async def read_jobs(workspace_id: UUID, session: Session, token: Token):
+    """The desk's `sync`, `tagging` and `trails`, for following a run until it ends."""
+    return await desk.job_runs(session, token, workspace_id)
+
+
 @router.put("/tune")
 async def tune(workspace_id: UUID, body: TuneInput, session: Session, token: Token):
     return await desk.write(

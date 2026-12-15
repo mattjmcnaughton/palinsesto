@@ -286,6 +286,23 @@ async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict
     return view(data, rules_of(workspace["policy"]))
 
 
+async def job_runs(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
+    """The latest sync, tagging and Trails runs: the desk's progress, read alone."""
+    async with session.begin():
+        workspace = await owned_workspace(session, actor, workspace_uuid)
+        runs = await jobs.latest_each(
+            session,
+            workspace["id"],
+            (SYNC_KIND, TAG_KIND, TRAILS_KIND),
+            stale_after=settings.job_stale_after,
+        )
+    return {
+        "sync": public_sync(runs.get(SYNC_KIND)),
+        "tagging": public_sync(runs.get(TAG_KIND)),
+        "trails": public_sync(runs.get(TRAILS_KIND)),
+    }
+
+
 async def write(session, actor, workspace_uuid, change) -> dict:
     """Run one change under the Workspace lock, then return the new desk.
 

@@ -1,0 +1,232 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  act as settle,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Screen } from "../features/shell/Shell";
+import { App } from "../routes/__root";
+import {
+  SCHEDULES,
+  WORKSPACE,
+  demoDesk,
+  session,
+  setup,
+  withSync,
+  withToRate,
+} from "../stories/mocks/api";
+import type { Desk, SyncRun } from "./desk";
+import { DeskProvider, useStore } from "./store";
+
+const base = `/api/workspaces/${WORKSPACE}`;
+
+/** A fake server. It applies each write when it arrives, like Postgres would,
+ *  and answers with the desk as it was then; while `hold` is on, the test
+ *  decides when each answer reaches the browser. */
+function fakeServer(start: Desk) {
+  const s = {
+    desk: structuredClone(start),
+    hold: false,
+    held: [] as { what: string; release: () => Promise<void> }[],
+    requests: [] as string[],
+    /** Runs on each write before the desk is answered. */
+    onWrite: (_method: string, _path: string, _body: Record<string, unknown>) => {},
+  };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const path = url.replace(base, "");
+    s.requests.push(`${method} ${path}`);
+    let body: unknown;
+    if (url === "/api/auth/session") body = session;
+    else if (url === "/api/api-keys") body = [];
+    else if (method !== "GET") {
+      const input = init?.body ? JSON.parse(String(init.body)) : {};
+      const entry = path.match(/^\/spin-sessions\/([^/]+)\/entries\/([^/]+)$/);
+      if (entry) {
+        const e = s.desk.spin_sessions
+          .find((x) => x.id === entry[1])
+          ?.entries.find((x) => x.album_id === entry[2]);
+        if (!e) throw new Error(`No entry ${path}`);
+        if ("note" in input) e.note = input.note;
+        if ("verdict" in input) e.verdict = input.verdict;
+        if (input.clear_verdict) e.verdict = null;
+      }
+      s.onWrite(method, path, input);
+      body = structuredClone(s.desk);
+    } else if (path === "/desk") body = structuredClone(s.desk);
+    else if (path === "/jobs") {
+      const { sync, tagging, trails } = s.desk;
+      body = structuredClone({ sync, tagging, trails });
+    } else if (path === "/spotify/setup") body = setup;
+    else if (path === "/schedules") body = SCHEDULES;
+    else if (path.startsWith("/spotify/sync/imports")) body = [];
+    else return Response.json({ detail: "Not found" }, { status: 404 });
+    const answer = Response.json(body);
+    if (!s.hold) return answer;
+    return new Promise<Response>((resolve) => {
+      s.held.push({
+        what: `${method} ${path}`,
+        release: () => settle(async () => resolve(answer)),
+      });
+    });
+  });
+  return s;
+}
+
+const reads = (s: { requests: string[] }, path: string) =>
+  s.requests.filter((r) => r === `GET ${path}`).length;
+
+function open(name: Screen) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <App screen={name} />
+    </QueryClientProvider>,
+  );
+}
+
+const running = (): Desk =>
+  withSync({ state: "running", steps: 2, counts: { saved_albums: 10 }, phase: "saved" });
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("keeps the newest verdict when quick taps and a note are answered out of order", async () => {
+  const s = fakeServer(withToRate());
+  open("history");
+  const card = within(await screen.findByRole("region", { name: "To rate" })).getAllByRole(
+    "article",
+  )[0];
+  const key = (name: string) => within(card).getByRole("button", { name });
+  const note = within(card).getByRole("textbox");
+
+  s.hold = true;
+  fireEvent.change(note, { target: { value: "Late night only" } });
+  fireEvent.blur(note);
+  fireEvent.click(key("Favourite"));
+  fireEvent.click(key("Keep the artist"));
+  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect(s.held.map((h) => h.what)).toHaveLength(3);
+
+  // The Favourite tap is answered while Keep the artist is still on its way.
+  s.hold = false;
+  await s.held[1].release();
+  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect(key("Favourite").getAttribute("aria-pressed")).toBe("false");
+  await s.held[2].release();
+  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  // The note, sent first, is answered last, with a desk from before either tap.
+  const before = reads(s, "/desk");
+  await s.held[0].release();
+  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  // Stale answers came back, so the desk is read once more after the last one.
+  await waitFor(() => expect(reads(s, "/desk")).toBe(before + 1));
+  expect(key("Keep the artist").getAttribute("aria-pressed")).toBe("true");
+  expect((note as HTMLInputElement).value).toBe("Late night only");
+});
+
+it("stays busy until every overlapping write has settled", async () => {
+  const s = fakeServer(demoDesk);
+  const client = new QueryClient();
+  function Probe() {
+    const { act, busy } = useStore();
+    return (
+      <button type="button" onClick={() => void act("PUT", "/brief", {})}>
+        {busy ? "Busy" : "Idle"}
+      </button>
+    );
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <DeskProvider workspaceId={WORKSPACE} fallback={() => null}>
+        <Probe />
+      </DeskProvider>
+    </QueryClientProvider>,
+  );
+  const button = await screen.findByRole("button", { name: "Idle" });
+  s.hold = true;
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(button.textContent).toBe("Busy");
+  await s.held[0].release();
+  expect(button.textContent).toBe("Busy");
+  await s.held[1].release();
+  expect(button.textContent).toBe("Idle");
+});
+
+it("follows a running sync with its progress alone, then reads the desk once it fails", async () => {
+  const s = fakeServer(running());
+  open("settings");
+  await screen.findByRole("button", { name: "Stop sync" });
+  expect(reads(s, "/desk")).toBe(1);
+
+  await vi.advanceTimersByTimeAsync(3000);
+  await waitFor(() => expect(reads(s, "/jobs")).toBe(1));
+  expect(reads(s, "/desk")).toBe(1);
+
+  const failed: SyncRun = {
+    ...(s.desk.sync as SyncRun),
+    state: "failed",
+    error_code: "spotify_token_revoked",
+    finished_at: "2026-12-15T10:00:00+00:00",
+  };
+  s.desk = { ...s.desk, sync: failed };
+  await vi.advanceTimersByTimeAsync(3000);
+  await waitFor(() => expect(reads(s, "/desk")).toBe(2));
+  expect(reads(s, "/jobs")).toBe(2);
+  await screen.findByRole("button", { name: "Sync now" });
+
+  // Nothing runs, so an open tab reads nothing more.
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(reads(s, "/jobs")).toBe(2);
+  expect(reads(s, "/desk")).toBe(2);
+});
+
+it("does not let a progress read sent before Stop sync bring the run back", async () => {
+  const s = fakeServer(running());
+  s.onWrite = (method, path) => {
+    if (method === "DELETE" && path === "/spotify/sync")
+      s.desk.sync = { ...(s.desk.sync as SyncRun), state: "cancelled", finished_at: "x" };
+  };
+  open("settings");
+  const stop = await screen.findByRole("button", { name: "Stop sync" });
+
+  s.hold = true;
+  await vi.advanceTimersByTimeAsync(3000);
+  await waitFor(() => expect(s.held.map((h) => h.what)).toEqual(["GET /jobs"]));
+  fireEvent.click(stop);
+  expect(s.held.map((h) => h.what)).toEqual(["GET /jobs", "DELETE /spotify/sync"]);
+
+  s.hold = false;
+  await s.held[1].release();
+  await screen.findByRole("button", { name: "Sync now" });
+  // The progress read answered "running" before the sync stopped; it arrives late.
+  await s.held[0].release();
+  screen.getByRole("button", { name: "Sync now" });
+  expect(screen.queryByRole("button", { name: "Stop sync" })).toBeNull();
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(reads(s, "/jobs")).toBe(1);
+});
+
+it("never polls while nothing runs", async () => {
+  const s = fakeServer(demoDesk);
+  open("session");
+  await waitFor(() => expect(reads(s, "/desk")).toBe(1));
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(reads(s, "/jobs")).toBe(0);
+  expect(reads(s, "/desk")).toBe(1);
+});

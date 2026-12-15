@@ -247,6 +247,8 @@ def test_sign_in_needs_an_operator_provisioned_identity():
         # Someone else's (or a made-up) Workspace is not found, not forbidden.
         other = await h.browser.get(f"/api/workspaces/{uuid4()}/desk")
         assert other.status_code == 404
+        other = await h.browser.get(f"/api/workspaces/{uuid4()}/jobs")
+        assert other.status_code == 404
         # Writes need the CSRF token from the session.
         forged = await h.browser.post(h.path("/spin-session/next"))
         assert forged.status_code == 403
@@ -763,8 +765,13 @@ def test_cancelling_a_sync_keeps_what_it_imported():
         runner = JobRunner(h.config, h.sessions, handlers)
         await runner.tick()
         await runner.registry.join()
+        # The progress read carries the desk's runs, alone.
+        progress = await h.call("GET", "/jobs")
+        assert progress["sync"]["steps"] == 1
+        assert progress == {k: (await h.call("GET", "/desk"))[k] for k in progress}
         desk = await h.call("DELETE", "/spotify/sync")
         assert desk["sync"]["state"] == "cancelled"
+        assert (await h.call("GET", "/jobs"))["sync"] == desk["sync"]
         assert {a["title"] for a in desk["albums"].values()} == {"Tidal Lamps"}
         assert await runner.tick() == 0
 

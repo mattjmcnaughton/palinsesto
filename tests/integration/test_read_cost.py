@@ -18,6 +18,8 @@ BUDGET = {
     # A fixed read for Workspace tuning, one for the Producer's Picks and one
     # for the drafted Picks in the Picks lane, regardless of size.
     "GET /desk": 15,
+    # What the browser polls every few seconds while a job runs.
+    "GET /jobs": 4,
     "POST /session/move": 20,
     "DELETE /session/entries": 21,
     # The desk is read once, before the change, and the new entries go in with
@@ -138,6 +140,7 @@ async def costs(h, closed: int, per_session: int) -> dict[str, int]:
     requests = {
         "GET /api/auth/session": lambda: h.browser.get("/api/auth/session"),
         "GET /desk": lambda: h.call("GET", "/desk"),
+        "GET /jobs": lambda: h.call("GET", "/jobs"),
         "POST /session/move": lambda: h.call(
             "POST", "/spin-session/move", json={"album_id": first, "to": per_session}
         ),

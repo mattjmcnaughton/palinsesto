@@ -27,6 +27,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today |
+| GET | `/jobs` | | `{sync, tagging, trails}`: the desk's latest job runs alone, in the same shape. The browser reads it every few seconds while one is queued or running, then reads the desk once it ends |
 | PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. |
 | PUT | `/spin-session/lineup` | `{album_ids, opener?, closer?}` | Save the open session's lineup: up to 100 distinct Library albums in order. Leave out both pins to keep the stored ones (dropped when their album leaves); a pin outside the order, or one album as both, answers 422 `invalid_slots`. 409 `finalized` once finalized; Refine applies through it. |
 | POST | `/spin-session/generate` | | Fill the lineup from Tune with the rules, keeping albums already on it. No model call |

@@ -41,10 +41,15 @@ def planner(calls):
         )
         calls.append(text)
         rows = [json.loads(x) for x in text.splitlines() if x.startswith("{")]
-        worship = next(r["ref"] for r in rows if r["genre"] == "Praise and worship")
-        rest = [r["ref"] for r in rows if r["ref"] != worship][:1]
+        worship = next(r for r in rows if r["genre"] == "Praise and worship")
+        # One more album, by an artist the worship album doesn't share.
+        rest = [
+            r["ref"]
+            for r in rows
+            if not set(r["artist"].split(", ")) & set(worship["artist"].split(", "))
+        ][:1]
         lineup = [
-            {"ref": worship, "why": "Starts the day with worship."},
+            {"ref": worship["ref"], "why": "Starts the day with worship."},
             *({"ref": ref} for ref in rest),
             {"artist": "Ivo Lantern", "title": "Glass Choir", "why": "Invented."},
             {"artist": "Calder Moss", "title": "Night Ferry", "why": "Afrobeat late."},

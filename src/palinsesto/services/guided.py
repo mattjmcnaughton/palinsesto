@@ -159,10 +159,13 @@ def line(ref: str, album: dict, artists: dict, keep: bool = False) -> str:
 
 def offered_for(data: dict, draft: list[str], rng) -> list[str]:
     """Library albums Generate may add beside the draft: up to PER_GENRE from
-    each genre, then Unsorted ones, OFFERED at most, without an artist the
-    draft already has."""
+    each genre, then Unsorted ones, OFFERED at most. Only artists of albums
+    that stay (the session's and Up next) are left out: the model may swap any
+    other draft album, and `follow` keeps one album per artist."""
     albums = data["albums"]
-    taken = {x for i in draft for x in albums[i]["artist_ids"]}
+    kept = [e["album_id"] for e in data["spin_sessions"][-1]["entries"]]
+    kept += data.get("up_next", [])
+    taken = {x for i in kept if i in albums for x in albums[i]["artist_ids"]}
     free = sorted(
         i
         for i in g.addable(data) - set(draft)

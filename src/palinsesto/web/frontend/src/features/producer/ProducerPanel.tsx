@@ -18,8 +18,6 @@ import { SessionBrief } from "../session/SessionBrief";
 import { Markdown } from "./Markdown";
 import "./producer.css";
 
-const PERIOD: Record<string, string> = { daily: "day", weekly: "week", monthly: "month" };
-
 const SUGGESTIONS = [
   "Find three picks for the next session from my Library",
   "What does my history say about my taste?",
@@ -383,7 +381,7 @@ function MemoryCard({ memory: m, base }: { memory: Memory; base: string }) {
   );
 }
 
-/** The Memory tab: memories, open proposals, Picks and the key. */
+/** The Memory tab: memories, open proposals and Picks. */
 function MemoryTab({ base }: { base: string }) {
   const { desk, workspaceId, act } = useStore();
   const overview = useQuery({
@@ -392,7 +390,7 @@ function MemoryTab({ base }: { base: string }) {
   });
   const { post } = useSettle(base);
   if (!overview.data) return <p className="producer-note">Loading…</p>;
-  const { memories, proposals, model_key: key } = overview.data;
+  const { memories, proposals } = overview.data;
   const kept = memories.filter((m) => m.state === "kept");
   const proposed = memories.filter((m) => m.state === "proposed");
   return (
@@ -449,35 +447,7 @@ function MemoryTab({ base }: { base: string }) {
           );
         })}
       </section>
-      <section className="producer-sec">
-        <h3>Spending</h3>
-        <p className="producer-hint">
-          {key.state === "provisioned"
-            ? `Key ending ${key.hint}${
-                key.limit_usd
-                  ? `, limit $${key.limit_usd}${key.limit_reset ? ` a ${PERIOD[key.limit_reset] ?? key.limit_reset}` : ""}`
-                  : ""
-              }.`
-            : "No key yet. Ask the operator for one."}
-        </p>
-        {key.state === "provisioned" && <Usage base={base} />}
-      </section>
     </div>
-  );
-}
-
-function Usage({ base }: { base: string }) {
-  const usage = useQuery({
-    queryKey: ["producer-usage", base],
-    queryFn: () => fetchJson<{ usd_month?: number; limit_usd?: number | null }>(`${base}/usage`),
-    retry: false,
-  });
-  if (!usage.data || usage.data.usd_month === undefined) return null;
-  const { usd_month: spent, limit_usd: limit } = usage.data;
-  return (
-    <p className="producer-hint">
-      ${spent.toFixed(2)} spent this month{limit ? ` of $${limit}` : ""}.
-    </p>
   );
 }
 
@@ -545,9 +515,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
                 ? `Preparing… ${sheet.scanned_artists} artists checked.`
                 : sheet.state === "failed"
                   ? (PREP_ERRORS[sheet.error ?? ""] ?? "Preparing failed. Try again.")
-                  : `Ready ${sheet.ready_at ? day(sheet.ready_at) : ""}${
-                      sheet.cost_usd !== null ? `. Cost $${sheet.cost_usd.toFixed(4)}.` : "."
-                    }`}
+                  : `Ready ${sheet.ready_at ? day(sheet.ready_at) : ""}.`}
             </p>
             {sheet.state === "ready" && sheet.error && (
               <p className="producer-hint prep-warn">{PREP_ERRORS[sheet.error] ?? sheet.error}</p>

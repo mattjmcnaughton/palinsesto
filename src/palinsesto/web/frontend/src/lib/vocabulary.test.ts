@@ -45,3 +45,15 @@ it("screens use no retired word", () => {
   );
   expect(hits).toEqual([]);
 });
+
+it("screens show no costs", () => {
+  const screens = ["components", "features", "routes"].flatMap((d) => files(join(SRC, d)));
+  // A dollar amount, literal or interpolated, or a word about spending.
+  const COST = /\$(\d|$)|\b(costs?|spen[dt]|spending|price)\b/i;
+  const hits = screens.flatMap((path) =>
+    strings(path)
+      .filter((text) => COST.test(text))
+      .map((text) => `${relative(SRC, path)}: ${text.trim()}`),
+  );
+  expect(hits).toEqual([]);
+});

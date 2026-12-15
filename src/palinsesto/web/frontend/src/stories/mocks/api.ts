@@ -396,7 +396,6 @@ export function mockApi(options: Options = {}) {
       return HttpResponse.json(rows);
     }),
     http.get(`${base}/producer`, () => answer(options.producer ?? producer)),
-    http.get(`${base}/producer/usage`, () => HttpResponse.json({ usd_month: 0.42, limit_usd: 10 })),
     http.get(`${base}/producer/conversation`, () =>
       HttpResponse.json({
         id: options.conversation?.length ? "7f0c2a52-0000-4000-8000-0000000000c1" : null,

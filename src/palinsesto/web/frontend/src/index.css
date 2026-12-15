@@ -884,18 +884,15 @@ main.v-settings {
   ):focus {
   border-color: var(--accent);
 }
-@media (max-width: 900px) {
-  /* 16px keeps iOS from zooming into a field. */
-  :is(
-      .slot input,
-      .filter input,
-      .field input,
-      .key-form input,
-      .creds input,
-      .notes-in,
-      .cmd input
-    ) {
-    font-size: 16px;
+@media (max-width: 900px), (pointer: coarse) {
+  /* 16px keeps iOS from zooming into a field, whatever size its screen sets. */
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+    font-size: 16px !important;
+  }
+  /* Small text links get a finger-sized hit area without moving anything. */
+  button.link {
+    padding-block: 12px;
+    margin-block: -12px;
   }
 }
 
@@ -2024,6 +2021,43 @@ a.btn {
   footer {
     padding: 8px 12px;
     gap: 10px;
+  }
+  /* The Spotify lamp is the way to Settings, so it gets a finger-sized target. */
+  .app .outs > a {
+    justify-content: center;
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+/* On a phone all five screens fit in the nav, and the toast shows at the top,
+   over the full-screen Producer too, so it never covers a row or the composer. */
+@media (max-width: 620px) {
+  .app nav {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .app nav a {
+    padding-inline: 4px;
+    letter-spacing: -.5px;
+  }
+  /* Counts sit close, so two of two digits still leave room for Settings. */
+  .app nav a b {
+    margin-left: 3px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+  .toast,
+  .page .toast,
+  .bare .toast {
+    top: max(10px, env(safe-area-inset-top));
+    bottom: auto;
+    left: var(--gutter);
+    right: var(--gutter);
+    max-width: none;
+    justify-content: space-between;
+    z-index: 101;
   }
 }
 

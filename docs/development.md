@@ -69,6 +69,7 @@ In production each SQL statement is a round trip from the Box to Neon, about 30 
 - `tests/integration/test_read_cost.py` pins the statements each request runs, in `BUDGET`, and checks that they stay the same on a desk with 30 closed weeks. Change a number there on purpose, never to make a test pass.
 - `src/lib/coldLoad.test.tsx` pins the GETs each screen makes on a cold load: the session, then the desk.
 - When a write changes the desk, its response is the new desk, so the browser applies it and doesn't read again.
+- The browser reads the desk again when the app comes back to the screen or the network, but only once it is five minutes old or a read or write failed, so switching to Spotify and back costs nothing.
 - Do work per record with dicts built once, never by scanning every row for each record.
 - Responses over 1 KB are gzipped, and hashed `/assets/` files are cached for a year.
 

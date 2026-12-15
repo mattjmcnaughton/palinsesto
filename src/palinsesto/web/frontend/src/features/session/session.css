@@ -461,6 +461,20 @@ main.spin {
   .lineup-row button {
     width: 44px;
   }
+  /* A row with its buttons gives the credit and reason the full width, then
+     puts its length and buttons on a line of their own. */
+  .lineup-row:has(button) {
+    flex-wrap: wrap;
+  }
+  .lineup-row:has(button) .credit {
+    flex-basis: calc(100% - 51px);
+  }
+  .lineup-row:has(button) .duration {
+    margin: 0 auto 0 51px;
+  }
+  .lineup-row:has(button) .why {
+    margin-left: auto;
+  }
   .position {
     display: none;
   }

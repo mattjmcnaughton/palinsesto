@@ -3,7 +3,8 @@ import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react
 import { useState } from "react";
 import { routeTree } from "../../routeTree.gen";
 import { App } from "../../routes/__root";
-import { variants, withQueries } from "../mocks/DeskDecorator";
+import { expect, within } from "storybook/test";
+import { phone, variants, withQueries } from "../mocks/DeskDecorator";
 import { mockApi, withToRate } from "../mocks/api";
 
 // The whole app as the browser sees it: the sign-in gate, then the screens.
@@ -23,6 +24,19 @@ export const ClickThrough: Story = {
   render: function ClickThroughApp() {
     const [router] = useState(() => createRouter({ routeTree, history: createHashHistory() }));
     return <RouterProvider router={router} />;
+  },
+};
+/** On a phone, with counts on Discover and History: all five screens fit the header. */
+export const ClickThroughPhone: Story = {
+  ...ClickThrough,
+  globals: phone,
+  parameters: { msw: mockApi({ desk: { ...withToRate(), discover_waiting: 12 } }) },
+  play: async ({ canvasElement }) => {
+    const nav = await within(canvasElement).findByRole("navigation");
+    await expect(await within(nav).findByRole("link", { name: /Discover/ })).toHaveTextContent(
+      "12",
+    );
+    await expect(nav.scrollWidth).toBeLessThanOrEqual(nav.clientWidth);
   },
 };
 export const SignedOut: Story = { parameters: { msw: mockApi({ desk: "signed_out" }) } };

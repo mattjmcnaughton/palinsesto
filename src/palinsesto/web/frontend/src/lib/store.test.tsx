@@ -20,7 +20,7 @@ import {
   withSync,
   withToRate,
 } from "../stories/mocks/api";
-import type { Desk, SyncRun } from "./desk";
+import { type Desk, type SyncRun, openSession } from "./desk";
 import { DeskProvider, useStore } from "./store";
 
 const base = `/api/workspaces/${WORKSPACE}`;
@@ -254,6 +254,48 @@ it("does not let a progress read sent before Stop sync bring the run back", asyn
   expect(screen.queryByRole("button", { name: "Stop sync" })).toBeNull();
   await vi.advanceTimersByTimeAsync(9000);
   expect(reads(s, "/jobs")).toBe(1);
+});
+
+it("reads the desk again when a phone comes back to it after a lost answer or a few minutes", async () => {
+  const s = fakeServer(demoDesk);
+  // The phone locks mid-Generate: the server finishes, but no answer or read gets back.
+  let offline = false;
+  const server = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    const lost = () => new TypeError("Failed to fetch");
+    if (offline) throw lost();
+    const answer = await server(...args);
+    if (offline) throw lost();
+    return answer;
+  });
+  s.onWrite = () => {
+    openSession(s.desk).entries.pop();
+    offline = true;
+  };
+  const back = () => settle(async () => void window.dispatchEvent(new Event("visibilitychange")));
+  const lineup = (n: number) => `Lineup (${n})`;
+  const n = openSession(s.desk).entries.length;
+  open("session");
+  await screen.findByRole("button", { name: lineup(n) });
+
+  // A quick look at another app reads nothing.
+  await back();
+  expect(reads(s, "/desk")).toBe(1);
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Generate" })[0]);
+  await screen.findByText("Could not reach Palinsesto. Try again.");
+  screen.getByRole("button", { name: lineup(n) });
+  offline = false;
+  await back();
+  await screen.findByRole("button", { name: lineup(n - 1) });
+  expect(reads(s, "/desk")).toBe(2);
+
+  // Another device changed the lineup meanwhile.
+  openSession(s.desk).entries.pop();
+  await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+  expect(reads(s, "/desk")).toBe(2);
+  await back();
+  await screen.findByRole("button", { name: lineup(n - 2) });
 });
 
 it("never polls while nothing runs", async () => {

@@ -84,6 +84,10 @@ export function DeskProvider({
       }
     },
     retry: false,
+    // A phone keeps the app open for days: read again when it comes back to the
+    // screen or the network after a few minutes, or after a read or write failed.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
   });
   // Follow sync, tagging and Trails with their progress alone, and only while
   // one is queued or running; the whole desk is read again once it ends.

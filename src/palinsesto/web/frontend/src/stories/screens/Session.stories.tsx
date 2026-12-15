@@ -33,6 +33,16 @@ const lineup = variants(Lineup);
 export const LineupDark: Story = lineup.dark;
 export const LineupPhone: Story = lineup.phone;
 export const LineupPhoneDark: Story = lineup.phoneDark;
+/** Generate on a phone: the toast shows at the top, clear of the lineup's rows. */
+export const GeneratedPhone: Story = {
+  ...lineup.phone,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [generate] = await canvas.findAllByRole("button", { name: "Generate" });
+    await userEvent.click(generate);
+    await expect(await canvas.findByText("Filled from Tune.")).toBeInTheDocument();
+  },
+};
 
 /** The open session before Generate: Tune and Generate, or albums from the Library. */
 export const Empty: Story = {

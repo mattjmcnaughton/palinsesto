@@ -3,6 +3,8 @@
   "short_name": "Palinsesto",
   "description": "Plan sessions of whole albums and send each to Spotify as a playlist.",
   "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
   "background_color": "#111218",
   "theme_color": "#111218",
   "icons": [

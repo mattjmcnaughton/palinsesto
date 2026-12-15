@@ -369,6 +369,11 @@
   .producer-tabs button {
     padding: 5px 9px;
   }
+  .producer-x {
+    width: 44px;
+    height: 44px;
+    margin: -6px -6px -6px 0;
+  }
   /* 16px keeps iOS from zooming into the field. */
   .producer .brief input {
     font-size: 16px;

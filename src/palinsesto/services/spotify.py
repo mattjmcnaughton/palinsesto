@@ -51,8 +51,8 @@ from palinsesto.models.connections import (
     sync_imports,
 )
 from palinsesto.models.discovery import discoveries
-from palinsesto.models.library import album_artists, albums, service_links
-from palinsesto.models.spin_sessions import spin_sessions
+from palinsesto.models.library import album_artists, albums, artists, service_links
+from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -87,6 +87,8 @@ MB_ALBUMS_PER_STEP = 3
 SPOTIFY_ALBUMS_PER_RUN = 100
 # Interested albums from Discover a sync links to Spotify, inside that budget.
 INTERESTED_PER_RUN = 8
+# Lineup albums a Send links first, one search each.
+MAX_LINEUP_LINKS = 12
 # Seconds between Spotify requests during a sync. Production was throttled
 # at about 1.5 requests a second, so sync stays well under that.
 SYNC_PACE = 0.8
@@ -607,6 +609,32 @@ class SpotifyConnection:
         return await self._send(
             workspace, api, name, description, cover, album_refs, previous
         )
+
+    async def link_lineup(self, actor, workspace_uuid) -> None:
+        """Before a Send, link lineup albums found on MusicBrainz so the
+        playlist has them. Optional: a refusal is left to the Send to report."""
+        try:
+            workspace, api = await self._session_api(actor, workspace_uuid)
+            await self.link_lineup_for(workspace["id"], api)
+        except (RejectionError, SpotifyError):
+            return
+
+    async def link_lineup_for(self, workspace_id: int, api=None) -> None:
+        """link_lineup for a scheduled Send, on the automated cap."""
+
+        got = [api]
+
+        async def spotify():
+            if got[0] is None:
+                got[0] = await self.workspace_api(workspace_id, automated=True)
+            return got[0]
+
+        try:
+            await link_albums(
+                self, spotify, workspace_id, in_lineup(workspace_id), MAX_LINEUP_LINKS
+            )
+        except (RejectionError, SpotifyError) as error:
+            log.info("spotify_link_lineup", outcome=getattr(error, "code", "error"))
 
     async def send_for(self, workspace_id: int, *args):
         """`send` for a scheduled session: the Workspace's own connection, no actor."""
@@ -1137,6 +1165,19 @@ async def albums_phase(
         )
         if linked:
             counts["interested_linked"] = linked
+        # Lineup albums found on MusicBrainz, such as by Refine, out of the
+        # same budget.
+        left -= linked
+        if left > 0:
+            lineup = await link_albums(
+                connection,
+                spotify,
+                run.workspace_id,
+                in_lineup(run.workspace_id),
+                min(left, INTERESTED_PER_RUN),
+            )
+            if lineup:
+                counts["lineup_linked"] = lineup
     values: dict = {"synced_at": datetime.now(UTC)}
     if cursor.get("newest"):
         values["saved_through"] = datetime.fromisoformat(cursor["newest"])
@@ -1152,10 +1193,9 @@ async def albums_phase(
     return Step(counts, True, {"phase": "done"})
 
 
-async def link_interested(connection, spotify, workspace_id: int, budget: int):
-    """Link up to `budget` Interested albums without a Spotify link, one
-    search each, newest decision first. Returns how many were linked."""
-    has_link = (
+def _unlinked():
+    """Albums without a Spotify link yet."""
+    return ~(
         select(service_links.c.id)
         .where(
             service_links.c.album_id == albums.c.id,
@@ -1163,6 +1203,11 @@ async def link_interested(connection, spotify, workspace_id: int, budget: int):
         )
         .exists()
     )
+
+
+async def link_interested(connection, spotify, workspace_id: int, budget: int):
+    """Link up to `budget` Interested albums without a Spotify link, one
+    search each, newest decision first. Returns how many were linked."""
     async with connection.sessions() as session:
         waiting = (
             await session.execute(
@@ -1171,12 +1216,54 @@ async def link_interested(connection, spotify, workspace_id: int, budget: int):
                 .where(
                     discoveries.c.workspace_id == workspace_id,
                     discoveries.c.state == "interested",
-                    ~has_link,
+                    _unlinked(),
                 )
                 .order_by(discoveries.c.decided_at.desc())
                 .limit(budget)
             )
         ).all()
+    return await _link_each(connection, spotify, workspace_id, waiting)
+
+
+async def link_albums(connection, spotify, workspace_id: int, where, budget: int):
+    """Link up to `budget` Library albums matching `where` that have no
+    Spotify link, such as ones Generate or Refine found on MusicBrainz, one
+    search each by title and credited artists. Returns how many were linked."""
+    async with connection.sessions() as session:
+        rows = (
+            await session.execute(
+                select(albums.c.id, albums.c.title)
+                .where(albums.c.workspace_id == workspace_id, where, _unlinked())
+                .limit(budget)
+            )
+        ).all()
+        names: dict[int, list[tuple[None, str]]] = {}
+        for album_id, name in (
+            await session.execute(
+                select(album_artists.c.album_id, artists.c.name)
+                .join(artists, artists.c.id == album_artists.c.artist_id)
+                .where(album_artists.c.album_id.in_([r[0] for r in rows]))
+                .order_by(album_artists.c.album_id, album_artists.c.position)
+            )
+        ).all():
+            names.setdefault(album_id, []).append((None, name))
+    waiting = [(album_id, title, names.get(album_id, [])) for album_id, title in rows]
+    return await _link_each(connection, spotify, workspace_id, waiting)
+
+
+def in_lineup(workspace_id: int):
+    """`where` for link_albums: the open session's lineup."""
+    return albums.c.id.in_(
+        select(spin_entries.c.album_id)
+        .join(spin_sessions, spin_sessions.c.id == spin_entries.c.session_id)
+        .where(
+            spin_sessions.c.workspace_id == workspace_id,
+            spin_sessions.c.closed_at.is_(None),
+        )
+    )
+
+
+async def _link_each(connection, spotify, workspace_id: int, waiting) -> int:
     linked = 0
     for album_id, title, credited in waiting:
         api = await spotify()

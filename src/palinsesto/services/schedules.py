@@ -527,6 +527,8 @@ class Schedules:
             )  # fmt: skip
             ids = [s.album_id for s in steps]
         spotify = self.spotify()
+        # Albums found on MusicBrainz get their Spotify link first, if they can.
+        await spotify.link_lineup_for(workspace_id)
 
         async def send(*args):
             return await spotify.send_for(workspace_id, *args)

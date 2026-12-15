@@ -11,14 +11,16 @@ album names and pages are data.
 
 When the guidance asks for something the Library lacks, the answer names real
 albums by artist and title. Each is confirmed on MusicBrainz (paced, as every
-open source), found with one Spotify search on the cap of whoever started it
-(automated or manual), and added to the Library with both links; one that
-can't be confirmed or played is left out. The plan is then checked like the
-plain fill (domains/generate.
-follow): albums already in the session stay, and nothing kicked, played in the
-last six days, by a Not for me artist or by an artist already in the lineup
-comes in. When the guidance says what plays first or last, that album is
-pinned as the opener or closer, so Sequence keeps it there.
+open source) with no Spotify call, and added to the Library and the lineup
+with its MusicBrainz link; one MusicBrainz can't confirm is left out. Linking
+to Spotify comes after and never holds an album back: one search each when
+Spotify is answering and the cap of whoever started it (automated or manual)
+has room, and otherwise a later library sync or the next Send links it
+(services/spotify.link_albums). The plan is then checked like the plain fill
+(domains/generate.follow): albums already in the session stay, and nothing
+kicked, played in the last six days, by a blocked artist or by an artist
+already in the lineup comes in. When the guidance says what plays first or
+last, that album is pinned as the opener or closer, so Sequence keeps it there.
 
 Planning runs outside the Workspace lock; the lineup is written under it.
 Without guidance, a brief, a key or a usable answer, Generate is the plain fill.
@@ -34,7 +36,6 @@ from uuid import UUID
 import structlog
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import candidates as r
 from palinsesto.domains import generate as g
@@ -42,12 +43,11 @@ from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.library import albums as album_table
-from palinsesto.models.library import service_links
 from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.repositories import desk as repo
 from palinsesto.services import desk, model_keys
 from palinsesto.services.access import RejectionError
-from palinsesto.services.discover import COVER, _album_for, _on_spotify
+from palinsesto.services.discover import COVER, _album_for
 from palinsesto.services.openrouter import (
     STUB_MODEL_ID,
     ProducerUnavailableError,
@@ -56,7 +56,7 @@ from palinsesto.services.openrouter import (
 )
 from palinsesto.services.refine import tune
 from palinsesto.services.sequence import wishes
-from palinsesto.services.spotify import spotify_turn
+from palinsesto.services.spotify import link_albums, spotify_turn
 
 log = structlog.get_logger(__name__)
 
@@ -333,29 +333,51 @@ class Guided:
         self, workspace_id: int, slots: list[Slot], *, automated: bool = False
     ) -> list[str | None]:
         """The Library album for each outside album, or None where MusicBrainz
-        or Spotify can't confirm it; stops looking after FIND_SECONDS."""
+        can't confirm it; stops looking after FIND_SECONDS. Needs no Spotify:
+        linking the albums it adds is a separate step that may wait."""
         found: list[str | None] = [None] * len(slots)
         if not slots:
             return found
-        if blocked():
-            log.info("guided_find", outcome="spotify_blocked", asked=len(slots))
-            return found
-        try:
-            api = await self.spotify().workspace_api(workspace_id, automated=automated)
-        except (RejectionError, SpotifyError) as error:
-            code = getattr(error, "code", type(error).__name__)
-            log.info("guided_find", outcome="spotify_refused", code=code)
-            return found
-        with spotify_turn(), contextlib.suppress(TimeoutError):
+        with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(FIND_SECONDS):
                 for n, slot in enumerate(slots):
                     try:
-                        found[n] = await self._one(workspace_id, api, slot)
-                    except (SourceError, SpotifyError) as error:
+                        found[n] = await self._one(workspace_id, slot)
+                    except SourceError as error:
                         log.info("guided_find", outcome=type(error).__name__)
+        await self.link(workspace_id, [i for i in found if i], automated=automated)
         return found
 
-    async def _one(self, workspace_id: int, api, slot: Slot) -> str | None:
+    async def link(
+        self, workspace_id: int, album_ids: list[str], *, automated: bool
+    ) -> None:
+        """Link the albums found to Spotify now when it answers and the cap
+        has room; otherwise a later sync or Send does."""
+        if not album_ids:
+            return
+        if blocked():
+            log.info("guided_link", outcome="spotify_blocked")
+            return
+        connection = self.spotify()
+
+        async def api():
+            return await connection.workspace_api(workspace_id, automated=automated)
+
+        uuids = [UUID(i) for i in album_ids]
+        try:
+            with spotify_turn():
+                await link_albums(
+                    connection,
+                    api,
+                    workspace_id,
+                    album_table.c.uuid.in_(uuids),
+                    len(uuids),
+                )
+        except (RejectionError, SpotifyError) as error:
+            code = getattr(error, "code", type(error).__name__)
+            log.info("guided_link", outcome="spotify_refused", code=code)
+
+    async def _one(self, workspace_id: int, slot: Slot) -> str | None:
         sources = self.sources()
         mb = sources.musicbrainz
         title, artist = slot.title.strip(), slot.artist.strip()
@@ -376,13 +398,7 @@ class Guided:
         tracks, seconds = await mb.tracklist((dated or releases)[0].mbid)
         if tracks < 1 or seconds < 60:
             return None
-        ref = await _on_spotify(api, group.title, group.artists)
-        if not ref:
-            return None
         async with self.sessions() as session, session.begin():
-            on_spotify = await repo.linked(session, workspace_id, "spotify", ref)
-            if on_spotify and on_spotify["album_id"]:
-                return await _uuid(session, on_spotify["album_id"])
             row = {
                 "mbid": group.mbid,
                 "title": group.title[:500],
@@ -394,17 +410,6 @@ class Guided:
                 "image_url": COVER.format(group.mbid),
             }
             album, _ = await _album_for(session, workspace_id, row)
-            await session.execute(
-                pg_insert(service_links)
-                .values(
-                    workspace_id=workspace_id,
-                    album_id=album,
-                    service="spotify",
-                    ref=ref,
-                    matched_by="search",
-                )
-                .on_conflict_do_nothing()
-            )
             return await _uuid(session, album)
 
 
@@ -432,7 +437,9 @@ async def fill(session, workspace, plan: Plan | None) -> dict:
         return await desk.fill(session, workspace)
     data = await desk.load(session, workspace["id"])
     base = g.fill(data, data["tune"])
-    ids = g.follow(data, data["tune"], plan.album_ids, base, plan.closer)
+    ids = g.follow(
+        data, data["tune"], plan.album_ids, base, plan.closer, also=plan.found
+    )
     pins = {
         "opener": UUID(ids[0]) if plan.opener and ids[0] == plan.album_ids[0] else None,
         "closer": UUID(ids[-1])

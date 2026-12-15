@@ -53,16 +53,17 @@ def _used(data: dict) -> set[str]:
     }
 
 
-def addable(data: dict) -> set[str]:
+def addable(data: dict, also=frozenset()) -> set[str]:
     """Albums Generate may add to the open session: linked to Spotify, not in
     a session in the FRESH_DAYS before it, not kicked, and not by a blocked
-    artist."""
+    artist. Albums in `also`, just found on MusicBrainz, need no Spotify link
+    yet."""
     used = _used(data)
     _, blocked = _excluded_artists(data)
     return {
         a["id"]
         for a in data["albums"].values()
-        if any(link["service"] == "spotify" for link in a["links"])
+        if (a["id"] in also or any(link["service"] == "spotify" for link in a["links"]))
         and a["id"] not in used
         and not a["kicked"]
         and not any(x in blocked for x in a["artist_ids"])
@@ -70,23 +71,29 @@ def addable(data: dict) -> set[str]:
 
 
 def follow(
-    data: dict, settings: dict, wanted: list[str], base: list[str], keep_last: bool
+    data: dict,
+    settings: dict,
+    wanted: list[str],
+    base: list[str],
+    keep_last: bool,
+    also=frozenset(),
 ) -> list[str]:
     """The lineup in the order the guidance asked for.
 
     `wanted` is the albums placed for the guidance, in order; `base` is
-    `fill`'s lineup. Every album already in the session stays: one the plan
-    didn't place comes after the wanted ones. An album Generate may not add,
-    a repeat or a second album by one artist is dropped. Then `base` tops it
-    up to `settings["hours"]`, before the last album when `keep_last` pins
-    it as the closer."""
+    `fill`'s lineup; `also` holds albums just found on MusicBrainz. Every
+    album already in the session stays: one the plan didn't place comes
+    after the wanted ones. An album Generate may not add, a repeat or a
+    second album by one artist is dropped. Then `base` tops it up to
+    `settings["hours"]`, before the last album when `keep_last` pins it as
+    the closer."""
     albums = data["albums"]
     current = [
         e["album_id"]
         for e in data["spin_sessions"][-1]["entries"]
         if e["album_id"] in albums
     ]
-    allowed = addable(data)
+    allowed = addable(data, also)
     artists = {x for i in current for x in albums[i]["artist_ids"]}
     chosen: list[str] = []
     for album_id in wanted:

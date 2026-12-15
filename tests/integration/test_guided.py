@@ -6,10 +6,13 @@ Spotify album but Night Ferry, and Paper Harbour is the one worship album.
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 
 from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
+from sqlalchemy import update
 
+from palinsesto.models.connections import connections
 from tests.fakes.spotify_server import CATALOG
 from tests.integration.test_desk_api import CREDENTIALS, run
 
@@ -197,5 +200,78 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
         current = desk["spin_sessions"][-1]
         assert [e["album_id"] for e in current["entries"]] == reply["album_ids"]
         assert current["opener"] == worship
+
+    run(scenario)
+
+
+def test_refine_adds_what_musicbrainz_confirms_while_spotify_refuses():
+    """Spotify refuses the app for hours. An album the owner asks for is
+    still confirmed on MusicBrainz and added; Send links it once Spotify
+    answers, so the playlist has it."""
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        h.spotify.saved = [
+            h.spotify.by_title(row[0])["id"]
+            for row in CATALOG
+            if row[0] != "Night Ferry"
+        ]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        chosen = [ids["Brass Weather"], ids["Tidal Lamps"]]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": chosen})
+        later = datetime.now(UTC) + timedelta(hours=10)
+        async with h.sessions() as db, db.begin():
+            await db.execute(update(connections).values(blocked_until=later))
+        h.spotify.calls.clear()
+
+        def producer(messages, info):
+            text = next(
+                p.content
+                for m in messages
+                for p in getattr(m, "parts", ())
+                if isinstance(p, UserPromptPart)
+            )
+            lines = [json.loads(x) for x in text.splitlines() if x.startswith("{")]
+            rows = {r["title"]: r["ref"] for r in lines}
+            lineup = [
+                {"ref": rows["Brass Weather"]},
+                {"ref": rows["Tidal Lamps"]},
+                {"artist": "Calder Moss", "title": "Night Ferry", "why": "Warm."},
+            ]
+            body = {"reply": "Night Ferry closes it.", "lineup": lineup}
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        h.app.state.refine_model = FunctionModel(producer)
+        message = "I want more tropical house."
+        await h.call(
+            "POST", "/spin-session/refine", json={"message": message}, status=202
+        )
+        await h.run_jobs()
+        reply = (await h.call("GET", "/spin-session/refine"))["turns"][-1]
+        assert reply["state"] == "done", reply
+        assert reply["text"] == "Night Ferry closes it."
+        assert not h.spotify.calls, h.spotify.calls
+        desk = await h.call("GET", "/desk")
+        ferry = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
+        assert [x["service"] for x in ferry["links"]] == ["musicbrainz"]
+        assert reply["album_ids"] == [*chosen, ferry["id"]]
+        await h.call(
+            "PUT",
+            "/spin-session/lineup",
+            json={k: reply[k] for k in ("album_ids", "opener", "closer")},
+        )
+
+        # Spotify answers again: Send links it first, and the playlist has it.
+        async with h.sessions() as db, db.begin():
+            await db.execute(update(connections).values(blocked_until=None))
+        desk = await h.call("POST", "/spotify/send")
+        assert desk["spin_sessions"][-1]["sent"]["album_ids"] == reply["album_ids"]
+        ferry = desk["albums"][ferry["id"]]
+        assert {x["service"] for x in ferry["links"]} == {"musicbrainz", "spotify"}
 
     run(scenario)

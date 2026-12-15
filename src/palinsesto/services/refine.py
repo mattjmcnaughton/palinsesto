@@ -236,11 +236,13 @@ def offered_for(
 
 
 def sendable(data: dict) -> set[str]:
-    """Library albums a lineup can hold: on Spotify and not kicked."""
+    """Library albums a lineup can hold: not kicked, and on Spotify or
+    MusicBrainz, since one found there is linked to Spotify later."""
     return {
         k
         for k, a in data["albums"].items()
-        if not a["kicked"] and any(x["service"] == "spotify" for x in a["links"])
+        if not a["kicked"]
+        and any(x["service"] in ("spotify", "musicbrainz") for x in a["links"])
     }
 
 

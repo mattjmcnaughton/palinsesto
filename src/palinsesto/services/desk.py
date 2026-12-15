@@ -404,6 +404,8 @@ async def renumber(session, ordered_ids: list[int]) -> None:
 
 
 async def send(session, actor, workspace_uuid, spotify):
+    # Albums found on MusicBrainz get their Spotify link first, if they can.
+    await spotify.link_lineup(actor, workspace_uuid)
     try:
         async with session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)

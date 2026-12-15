@@ -354,8 +354,10 @@ class Schedules:
                     .values(starts_on=day)
                 )
             entries = []
-        if not entries and not await desk_service.fill(session, workspace):
-            raise StepError("no_albums")
+        if not entries:
+            filled = await desk_service.fill(session, workspace)
+            if not filled["spin_sessions"][-1]["entries"]:
+                raise StepError("no_albums")
         return True
 
     async def _create(self, workspace_id: int) -> Step:

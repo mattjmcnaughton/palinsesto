@@ -251,18 +251,7 @@ async def load(session, workspace_id: int) -> dict:
     data["sync"], data["tagging"] = runs.get(SYNC_KIND), runs.get(TAG_KIND)
     data["trails"] = runs.get(TRAILS_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
-    # Up next, oldest first: Picks marked for the next lineup whose album is
-    # held and on no lineup yet. Removed from a lineup before it plays, an album
-    # comes back.
-    placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
-    data["up_next"] = [
-        x["album_id"]
-        for x in reversed(data["picks"])
-        if x["up_next"]
-        and x["album_id"] in data["albums"]
-        and not data["albums"][x["album_id"]]["kicked"]
-        and x["album_id"] not in placed
-    ]
+    data["up_next"] = up_next_of(data)
     # Drafted Picks and Features from any agent or Trails, in the Picks lane.
     data["proposals"] = [
         proposal_view(row)
@@ -271,6 +260,21 @@ async def load(session, workspace_id: int) -> dict:
         )
     ]
     return data
+
+
+def up_next_of(data: dict) -> list[str]:
+    """Up next, oldest first: Picks marked for the next lineup whose album is
+    held and on no lineup yet. Removed from a lineup before it plays, an album
+    comes back."""
+    placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
+    return [
+        x["album_id"]
+        for x in reversed(data["picks"])
+        if x["up_next"]
+        and x["album_id"] in data["albums"]
+        and not data["albums"][x["album_id"]]["kicked"]
+        and x["album_id"] not in placed
+    ]
 
 
 async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
@@ -282,16 +286,21 @@ async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict
 
 
 async def write(session, actor, workspace_uuid, change) -> dict:
-    """Run one change under the Workspace lock, then return the new desk."""
+    """Run one change under the Workspace lock, then return the new desk.
+
+    A change that leaves the rules alone and already holds the new desk's
+    records returns them, so they aren't read again; any other returns None."""
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_session(session, workspace)
-        await change(session, workspace)
-        # The lock still holds, so only the rules can have changed.
-        stored = await session.scalar(
-            select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
-        )
-        data = await load(session, workspace["id"])
+        data = await change(session, workspace)
+        stored = workspace["policy"]
+        if data is None:
+            # The lock still holds, so only the rules can have changed.
+            stored = await session.scalar(
+                select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
+            )
+            data = await load(session, workspace["id"])
     return view(data, rules_of(stored))
 
 
@@ -512,9 +521,14 @@ def slot_values(album_ids: list[UUID], slots: dict | None, stored) -> dict:
     }
 
 
-async def put_lineup(session, workspace, album_ids: list[UUID], slots) -> None:
+async def put_lineup(
+    session, workspace, album_ids: list[UUID], slots, data: dict | None = None
+) -> dict:
     """Make the session's lineup these albums in this order. Albums already on
-    it keep their lane, reason and Feature; new ones get theirs from the engine."""
+    it keep their lane, reason and Feature; new ones get theirs from the engine.
+
+    `data` is the desk's records read in this transaction before the change, if
+    the caller has them. Returns them with the new lineup."""
     on_desk = await unlocked(session, workspace["id"])
     found = dict(
         (
@@ -531,48 +545,65 @@ async def put_lineup(session, workspace, album_ids: list[UUID], slots) -> None:
             "invalid_lineup", "Choose distinct albums from your Library.", 422
         )
     entries = await entries_of(session, on_desk["id"])
-    kept = {e["album_id"]: e for e in entries}
+    if data is None:
+        data = await load(session, workspace["id"])
+    kept = {e["album_id"]: dict(e) for e in entries}
     gone = [e["id"] for e in entries if e["album_id"] not in found.values()]
     if gone:
         await session.execute(delete(spin_entries).where(spin_entries.c.id.in_(gone)))
     new = [a for a in album_ids if found[a] not in kept]
     if new:
-        data = await load(session, workspace["id"])
         desk = domain(data, rules_of(workspace["policy"]))
         chosen = picks_of(data)
-        for album_uuid in new:
+        # Past every stored position, so no two entries share one before renumber.
+        start = max((e["position"] for e in entries), default=-1) + 1
+        rows = []
+        for i, album_uuid in enumerate(new):
             entry = p.entry_for(desk, chosen, str(album_uuid))
-            kept[found[album_uuid]] = (
-                (
-                    await session.execute(
-                        insert(spin_entries)
-                        .values(
-                            session_id=on_desk["id"],
-                            album_id=found[album_uuid],
-                            position=len(entries) + len(kept),
-                            lane=entry.lane,
-                            reason=entry.reason,
-                        )
-                        .returning(spin_entries.c.id, spin_entries.c.feature)
-                    )
-                )
-                .mappings()
-                .one()
+            rows.append(
+                {
+                    "session_id": on_desk["id"],
+                    "album_id": found[album_uuid],
+                    "position": start + i,
+                    "lane": entry.lane,
+                    "reason": entry.reason,
+                }
             )
-    left = await entries_of(session, on_desk["id"])
-    await dissolve(session, left)
-    feature = {e["id"]: e["feature"] for e in await entries_of(session, on_desk["id"])}
-    await renumber(
-        session, f.keep_blocks([kept[found[a]]["id"] for a in album_ids], feature)
-    )
-    await session.execute(
-        update(spin_sessions)
-        .where(spin_sessions.c.id == on_desk["id"])
-        .values(
-            skipped=[s for s in on_desk["skipped"] if s not in album_ids],
-            **slot_values(album_ids, slots, on_desk),
+        added = await repo.rows(
+            session, insert(spin_entries).values(rows).returning(spin_entries)
         )
+        kept.update({e["album_id"]: dict(e) for e in added})
+    left = [kept[found[a]] for a in album_ids]
+    alone = await dissolve(session, left)
+    for e in left:
+        if e["id"] in alone:
+            e["feature"] = None
+    by_id = {e["id"]: e for e in left}
+    order = f.keep_blocks(
+        [e["id"] for e in left], {e["id"]: e["feature"] for e in left}
     )
+    await renumber(session, order)
+    updated = (
+        (
+            await session.execute(
+                update(spin_sessions)
+                .where(spin_sessions.c.id == on_desk["id"])
+                .values(
+                    skipped=[s for s in on_desk["skipped"] if s not in album_ids],
+                    **slot_values(album_ids, slots, on_desk),
+                )
+                .returning(spin_sessions)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    album_uuid = {found[a]: str(a) for a in album_ids}
+    data["spin_sessions"][-1] = repo.session_of(
+        updated, [by_id[i] for i in order], album_uuid
+    )
+    data["up_next"] = up_next_of(data)
+    return data
 
 
 def set_lineup(album_ids: list[UUID], slots: dict | None = None):
@@ -580,23 +611,22 @@ def set_lineup(album_ids: list[UUID], slots: dict | None = None):
     opener and closer, None keeps them."""
 
     async def change(session, workspace):
-        await put_lineup(session, workspace, album_ids, slots)
+        return await put_lineup(session, workspace, album_ids, slots)
 
     return change
 
 
-async def fill(session, workspace, rng=None) -> list[UUID]:
-    """Generate: the lineup filled to Tune's target length with its settings."""
+async def fill(session, workspace, rng=None) -> dict:
+    """Generate: the lineup filled to Tune's target length with its settings.
+    Returns the desk's records with the new lineup."""
     data = await load(session, workspace["id"])
-    tune = await repo.tune(session, workspace["id"])
-    ids = [UUID(i) for i in g.fill(data, tune, rng)]
-    await put_lineup(session, workspace, ids, None)
-    return ids
+    ids = [UUID(i) for i in g.fill(data, data["tune"], rng)]
+    return await put_lineup(session, workspace, ids, None, data)
 
 
 def generate():
     async def change(session, workspace):
-        await fill(session, workspace)
+        return await fill(session, workspace)
 
     return change
 
@@ -686,15 +716,17 @@ def remove_entry(album_uuid: UUID):
     return change
 
 
-async def dissolve(session, entries) -> None:
-    """Clear the title of a Feature left with fewer than two albums."""
-    alone = f.orphans({e["id"]: e["feature"] for e in entries})
+async def dissolve(session, entries) -> set[int]:
+    """Clear the title of a Feature left with fewer than two albums. Returns
+    the entries cleared."""
+    alone = set(f.orphans({e["id"]: e["feature"] for e in entries}))
     if alone:
         await session.execute(
             update(spin_entries)
             .where(spin_entries.c.id.in_(alone))
             .values(feature=None)
         )
+    return alone
 
 
 def move_entry(album_uuid: UUID, to: int):

@@ -20,6 +20,10 @@ BUDGET = {
     "GET /desk": 15,
     "POST /session/move": 20,
     "DELETE /session/entries": 21,
+    # The desk is read once, before the change, and the new entries go in with
+    # one statement however many there are.
+    "PUT /session/lineup": 23,
+    "POST /session/generate": 21,
 }
 
 
@@ -30,11 +34,16 @@ async def seed(h, closed: int, per_session: int) -> None:
         ws = await db.scalar(
             select(workspaces.c.id).where(workspaces.c.uuid == h.workspace)
         )
-        artist = await db.scalar(
-            insert(artists)
-            .values(workspace_id=ws, name="Synthetic Artist")
-            .returning(artists.c.id)
-        )
+        # One artist each, so Generate can add more than one album.
+        artist_ids = (
+            await db.execute(
+                insert(artists).returning(artists.c.id),
+                [
+                    {"workspace_id": ws, "name": f"Synthetic Artist {i}"}
+                    for i in range(n_albums)
+                ],
+            )
+        ).scalars()
         album_ids = (
             await db.execute(
                 insert(albums).returning(albums.c.id),
@@ -54,7 +63,10 @@ async def seed(h, closed: int, per_session: int) -> None:
         album_ids = list(album_ids)
         await db.execute(
             insert(album_artists),
-            [{"album_id": a, "artist_id": artist, "position": 0} for a in album_ids],
+            [
+                {"album_id": a, "artist_id": r, "position": 0}
+                for a, r in zip(album_ids, artist_ids, strict=True)
+            ],
         )
         await db.execute(
             insert(service_links),
@@ -93,6 +105,8 @@ async def seed(h, closed: int, per_session: int) -> None:
                     "position": p,
                     "lane": "manual",
                     "reason": "Added by hand.",
+                    # The open week's second and third albums play as a Feature.
+                    "feature": "Side by side" if k == closed and p in (1, 2) else None,
                 }
                 for k, w in enumerate(week_ids)
                 for p in range(per_session)
@@ -104,15 +118,23 @@ async def costs(h, closed: int, per_session: int) -> dict[str, int]:
     await h.provision()
     await h.sign_in()
     await seed(h, closed, per_session)
-    first = (await h.call("GET", "/desk"))["spin_sessions"][-1]["entries"][0][
-        "album_id"
-    ]
+    desk = await h.call("GET", "/desk")
+    first, featured, _ = (
+        e["album_id"] for e in desk["spin_sessions"][-1]["entries"][:3]
+    )
+    # The oldest closed week's albums, new to the lineup: 3 or 12 of them.
+    history = [e["album_id"] for e in desk["spin_sessions"][0]["entries"]]
     statements = 0
 
     def count(*_):
         nonlocal statements
         statements += 1
 
+    async def clear():
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": []})
+
+    # Keeps one of the Feature's albums, so the Feature dissolves, and pins it.
+    lineup = {"album_ids": [featured, *history], "opener": featured}
     requests = {
         "GET /api/auth/session": lambda: h.browser.get("/api/auth/session"),
         "GET /desk": lambda: h.call("GET", "/desk"),
@@ -122,14 +144,29 @@ async def costs(h, closed: int, per_session: int) -> dict[str, int]:
         "DELETE /session/entries": lambda: h.call(
             "DELETE", f"/spin-session/entries/{first}"
         ),
+        "PUT /session/lineup": lambda: h.call(
+            "PUT", "/spin-session/lineup", json=lineup
+        ),
+        "POST /session/generate": lambda: h.call("POST", "/spin-session/generate"),
     }
     found = {}
-    event.listen(h.engine.sync_engine, "before_cursor_execute", count)
     for name, request in requests.items():
+        if name == "POST /session/generate":
+            await clear()
         statements = 0
-        await request()
+        event.listen(h.engine.sync_engine, "before_cursor_execute", count)
+        answer = await request()
+        event.remove(h.engine.sync_engine, "before_cursor_execute", count)
         found[name] = statements
-    event.remove(h.engine.sync_engine, "before_cursor_execute", count)
+        if name in ("PUT /session/lineup", "POST /session/generate"):
+            # These answer without reading the desk again: the same desk.
+            assert answer == await h.call("GET", "/desk"), name
+            on_desk = answer["spin_sessions"][-1]
+            assert len(on_desk["entries"]) > 1, name
+        if name == "PUT /session/lineup":
+            assert on_desk["opener"] == featured
+            assert [e["album_id"] for e in on_desk["entries"]] == lineup["album_ids"]
+            assert {e["feature"] for e in on_desk["entries"]} == {None}
     return found
 
 

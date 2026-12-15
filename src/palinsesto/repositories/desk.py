@@ -187,31 +187,36 @@ async def load(session, workspace_id: int) -> dict:
         "tune": tuned,
         "playlist_names": named,
         "spin_sessions": [
-            {
-                "id": str(w["uuid"]),
-                "starts_on": w["starts_on"].isoformat(),
-                "name": w["name"],
-                "closed": w["closed_at"] is not None,
-                "finalized": w["finalized_at"] is not None,
-                "sent": w["sent"],
-                "skipped": [str(s) for s in w["skipped"]],
-                "brief": w["brief"],
-                **slots_of(w),
-                "entries": [
-                    {
-                        "album_id": album_uuid[e["album_id"]],
-                        "lane": e["lane"],
-                        "reason": e["reason"],
-                        "verdict": e["verdict"],
-                        "note": e["note"],
-                        "feature": e["feature"],
-                    }
-                    for e in entries_by_session.get(w["id"], [])
-                ],
-            }
+            session_of(w, entries_by_session.get(w["id"], []), album_uuid)
             for w in session_rows
         ],
         "connection": connection,
+    }
+
+
+def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
+    """A session as `load` shows it, from its row and its entry rows in order."""
+    return {
+        "id": str(row["uuid"]),
+        "starts_on": row["starts_on"].isoformat(),
+        "name": row["name"],
+        "closed": row["closed_at"] is not None,
+        "finalized": row["finalized_at"] is not None,
+        "sent": row["sent"],
+        "skipped": [str(s) for s in row["skipped"]],
+        "brief": row["brief"],
+        **slots_of(row),
+        "entries": [
+            {
+                "album_id": album_uuid[e["album_id"]],
+                "lane": e["lane"],
+                "reason": e["reason"],
+                "verdict": e["verdict"],
+                "note": e["note"],
+                "feature": e["feature"],
+            }
+            for e in entries
+        ],
     }
 
 

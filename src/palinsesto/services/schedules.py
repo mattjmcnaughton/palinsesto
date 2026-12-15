@@ -444,7 +444,9 @@ class Schedules:
             return True
         plan = None
         if self.guided is not None:
-            plan = await self.guided().plan(workspace_id, workspace["owner_id"])
+            plan = await self.guided().plan(
+                workspace_id, workspace["owner_id"], automated=True
+            )
         async with self.sessions() as session, session.begin():
             workspace = await self._lock(session, workspace_id)
             # The owner may have moved on while the plan was drafted.

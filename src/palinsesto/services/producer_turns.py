@@ -62,6 +62,7 @@ from palinsesto.services.producer import (
     memory_view,
     proposal_view,
 )
+from palinsesto.services.spotify import spotify_turn
 from palinsesto.services.tools import CATALOG, ToolContext, call, tune
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -253,7 +254,8 @@ class ProducerTurns:
     async def _produce(self, turn: Turn, run: Run) -> None:
         started = time.perf_counter()
         try:
-            text, drafted, usage = await self._run(turn, run)
+            with spotify_turn():
+                text, drafted, usage = await self._run(turn, run)
             conversation = await self._settle(turn, text, drafted)
             run.put(sse_event("done", {"conversation_id": conversation}))
             log.info(

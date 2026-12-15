@@ -25,7 +25,7 @@ from palinsesto.config import Settings
 from palinsesto.db import get_session
 from palinsesto.domains import spotify_budget as budget
 from palinsesto.integrations import spotify as spotify_client
-from palinsesto.integrations.spotify import SCOPES
+from palinsesto.integrations.spotify import SCOPES, SpotifyError
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.jobs import runs as job_runs
@@ -48,7 +48,7 @@ from palinsesto.services.refine import KIND as REFINE_KIND
 from palinsesto.services.refine import refine_for
 from palinsesto.services.schedules import GENERATE_KIND, SEND_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
-from palinsesto.services.spotify import SYNC_KIND, sync_step
+from palinsesto.services.spotify import SYNC_KIND, Meter, spotify_turn, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
 from palinsesto.services.trails import trail_step
 from tests.fakes import music_sources
@@ -1090,18 +1090,21 @@ def test_playlist_albums_come_from_musicbrainz_first():
     run(scenario)
 
 
-def test_background_jobs_leave_the_owner_a_share_of_the_daily_budget():
+def test_automated_and_manual_spotify_requests_have_separate_caps(monkeypatch):
+    monkeypatch.setattr("palinsesto.services.spotify.TURN_REQUESTS", 1)
+
     async def scenario(h):
         await h.provision()
         await h.sign_in()
         await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
         await h.connect_spotify()
-        # Background jobs have spent their share of today's requests.
+        # Automated work has spent its whole cap today.
         hour = datetime.now(UTC).strftime("%Y-%m-%dT%H")
-        share = budget.limit(background=True)
         async with h.sessions() as db, db.begin():
             await db.execute(
-                update(connections).where(h.my_connection()).values(spent={hour: share})
+                update(connections)
+                .where(h.my_connection())
+                .values(spent={"automated": {hour: budget.AUTOMATED}})
             )
 
         # A sync parks until requests free up, without asking Spotify.
@@ -1123,14 +1126,42 @@ def test_background_jobs_leave_the_owner_a_share_of_the_daily_budget():
         async with h.sessions() as db:
             wait = await jobs.next_due(db, [SYNC_KIND])
         assert wait is not None and 0 < wait <= budget.WINDOW.total_seconds()
-
-        # The owner's own request still fits, and is counted.
-        await h.call("POST", "/spotify/search", json={"q": "brass"})
-        async with h.sessions() as db:
-            spent = await db.scalar(
-                select(connections.c.spent).where(h.my_connection())
-            )
-        assert budget.used(spent, datetime.now(UTC)) == share + 1
         await h.call("DELETE", "/spotify/sync")
+
+        # The owner's own request spends the manual cap, untouched by jobs.
+        await h.call("POST", "/spotify/search", json={"q": "brass"})
+
+        async def spent():
+            async with h.sessions() as db:
+                return await db.scalar(
+                    select(connections.c.spent).where(h.my_connection())
+                )
+
+        now = datetime.now(UTC)
+        assert budget.used(await spent(), True, now) == budget.AUTOMATED
+        assert budget.used(await spent(), False, now) == 1
+
+        # One turn the owner starts gets only a few of the manual requests.
+        async with h.sessions() as db:
+            workspace_id = await db.scalar(
+                select(workspaces.c.id).where(workspaces.c.uuid == h.workspace)
+            )
+        meter = Meter(h.sessions, workspace_id, automated=False)
+        with spotify_turn():
+            await meter.charge()
+            with pytest.raises(SpotifyError) as refused:
+                await meter.charge()
+        assert refused.value.code == "turn_spent"
+        await meter.charge()  # outside the turn, the manual cap has room
+
+        # A full manual cap refuses the owner, and leaves the automated one be.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections)
+                .where(h.my_connection())
+                .values(spent={"manual": {hour: budget.MANUAL}})
+            )
+        await h.call("POST", "/spotify/search", status=429, json={"q": "x"})
+        await Meter(h.sessions, workspace_id, automated=True).charge()
 
     run(scenario)

@@ -6,9 +6,11 @@ A failed call stores its safe error code on the connection, so Settings can say
 how to fix it.
 """
 
+import contextlib
 import json
 import secrets
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -79,7 +81,7 @@ ALBUMS_PER_STEP = 20
 # paced at one request a second; MB_ALBUMS_PER_STEP keeps a step short. Only
 # albums MusicBrainz cannot match fall back to Spotify album lookups: at most
 # SPOTIFY_ALBUMS_PER_RUN per sync, and never more than half of what is left of
-# the background share of the daily budget (domains/spotify_budget), so prep,
+# the automated cap of the daily budget (domains/spotify_budget), so prep,
 # Trails and Discover keep room. The rest carry over to the next sync.
 MB_ALBUMS_PER_STEP = 3
 SPOTIFY_ALBUMS_PER_RUN = 100
@@ -144,12 +146,35 @@ def redirect_uri(origin: str) -> str:
 
 
 def rejection(error: SpotifyError) -> RejectionError:
-    status = {"rate_limited": 429, "budget_spent": 429, "unavailable": 502}.get(
-        error.code, 409
-    )
+    status = {
+        "rate_limited": 429,
+        "budget_spent": 429,
+        "turn_spent": 429,
+        "unavailable": 502,
+    }.get(error.code, 409)
     return RejectionError(
         f"spotify_{error.code}", ERRORS[error.code], status, error.retry_after
     )
+
+
+# A turn the owner starts in the browser (a Producer or Refine reply, or a
+# guided Generate) may spend at most TURN_REQUESTS of the manual cap, so a
+# Send by hand always has room.
+TURN_REQUESTS = 15
+_turn: ContextVar[list[int] | None] = ContextVar("spotify_turn", default=None)
+
+
+@contextlib.contextmanager
+def spotify_turn():
+    """Bound the manual requests made in this context; nested turns share one."""
+    if _turn.get() is not None:
+        yield
+        return
+    token = _turn.set([TURN_REQUESTS])
+    try:
+        yield
+    finally:
+        _turn.reset(token)
 
 
 class Meter:
@@ -157,9 +182,9 @@ class Meter:
     Spotify's Retry-After, both on its connection row, so every process and
     every release after a deploy sees them."""
 
-    def __init__(self, sessions, workspace_id: int, background: bool):
+    def __init__(self, sessions, workspace_id: int, automated: bool):
         self.sessions, self.workspace_id = sessions, workspace_id
-        self.background = background
+        self.automated = automated
 
     def _row(self):
         return select(
@@ -179,15 +204,20 @@ class Meter:
             if row.blocked_until and row.blocked_until > now:
                 wait = (row.blocked_until - now).total_seconds()
                 raise SpotifyError("rate_limited", 429, wait)
-            cap = budget.limit(self.background)
-            wait = budget.frees_in(row.spent, now, cap)
+            wait = budget.frees_in(row.spent, self.automated, now)
             if wait:
-                log.warning("spotify_budget_spent", background=self.background)
+                log.warning("spotify_budget_spent", automated=self.automated)
                 raise SpotifyError("budget_spent", 429, wait)
+            turn = None if self.automated else _turn.get()
+            if turn is not None:
+                if turn[0] <= 0:
+                    log.info("spotify_turn_spent")
+                    raise SpotifyError("turn_spent", 429)
+                turn[0] -= 1
             await session.execute(
                 update(connections)
                 .where(connections.c.id == row.id)
-                .values(spent=budget.charged(row.spent, now))
+                .values(spent=budget.charged(row.spent, self.automated, now))
             )
 
     async def block(self, seconds: float | None) -> None:
@@ -210,8 +240,8 @@ class Meter:
             row = (await session.execute(self._row())).first()
         if row is None:
             return 0
-        spent = budget.used(row.spent, datetime.now(UTC))
-        return max(0, budget.limit(self.background) - spent)
+        spent = budget.used(row.spent, self.automated, datetime.now(UTC))
+        return max(0, budget.limit(self.automated) - spent)
 
 
 async def connection_of(session, workspace_id, *, lock=False):
@@ -419,15 +449,18 @@ class SpotifyConnection:
     async def _session_api(self, actor, workspace_uuid):
         async with self.sessions() as session, session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)
-        return workspace, await self.workspace_api(workspace["id"])
+        # The owner in the browser spends the manual cap; an outside agent on
+        # an API key, like a job, spends the automated one.
+        automated = actor.credential_kind != "session"
+        return workspace, await self.workspace_api(workspace["id"], automated=automated)
 
     async def workspace_api(
-        self, workspace_id: int, pace: float = 0, *, background: bool = False
+        self, workspace_id: int, pace: float = 0, *, automated: bool = False
     ) -> SpotifyApi:
         """A fresh access token for a connected Workspace; rotates the refresh token.
 
         Takes no actor: job steps call it for the Workspace that queued them,
-        with background=True so they leave the owner's reserve of the budget.
+        with automated=True so they leave the owner's reserve of the budget.
         While Spotify's stored Retry-After lasts it refuses before any call.
         """
         key = self.settings.connection_secret_key
@@ -462,11 +495,11 @@ class SpotifyConnection:
                         )
                     )
                 )
-        meter = Meter(self.sessions, workspace_id, background)
+        meter = Meter(self.sessions, workspace_id, automated)
         return self.api(tokens.access_token, pace, meter)
 
     async def budget_left(self, workspace_id: int) -> int:
-        """Requests background jobs may still make in the current 24 hours."""
+        """Automated requests still left in the current 24 hours."""
         return await Meter(self.sessions, workspace_id, True).left()
 
     async def _call(self, workspace, call):
@@ -577,7 +610,8 @@ class SpotifyConnection:
 
     async def send_for(self, workspace_id: int, *args):
         """`send` for a scheduled session: the Workspace's own connection, no actor."""
-        api = await self.workspace_api(workspace_id)
+        # Automated: a scheduled send never spends the owner's manual cap.
+        api = await self.workspace_api(workspace_id, automated=True)
         return await self._send({"id": workspace_id}, api, *args)
 
     async def _send(
@@ -717,9 +751,7 @@ def sync_step(
             cached = apis.get(run.workspace_id)
             if cached and time.monotonic() - cached[1] < TOKEN_REUSE:
                 return cached[0]
-            api = await connection.workspace_api(
-                run.workspace_id, pace, background=True
-            )
+            api = await connection.workspace_api(run.workspace_id, pace, automated=True)
             apis[run.workspace_id] = (api, time.monotonic())
             return api
 

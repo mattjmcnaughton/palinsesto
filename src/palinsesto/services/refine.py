@@ -15,7 +15,7 @@ owner's words in, a small JSON answer out. The Library albums offered are the
 engine's candidates and a few from every genre, as for guided Generate. When
 the owner asks for a style the lists lack, the answer names real albums by
 artist and title; guided Generate's finder confirms each on MusicBrainz, finds
-it with one Spotify search in the background budget and adds it to the
+it with one Spotify search on the owner's manual cap and adds it to the
 Library, and one it can't confirm is left out and named in the reply. The
 reply talks in album names: a lineup number that slips into it is replaced by
 its title. When PRODUCER_WEB_TOOLS is on, as for the Producer, the request

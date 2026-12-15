@@ -329,7 +329,7 @@ class Follow:
         try:
             if self.api is None:
                 self.api = await self.trails.spotify.workspace_api(
-                    self.workspace_id, background=True
+                    self.workspace_id, automated=True
                 )
             found = await self.api.search_albums(
                 f"{names[0]} {plain_title(group.title)}"

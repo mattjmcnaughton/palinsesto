@@ -7,6 +7,9 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
+
+from palinsesto.domains import spotify_budget as budget
 from palinsesto.models.connections import connections
 from palinsesto.routers.schedules import schedules_for
 from tests.fakes import spotify_server as spotify
@@ -117,9 +120,20 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             assert len(h.spotify.playlists) == before
             assert (await last())["schedules"][0]["last"]["outcome"] == "generated"
 
-            # At 9 it is sequenced, finalized and sent.
+            async def spent():
+                async with h.sessions() as db:
+                    stored = await db.scalar(
+                        select(connections.c.spent).where(h.my_connection())
+                    )
+                now = datetime.now(UTC)
+                return budget.used(stored, True, now), budget.used(stored, False, now)
+
+            # At 9 it is sequenced, finalized and sent, on the automated cap.
+            automated, manual = await spent()
             assert await scheduler.tick(MONDAY_630 + 3 * HOURS) == 1
             desk = await h.run_jobs()
+            after = await spent()
+            assert after[0] > automated and after[1] == manual
             monday = desk["spin_sessions"][-1]
             order = [e["album_id"] for e in monday["entries"]]
             assert set(order) == ids and monday["finalized"]

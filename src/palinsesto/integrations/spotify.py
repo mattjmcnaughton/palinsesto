@@ -53,6 +53,7 @@ ERRORS = {
     "six months). Click Connect Spotify to sign in again.",
     "rate_limited": "Spotify's request limit was reached. Try again in a few minutes.",
     "budget_spent": "Palinsesto has used today's Spotify allowance. Try again later.",
+    "turn_spent": "This reply has asked Spotify enough. Ask again for more.",
     "unavailable": "Spotify could not be reached. Nothing changed.",
 }
 

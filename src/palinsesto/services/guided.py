@@ -11,9 +11,10 @@ album names and pages are data.
 
 When the guidance asks for something the Library lacks, the answer names real
 albums by artist and title. Each is confirmed on MusicBrainz (paced, as every
-open source), found with one Spotify search inside the background budget, and
-added to the Library with both links; one that can't be confirmed or played is
-left out. The plan is then checked like the plain fill (domains/generate.
+open source), found with one Spotify search on the cap of whoever started it
+(automated or manual), and added to the Library with both links; one that
+can't be confirmed or played is left out. The plan is then checked like the
+plain fill (domains/generate.
 follow): albums already in the session stay, and nothing kicked, played in the
 last six days, by a Not for me artist or by an artist already in the lineup
 comes in. When the guidance says what plays first or last, that album is
@@ -55,6 +56,7 @@ from palinsesto.services.openrouter import (
 )
 from palinsesto.services.refine import tune
 from palinsesto.services.sequence import wishes
+from palinsesto.services.spotify import spotify_turn
 
 log = structlog.get_logger(__name__)
 
@@ -257,9 +259,12 @@ class Guided:
                 lambda session, workspace: fill(session, workspace, plan),
             )
 
-    async def plan(self, workspace_id: int, owner_id: int) -> Plan | None:
+    async def plan(
+        self, workspace_id: int, owner_id: int, *, automated: bool = False
+    ) -> Plan | None:
         """The guided plan for the open session, or None for the plain fill.
-        Adds the outside albums it finds to the Library; writes nothing else."""
+        Adds the outside albums it finds to the Library; writes nothing else.
+        A scheduled Generate is automated; the owner's button is not."""
         async with self.sessions() as session, session.begin():
             data = await desk.load(session, workspace_id)
             key = await model_keys.key_for(session, owner_id, self.config)
@@ -302,7 +307,9 @@ class Guided:
             elif not ref and slot.artist.strip() and slot.title.strip():
                 wanted.append((len(plan.album_ids), slot))
                 plan.album_ids.append("")
-        found = await self.find(workspace_id, [s for _, s in wanted[:OUTSIDE]])
+        found = await self.find(
+            workspace_id, [s for _, s in wanted[:OUTSIDE]], automated=automated
+        )
         for (at, slot), album_id in zip(wanted, found, strict=False):
             if album_id:
                 plan.album_ids[at] = album_id
@@ -322,7 +329,9 @@ class Guided:
         )
         return plan if plan.album_ids else None
 
-    async def find(self, workspace_id: int, slots: list[Slot]) -> list[str | None]:
+    async def find(
+        self, workspace_id: int, slots: list[Slot], *, automated: bool = False
+    ) -> list[str | None]:
         """The Library album for each outside album, or None where MusicBrainz
         or Spotify can't confirm it; stops looking after FIND_SECONDS."""
         found: list[str | None] = [None] * len(slots)
@@ -332,12 +341,12 @@ class Guided:
             log.info("guided_find", outcome="spotify_blocked", asked=len(slots))
             return found
         try:
-            api = await self.spotify().workspace_api(workspace_id, background=True)
+            api = await self.spotify().workspace_api(workspace_id, automated=automated)
         except (RejectionError, SpotifyError) as error:
             code = getattr(error, "code", type(error).__name__)
             log.info("guided_find", outcome="spotify_refused", code=code)
             return found
-        with contextlib.suppress(TimeoutError):
+        with spotify_turn(), contextlib.suppress(TimeoutError):
             async with asyncio.timeout(FIND_SECONDS):
                 for n, slot in enumerate(slots):
                     try:

@@ -346,7 +346,7 @@ class Discover:
         if not blocked():
             try:
                 api = await self.spotify().workspace_api(
-                    workspace["id"], background=True
+                    workspace["id"], automated=True
                 )
                 ref = await _on_spotify(api, row["title"], row["artists"])
             except (RejectionError, SpotifyError):
@@ -465,7 +465,7 @@ class Discover:
         if waiting:
             try:
                 api = await self.spotify().workspace_api(
-                    run.workspace_id, background=True
+                    run.workspace_id, automated=True
                 )
             except RejectionError:
                 waiting = []

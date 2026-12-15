@@ -5,6 +5,7 @@ with Palinsesto's User-Agent. Albums are MusicBrainz release groups; their
 genres are community votes, read with `inc=genres`. Data is CC0.
 """
 
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -17,6 +18,7 @@ INTERVAL = 1.0
 # Artist IDs ORed into one release-group search; keeps the URL short.
 ARTISTS_PER_SEARCH = 25
 PAGE = 100
+SPOTIFY_ALBUM = re.compile(r"https://open\.spotify\.com/album/([0-9A-Za-z]{22})")
 _pacer = Pacer()
 
 
@@ -40,11 +42,13 @@ class ReleaseGroup:
 
 @dataclass(frozen=True)
 class Release:
-    """One release (edition) of a release group, with its labels."""
+    """One release (edition) of a release group, with its labels and the
+    Spotify album MusicBrainz links it to, if any."""
 
     mbid: str
     date: str | None
     labels: tuple[tuple[str, str], ...]  # (label MBID, name)
+    spotify: str | None = None  # spotify:album:…
 
 
 @dataclass(frozen=True)
@@ -230,14 +234,15 @@ class MusicBrainz:
         ]
 
     async def releases(self, group_mbid: str) -> list[Release]:
-        """The official releases of a release group, with their labels."""
+        """The official releases of a release group, with their labels and
+        Spotify links."""
         data = await self._get(
             "releases",
             "/release",
             {
                 "release-group": group_mbid,
                 "status": "official",
-                "inc": "labels",
+                "inc": "labels url-rels",
                 "limit": 100,
             },
         )
@@ -249,6 +254,18 @@ class MusicBrainz:
                     (i["label"]["id"], i["label"].get("name") or "")
                     for i in r.get("label-info") or []
                     if (i.get("label") or {}).get("id") and i["label"]["id"] != NO_LABEL
+                ),
+                next(
+                    (
+                        f"spotify:album:{m[1]}"
+                        for x in r.get("relations") or []
+                        if (
+                            m := SPOTIFY_ALBUM.match(
+                                (x.get("url") or {}).get("resource") or ""
+                            )
+                        )
+                    ),
+                    None,
                 ),
             )
             for r in data.get("releases") or []

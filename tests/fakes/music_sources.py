@@ -163,8 +163,7 @@ class FakeSources:
                 return JSONResponse(self._group(row, genres=True))
         return JSONResponse({"error": "Not Found"}, status_code=404)
 
-    @staticmethod
-    def _release(row) -> dict:
+    def _release(self, row) -> dict:
         label = LABELS.get(row[0])
         return {
             "id": mbid("release:" + row[0]),
@@ -173,10 +172,15 @@ class FakeSources:
             "label-info": [{"label": {"id": mbid(label), "name": label}}]
             if label
             else [],
+            "relations": [
+                {"url": {"resource": f"https://open.spotify.com/album/{ref}"}}
+                for ref, title in self.spotify_links.items()
+                if title == row[0]
+            ],
         }
 
     async def releases(self, request: Request):
-        """Browse a release group's releases (inc=labels)."""
+        """Browse a release group's releases (inc=labels url-rels)."""
         if refused := self._seen(request):
             return refused
         wanted = request.query_params.get("release-group")

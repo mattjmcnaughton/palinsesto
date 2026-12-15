@@ -83,7 +83,7 @@ Also under `/api/workspaces/{workspace_id}`. MusicBrainz, ListenBrainz and Wikid
 
 ## Discover
 
-Also under `/api/workspaces/{workspace_id}`, browser session only. A card is `{id, title, artists, year, first_release, genre, minutes, image_url, reason, source, source_url, state}`.
+Also under `/api/workspaces/{workspace_id}`, browser session only. A card is `{id, title, artists, year, first_release, genre, minutes, image_url, spotify_ref, reason, source, source_url, state}`; `spotify_ref` is the Spotify album MusicBrainz links it to, or null.
 
 | Method | Path | Description |
 | --- | --- | --- |

@@ -38,6 +38,8 @@ discoveries = table(
     Column("tracks", Integer, nullable=False),
     Column("seconds", Integer, nullable=False),
     Column("image_url", String(500)),
+    # The Spotify album MusicBrainz links it to, for the card's player.
+    Column("spotify_ref", String(100)),
     Column("reason", Text, nullable=False),
     Column("source", String(200), nullable=False),
     Column("source_url", String(500)),

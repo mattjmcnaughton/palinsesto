@@ -15,6 +15,8 @@ export interface DiscoverCard {
   genre: string;
   minutes: number;
   image_url: string | null;
+  /** The Spotify album MusicBrainz links it to, played in Spotify's own player. */
+  spotify_ref: string | null;
   reason: string;
   source: string;
   source_url: string | null;
@@ -27,6 +29,12 @@ export interface Discover {
   guidance: string;
 }
 type Decision = "interested" | "passed";
+
+/** Whether the app shows dark: the header's choice, else the system's. */
+const darkTheme = () =>
+  document.documentElement.dataset.theme === "dark" ||
+  (!document.documentElement.dataset.theme &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches);
 
 /** What the owner asks Discover for, saved when the field loses focus. */
 function Ask({ saved, onSave }: { saved: string; onSave: (guidance: string) => void }) {
@@ -225,6 +233,16 @@ export function DiscoverView() {
               card.source
             )}
           </p>
+          {card.spotify_ref && (
+            <iframe
+              className="disc-clip"
+              title={`${card.title} on Spotify`}
+              src={`https://open.spotify.com/embed/album/${card.spotify_ref.split(":")[2]}${darkTheme() ? "?theme=0" : ""}`}
+              height="80"
+              loading="lazy"
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            />
+          )}
           <div className="disc-keys">
             <button type="button" className="btn" disabled={busy} onClick={() => decide("passed")}>
               Not for me

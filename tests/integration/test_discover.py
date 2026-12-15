@@ -30,6 +30,7 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
             ("Old Static", ["Juniper Static"], 100, [("ambient", 3)]),
         ]
         h.sources.released["Static Bloom"] = recent
+        h.sources.spotify_links["0DiscoverFerryClip0001"] = "Night Ferry"
 
         assert (await h.call("GET", "/discover"))["waiting"] == []
         queued = await h.call("POST", "/discover", status=202)
@@ -56,6 +57,9 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
             f"whom you marked Favourite on {marked}."
         )
         assert bloom["source"] == "ListenBrainz"
+        # MusicBrainz links Night Ferry to Spotify, so its card plays a clip.
+        assert ferry["spotify_ref"] == "spotify:album:0DiscoverFerryClip0001"
+        assert bloom["spotify_ref"] is None
 
         # Interested: Night Ferry joins the Library and the Picks lane with the
         # card's reason, built from MusicBrainz, and goes Up next. Spotify is

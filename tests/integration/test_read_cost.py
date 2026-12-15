@@ -186,3 +186,53 @@ def test_statements_per_request_do_not_grow_with_history():
     run(large)
     assert found["small"] == BUDGET
     assert found["large"] == BUDGET
+
+
+async def unchanged_sync(h, n: int) -> int:
+    """Statements for a sync after the last one, with nothing new on Spotify."""
+    from tests.fakes import spotify_server as spotify
+    from tests.integration.test_desk_api import CREDENTIALS
+
+    await h.provision()
+    await h.sign_in()
+    await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+    await h.connect_spotify()
+    fake = h.spotify
+    titles = [f"Synthetic Record {i}" for i in range(n)]
+    for title in titles:
+        album = spotify.album_object(
+            title, ["Synthetic Band"], "2001-01-01", [200, 210], None
+        )
+        fake.albums[album["id"]] = album
+    fake.saved = [fake.by_title(t)["id"] for t in titles]
+    fake.add_playlist("Synthetic Mix", [(t, k) for t in titles for k in (0, 1)])
+    await h.call("POST", "/spotify/sync", status=202)
+    first = (await h.run_jobs())["sync"]
+    assert first["state"] == "succeeded", first
+
+    statements = 0
+
+    def count(*_):
+        nonlocal statements
+        statements += 1
+
+    await h.call("POST", "/spotify/sync", status=202)
+    event.listen(h.engine.sync_engine, "before_cursor_execute", count)
+    second = (await h.run_jobs())["sync"]
+    event.remove(h.engine.sync_engine, "before_cursor_execute", count)
+    assert second["state"] == "succeeded", second
+    return statements
+
+
+def test_an_unchanged_sync_reads_links_once_however_large_the_library():
+    found = {}
+
+    async def small(h):
+        found["small"] = await unchanged_sync(h, 2)
+
+    async def large(h):
+        found["large"] = await unchanged_sync(h, 40)
+
+    run(small)
+    run(large)
+    assert found["small"] == found["large"], found

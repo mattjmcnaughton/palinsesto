@@ -4,7 +4,8 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import String, any_, bindparam, func, insert, select
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
@@ -241,6 +242,24 @@ async def open_session(session, workspace_id: int):
         .mappings()
         .first()
     )
+
+
+async def linked_each(
+    session, workspace_id: int, service: str, refs
+) -> dict[str, int | None]:
+    """The Library album each of these service refs is linked to, in one read;
+    refs without a link are left out."""
+    refs = list(set(refs))
+    if not refs:
+        return {}
+    rows = await session.execute(
+        select(service_links.c.ref, service_links.c.album_id).where(
+            service_links.c.workspace_id == workspace_id,
+            service_links.c.service == service,
+            service_links.c.ref == any_(bindparam("refs", refs, type_=ARRAY(String))),
+        )
+    )
+    return dict(rows.tuples().all())
 
 
 async def linked(session, workspace_id: int, service: str, ref: str):

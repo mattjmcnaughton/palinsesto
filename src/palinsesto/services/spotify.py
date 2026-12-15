@@ -481,21 +481,21 @@ class SpotifyConnection:
         workspace, api = await self._session_api(actor, workspace_uuid)
         found = await self._call(workspace, api.search_albums(query))
         async with self.sessions() as session:
-            result = []
-            for album in found:
-                link = await repo.linked(session, workspace["id"], "spotify", album.ref)
-                result.append(
-                    {
-                        "ref": album.ref,
-                        "title": album.title,
-                        "artists": [name for _, name in album.artists],
-                        "released": album.released.isoformat(),
-                        "tracks": album.tracks,
-                        "image_url": album.image_url,
-                        "in_library": bool(link),
-                    }
-                )
-        return result
+            known = await repo.linked_each(
+                session, workspace["id"], "spotify", [a.ref for a in found]
+            )
+        return [
+            {
+                "ref": album.ref,
+                "title": album.title,
+                "artists": [name for _, name in album.artists],
+                "released": album.released.isoformat(),
+                "tracks": album.tracks,
+                "image_url": album.image_url,
+                "in_library": album.ref in known,
+            }
+            for album in found
+        ]
 
     async def lookup(self, actor, workspace_uuid, ref: str) -> RemoteAlbum:
         """One Spotify album, read without importing it."""
@@ -766,9 +766,16 @@ async def import_all(connection, run: JobRun, found: list[RemoteAlbum], source):
             .where(workspaces.c.id == run.workspace_id)
             .with_for_update()
         )
+        # Read under the lock, so a sync and a hand import never both add one.
+        known = set(
+            await repo.linked_each(
+                session, run.workspace_id, "spotify", [a.ref for a in found]
+            )
+        )
         for album in found:
-            if await repo.linked(session, run.workspace_id, "spotify", album.ref):
+            if album.ref in known:
                 continue
+            known.add(album.ref)
             created = await import_remote(session, run.workspace_id, album, "import")
             album_id = await repo.album_id(session, run.workspace_id, created)
             await session.execute(
@@ -795,11 +802,10 @@ async def saved_phase(connection, spotify, run: JobRun, cursor) -> Step:
     found, following, total = await api.saved_albums(cursor["offset"])
     newer = [(at, data) for at, data in found if through is None or at > through]
     async with connection.sessions() as session:
-        fresh = [
-            data
-            for _, data in newer
-            if not await repo.linked(session, run.workspace_id, "spotify", data["uri"])
-        ]
+        known = await repo.linked_each(
+            session, run.workspace_id, "spotify", [data["uri"] for _, data in newer]
+        )
+    fresh = [data for _, data in newer if data["uri"] not in known]
     albums_found = [await api.album_from(data) for data in fresh]
     imported = await import_all(connection, run, albums_found, "saved")
     newest = (
@@ -971,11 +977,8 @@ async def waiting_albums(connection, workspace_id) -> tuple[list[str], int]:
         if len(tracks) >= PLAYLIST_TRACKS_TO_IMPORT
     ]
     async with connection.sessions() as session:
-        pending = [
-            ref
-            for ref in wanted
-            if not await repo.linked(session, workspace_id, "spotify", ref)
-        ]
+        known = await repo.linked_each(session, workspace_id, "spotify", wanted)
+    pending = [ref for ref in wanted if ref not in known]
     return pending, len(seen) - len(wanted)
 
 
@@ -1189,18 +1192,29 @@ async def import_releases(connection, run: JobRun, found: list) -> int:
             .where(workspaces.c.id == run.workspace_id)
             .with_for_update()
         )
-        for ref, release in found:
-            if await repo.linked(session, run.workspace_id, "spotify", ref):
-                continue
-            twin = await repo.linked(
-                session, run.workspace_id, "musicbrainz", release.group_mbid
+        # Read under the lock, so a sync and a hand import never both add one.
+        known = set(
+            await repo.linked_each(
+                session, run.workspace_id, "spotify", [ref for ref, _ in found]
             )
-            if twin and twin["album_id"]:
+        )
+        twins = await repo.linked_each(
+            session,
+            run.workspace_id,
+            "musicbrainz",
+            [release.group_mbid for _, release in found],
+        )
+        for ref, release in found:
+            if ref in known:
+                continue
+            known.add(ref)
+            twin = twins.get(release.group_mbid)
+            if twin:
                 await session.execute(
                     pg_insert(service_links)
                     .values(
                         workspace_id=run.workspace_id,
-                        album_id=twin["album_id"],
+                        album_id=twin,
                         service="spotify",
                         ref=ref,
                         matched_by="import",

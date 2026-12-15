@@ -31,7 +31,7 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import any_, delete, func, insert, or_, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.domains import rotation as r
@@ -43,7 +43,6 @@ from palinsesto.models.catalog import album_artists, albums, artists, service_li
 from palinsesto.models.discovery import discoveries
 from palinsesto.models.producer import picks
 from palinsesto.models.spin_sessions import spin_entries
-from palinsesto.models.weeks import daily_mixes, log_entries
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -866,23 +865,13 @@ async def _artist_for(session, workspace_id: int, mbid: str, name: str) -> int:
 
 
 async def _used(session, album_id: int) -> bool:
-    """Whether an album is in any session, or on a week's log or a daily mix
-    from before sessions."""
-    uuid = await session.scalar(select(albums.c.uuid).where(albums.c.id == album_id))
+    """Whether an album is in any session."""
     return bool(
         await session.scalar(
             select(
-                or_(
-                    select(spin_entries.c.id)
-                    .where(spin_entries.c.album_id == album_id)
-                    .exists(),
-                    select(log_entries.c.id)
-                    .where(log_entries.c.album_id == album_id)
-                    .exists(),
-                    select(daily_mixes.c.id)
-                    .where(any_(daily_mixes.c.album_ids) == uuid)
-                    .exists(),
-                )
+                select(spin_entries.c.id)
+                .where(spin_entries.c.album_id == album_id)
+                .exists()
             )
         )
     )

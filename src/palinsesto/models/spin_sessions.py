@@ -1,7 +1,6 @@
 """Spin sessions on the desk and in the log book, with their entries and verdicts.
 
-They replace weeks and daily mixes (models/weeks.py), which stay readable only
-for `palinsesto.copy_sessions` until a contract migration drops them.
+They replace weeks and daily mixes, which migration 0024 dropped.
 """
 
 from sqlalchemy import (

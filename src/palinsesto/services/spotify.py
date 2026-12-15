@@ -48,7 +48,6 @@ from palinsesto.models.connections import (
 )
 from palinsesto.models.discovery import discoveries
 from palinsesto.models.spin_sessions import spin_sessions
-from palinsesto.models.weeks import daily_mixes, weeks
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
@@ -1151,14 +1150,11 @@ async def imported_by(session, workspace_id: int, before: int | None, limit: int
 
 
 async def sent_playlist_ids(session, workspace_id) -> set[str]:
-    """IDs of every playlist Palinsesto created for this Workspace: sessions,
-    and the weeks and daily mixes from before them until those tables go."""
-    refs: set[str] = set()
-    for t in (spin_sessions, weeks, daily_mixes):
-        sent = await session.scalars(
-            select(t.c.sent["playlist_ref"].astext).where(
-                t.c.workspace_id == workspace_id, t.c.sent.is_not(None)
-            )
+    """IDs of every playlist Palinsesto created for this Workspace's sessions."""
+    sent = await session.scalars(
+        select(spin_sessions.c.sent["playlist_ref"].astext).where(
+            spin_sessions.c.workspace_id == workspace_id,
+            spin_sessions.c.sent.is_not(None),
         )
-        refs |= {spotify_id(ref) for ref in sent if ref}
-    return refs
+    )
+    return {spotify_id(ref) for ref in sent if ref}

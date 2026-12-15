@@ -35,7 +35,7 @@ src/palinsesto/
   domains/show_sheet.py  # Pure: a sent playlist's description and clock cover
   integrations/spotify.py  # Spotify accounts and Web API client
   integrations/musicbrainz.py, listenbrainz.py, wikidata.py  # Open sources, paced by pacing.py
-  models/                # SQLAlchemy tables: accounts, catalog, weeks, connections
+  models/                # SQLAlchemy tables: accounts, catalog, spin_sessions, connections
   repositories/desk.py   # Reads and catalog writes
   services/              # access (sessions, ownership), browser_auth, desk, spotify, sources
   routers/               # HTTP: browser_auth, desk, spotify, health

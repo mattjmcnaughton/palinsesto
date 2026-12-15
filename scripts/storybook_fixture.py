@@ -18,7 +18,6 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from palinsesto.copy_sessions import LANE, VERDICT
 from palinsesto.domains.rotation import Policy
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.catalog import album_artists, albums, artists, service_links
@@ -26,6 +25,23 @@ from palinsesto.models.producer import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.desk import load, view
+
+# The prototype seed still uses the radio names for lanes and verdicts.
+LANE = {
+    "current": "new_release",
+    "first": "first_play",
+    "gold": "favourite",
+    "recurrent": "kept_artist",
+    "pick": "pick",
+    "manual": "manual",
+}
+VERDICT = {
+    "heavy": "favourite",
+    "keep": "keep",
+    "neutral": "neutral",
+    "pulled": "not_for_me",
+    None: None,
+}
 
 
 def stable(kind: str, key: str):

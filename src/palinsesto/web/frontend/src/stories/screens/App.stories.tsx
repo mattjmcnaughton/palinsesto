@@ -3,7 +3,7 @@ import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react
 import { useState } from "react";
 import { routeTree } from "../../routeTree.gen";
 import { App } from "../../routes/__root";
-import { withQueries } from "../mocks/DeskDecorator";
+import { variants, withQueries } from "../mocks/DeskDecorator";
 import { mockApi, withToRate } from "../mocks/api";
 
 // The whole app as the browser sees it: the sign-in gate, then the screens.
@@ -26,5 +26,9 @@ export const ClickThrough: Story = {
   },
 };
 export const SignedOut: Story = { parameters: { msw: mockApi({ desk: "signed_out" }) } };
+const signedOut = variants(SignedOut);
+export const SignedOutDark: Story = signedOut.dark;
+export const SignedOutPhone: Story = signedOut.phone;
+export const SignedOutPhoneDark: Story = signedOut.phoneDark;
 export const Loading: Story = { parameters: { msw: mockApi({ desk: "loading" }) } };
 export const Failed: Story = { parameters: { msw: mockApi({ desk: "failed" }) } };

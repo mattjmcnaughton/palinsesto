@@ -67,7 +67,7 @@ function Gate({ children }: { children: React.ReactNode }) {
         <Logo />
         Palinsesto
       </h1>
-      <p className="dim">Sessions of whole albums, sent to Spotify.</p>
+      <p className="dim">Your album companion: discover more, play more.</p>
       <div className="gate-acts">{children}</div>
     </main>
   );

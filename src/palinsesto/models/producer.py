@@ -2,7 +2,7 @@
 
 Memories and conversations belong to a User; Picks and proposals to a
 Workspace, like every musical record. The owner's written guidance is the
-Workspace's `mix_settings` (daily mixes, migration 0002).
+Workspace's `mix_settings` column (Tune, migration 0002).
 """
 
 from sqlalchemy import (
@@ -20,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 
 from palinsesto.models.accounts import created_at, table
-from palinsesto.models.catalog import one_of
+from palinsesto.models.library import one_of
 
 # Who drafted a proposal or memory: the built-in Producer, or an outside agent.
 INTERFACES = ("producer", "mcp", "api")
@@ -45,10 +45,10 @@ proposals = table(
     "proposal",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False, index=True),
     Column("interface", String(20), nullable=False),
-    # The catalog tool and its validated input; applying validates it again.
+    # The tool and its validated input; applying validates it again.
     Column("tool", String(60), nullable=False),
     Column("input", JSONB, nullable=False),
-    # What the card shows, read from the catalog or Spotify when drafted.
+    # What the card shows, read from the Library or Spotify when drafted.
     Column("display", JSONB, nullable=False),
     Column("state", String(20), nullable=False, server_default="pending"),
     Column("error", String(60)),
@@ -117,8 +117,9 @@ model_keys = table(
     one_of("limit_reset", LIMIT_RESETS),
 )
 
-# The Monday prep sheet the Producer writes overnight, one per Workspace and week.
-# content: {currents, gold, anniversaries, picks, note}; built up while preparing.
+# The Monday Prep the Producer writes overnight, one per Workspace and week.
+# content: {currents, gold, anniversaries, picks, note}, the keys first stored;
+# built up while preparing.
 prep_sheets = table(
     "prep_sheet",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False),

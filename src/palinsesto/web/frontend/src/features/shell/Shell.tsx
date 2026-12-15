@@ -1,28 +1,28 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
-import { aircheck } from "../../lib/desk";
+import { toRate } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { AircheckView } from "../aircheck/AircheckView";
-import { LogBookView } from "../book/LogBookView";
 import { DiscoverView } from "../discover/DiscoverView";
+import { HistoryView } from "../history/HistoryView";
 import { LibraryView } from "../library/LibraryView";
 import { ProducerPanel } from "../producer/ProducerPanel";
 import { SessionView } from "../session/SessionView";
 import { SettingsView } from "../settings/SettingsView";
 
-export type Screen = "session" | "discover" | "book" | "library" | "settings" | "aircheck";
+export type Screen = "session" | "discover" | "history" | "library" | "settings";
 export const SCREENS: [Screen, string, string][] = [
   ["session", "Session", "#/"],
   ["discover", "Discover", "#/discover"],
-  ["book", "Log book", "#/book"],
+  ["history", "History", "#/history"],
   ["library", "Library", "#/library"],
   ["settings", "Settings", "#/settings"],
 ];
-/** Every address, including the aircheck, which the header lamp opens. */
-export const ROUTES: Screen[] = [...SCREENS.map(([s]) => s), "aircheck"];
+export const ROUTES: Screen[] = SCREENS.map(([s]) => s);
+/** Addresses from before History, so an old bookmark still lands on it. */
+export const MOVED: Record<string, Screen> = { book: "history", aircheck: "history" };
 
-/** The desk: header and the current screen. */
+/** The header and the current screen. */
 export function Shell({
   screen,
   albumId,
@@ -31,7 +31,7 @@ export function Shell({
   const { desk, toast, dismiss } = useStore();
   const connected = desk.spotify.state === "connected";
   const today = new Date().toLocaleDateString("sv-SE", { timeZone });
-  const air = aircheck(desk, today);
+  const unrated = toRate(desk, today).unrated;
 
   useEffect(() => {
     if (!toast) return;
@@ -71,7 +71,7 @@ export function Shell({
       className={
         screen === "session"
           ? "app page"
-          : screen === "aircheck" || screen === "discover"
+          : screen === "history" || screen === "discover"
             ? "app bare"
             : "app"
       }
@@ -85,27 +85,16 @@ export function Shell({
           {SCREENS.map(([s, label, href]) => (
             <a key={s} href={href} aria-current={screen === s ? "page" : undefined}>
               {label}
+              {s === "history" && unrated > 0 && (
+                <b title={`${unrated} ${unrated === 1 ? "album" : "albums"} to rate`}>{unrated}</b>
+              )}
             </a>
           ))}
         </nav>
         <div className="outs">
-          <a
-            href="#/aircheck"
-            className="air-lamp"
-            aria-current={screen === "aircheck" ? "page" : undefined}
-            title={
-              air.unrated
-                ? `${air.unrated} aired ${air.unrated === 1 ? "album" : "albums"} to rate`
-                : "Every aired album is rated"
-            }
-          >
-            <span className={`lamp ${air.unrated ? "amber" : "on"}`} />
-            <span className="air-label">Aircheck</span>
-            {air.unrated > 0 && <b>{air.unrated}</b>}
-          </a>
           <a href="#/settings">
             <span
-              className={`lamp${connected ? " on" : desk.spotify.state === "error" ? " air" : ""}`}
+              className={`lamp${connected ? " on" : desk.spotify.state === "error" ? " err" : ""}`}
             />
             <span className="out-label">{connected ? "Spotify connected" : "Connect Spotify"}</span>
           </a>
@@ -130,12 +119,10 @@ export function Shell({
         </div>
       </header>
 
-      {screen === "aircheck" ? (
-        <AircheckView today={today} />
-      ) : screen === "discover" ? (
+      {screen === "discover" ? (
         <DiscoverView />
-      ) : screen === "book" ? (
-        <LogBookView />
+      ) : screen === "history" ? (
+        <HistoryView today={today} />
       ) : screen === "library" ? (
         <LibraryView albumId={albumId} />
       ) : screen === "settings" ? (

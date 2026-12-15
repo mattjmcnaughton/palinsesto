@@ -1,4 +1,4 @@
-"""The Workspace's own catalog: artists, albums and their service links."""
+"""The Workspace's Library: artists, albums and their service links."""
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,8 +14,8 @@ from sqlalchemy import (
 
 from palinsesto.models.accounts import created_at, table
 
-# Where an album plays, plus MusicBrainz, the open database whose IDs link a
-# record to its genres (MusicBrainz), similar artists (ListenBrainz) and awards
+# Where an album plays, plus MusicBrainz, the open database whose IDs link an
+# album to its genres (MusicBrainz), similar artists (ListenBrainz) and awards
 # (Wikidata). A MusicBrainz album ref is a release group MBID.
 SERVICES = ("spotify", "apple", "tidal", "bandcamp", "musicbrainz")
 MATCHED_BY = ("import", "upc", "search", "manual")
@@ -45,8 +45,8 @@ albums = table(
     Column("upc", String(20)),
     Column("image_url", String(500)),
     Column("note", Text, nullable=False, server_default=""),
-    # Kicked out of the crate on kicked_on, back on kicked_until; no
-    # kicked_until means for good. The album stays in the catalog, so a sync
+    # Kicked out on kicked_on, back on kicked_until; no
+    # kicked_until means for good. The album stays in the Library, so a sync
     # finds it by its link and never brings it in again.
     Column("kicked_on", Date),
     Column("kicked_until", Date),
@@ -64,8 +64,8 @@ album_artists = table(
     Column("position", Integer, nullable=False),
     UniqueConstraint("album_id", "artist_id"),
 )
-# A service link is a child of a catalog record. Weeks and verdicts point at
-# catalog records, never at a service's identifier.
+# A service link is a child of a Library record. Sessions and verdicts point at
+# Library records, never at a service's identifier.
 service_links = table(
     "service_link",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False),

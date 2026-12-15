@@ -3,7 +3,7 @@ import { type TrailRun, following } from "../../lib/desk";
 import type { Proposal } from "../../lib/producer";
 import { deskKey, useStore } from "../../lib/store";
 
-/** Where a drafted Pick came from, shown before its reason. */
+/** Where a proposed Pick came from, shown before its reason. */
 const SOURCE: Record<string, string> = {
   label: "Label trail",
   player: "Personnel trail",
@@ -20,7 +20,7 @@ export const sourceOf = (p: Proposal) => SOURCE[p.trail ?? p.interface] ?? "Prop
 export function trailSummary(run: TrailRun | null): string | null {
   if (!run) return null;
   const { followed = 0, drafted = 0 } = run.counts;
-  const did = `${drafted} ${drafted === 1 ? "proposal" : "proposals"} drafted from ${followed} Favourite ${
+  const did = `${drafted} ${drafted === 1 ? "proposal" : "proposals"} from ${followed} Favourite ${
     followed === 1 ? "album" : "albums"
   }`;
   switch (run.state) {
@@ -28,17 +28,17 @@ export function trailSummary(run: TrailRun | null): string | null {
     case "running":
       return followed ? `Following trails: ${did} so far.` : "Following trails.";
     case "succeeded":
-      return followed ? `${did}.` : "No new trails. Mark albums Favourite in the aircheck first.";
+      return followed ? `${did}.` : "No new trails. Rate albums Favourite in History first.";
     case "cancelled":
-      return "Stopped. Picks already drafted stay.";
+      return "Stopped. Proposed Picks stay.";
     case "failed":
       if (run.error_code?.endsWith("_busy"))
-        return "MusicBrainz stayed busy. Follow again later; drafted Picks stay.";
-      return "Stopped by an error. Follow again later; drafted Picks stay.";
+        return "MusicBrainz stayed busy. Follow again later; proposed Picks stay.";
+      return "Stopped by an error. Follow again later; proposed Picks stay.";
   }
 }
 
-/** The Picks lane's drafted Picks: apply or dismiss each, and follow new trails. */
+/** The Picks lane's proposed Picks: apply or dismiss each, and follow new trails. */
 export function Proposed() {
   const { desk, act, call, busy, say, workspaceId } = useStore();
   const client = useQueryClient();
@@ -107,11 +107,11 @@ export function Proposed() {
                     "POST",
                     `/producer/proposals/${p.id}/apply`,
                     undefined,
-                    p.albums ? `${p.title} is on the log.` : `${p.title} is a Pick.`,
+                    p.albums ? `${p.title} is in the lineup.` : `${p.title} is a Pick.`,
                   )
                 }
               >
-                {p.albums ? "Put on the log" : "Apply"}
+                {p.albums ? "Add to lineup" : "Apply"}
               </button>
               <button
                 type="button"

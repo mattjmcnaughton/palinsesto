@@ -1,4 +1,4 @@
-"""The desk API: one Workspace's catalog, spin sessions, entries, verdicts and policy.
+"""The desk API: one Workspace's Library, spin sessions, entries, verdicts and rules.
 
 Every write returns the whole desk, the same shape GET returns.
 """
@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from palinsesto.db import async_session
-from palinsesto.domains.rotation import Policy
+from palinsesto.domains.candidates import Rules
 from palinsesto.dtos.desk import (
     AlbumInput,
     AlbumRef,
@@ -18,14 +18,14 @@ from palinsesto.dtos.desk import (
     FinalInput,
     KickInput,
     LineupInput,
-    MixSettingsInput,
     MoveInput,
     OrderInput,
     PlaylistNamesInput,
-    PolicyInput,
     RefineInput,
+    RulesInput,
     SequenceInput,
     SkipInput,
+    TuneInput,
 )
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.services import desk, refine, sequence
@@ -38,12 +38,10 @@ async def read_desk(workspace_id: UUID, session: Session, token: Token):
     return await desk.read(session, token, workspace_id)
 
 
-@router.put("/mix-settings")
-async def mix_settings(
-    workspace_id: UUID, body: MixSettingsInput, session: Session, token: Token
-):
+@router.put("/tune")
+async def tune(workspace_id: UUID, body: TuneInput, session: Session, token: Token):
     return await desk.write(
-        session, token, workspace_id, desk.save_mix_settings(body.model_dump())
+        session, token, workspace_id, desk.save_tune(body.model_dump())
     )
 
 
@@ -117,7 +115,7 @@ async def order(workspace_id: UUID, body: OrderInput, session: Session, token: T
 async def draft_sequence(
     workspace_id: UUID, body: SequenceInput, request: Request, token: Token
 ):
-    """Draft an air order for these albums. Writes nothing; PUT the order to apply."""
+    """Draft an order for these albums. Writes nothing; PUT the order to apply."""
     state = request.app.state
     return await sequence.draft(
         getattr(state, "sessions", async_session),
@@ -168,7 +166,7 @@ async def skip(workspace_id: UUID, body: SkipInput, session: Session, token: Tok
 
 @router.post("/spin-session/next")
 async def start_next(workspace_id: UUID, session: Session, token: Token):
-    """Close the session on the desk and start the next one."""
+    """Close the open session and start the next one."""
     return await desk.write(session, token, workspace_id, desk.start_next())
 
 
@@ -243,7 +241,7 @@ async def remove_pick(
     return await desk.write(session, token, workspace_id, desk.remove_pick(album_id))
 
 
-@router.put("/policy")
-async def policy(workspace_id: UUID, body: PolicyInput, session: Session, token: Token):
-    change = desk.set_policy(Policy(**body.model_dump()))
+@router.put("/rules")
+async def rules(workspace_id: UUID, body: RulesInput, session: Session, token: Token):
+    change = desk.set_rules(Rules(**body.model_dump()))
     return await desk.write(session, token, workspace_id, change)

@@ -1,6 +1,6 @@
 /**
  * One set of MSW handlers for every story. The desk fixture (desk.json) was read
- * from the real backend by `just storybook-fixture`, so its candidates and policy
+ * from the real backend by `just storybook-fixture`, so its candidates and rule
  * checks are the engine's own. A story picks a state, or edits the desk:
  *
  *   parameters: { msw: mockApi() }                          // the demo desk
@@ -72,7 +72,7 @@ export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
 export const demoDesk = fixture as unknown as Desk;
 export const session = {
   user: { id: "7f0c2a52-0000-4000-8000-000000000002" },
-  workspace: { id: WORKSPACE, name: "My desk", time_zone: "America/New_York" },
+  workspace: { id: WORKSPACE, name: "My library", time_zone: "America/New_York" },
   csrf_token: "synthetic-storybook-csrf",
 };
 export const setup = {
@@ -122,7 +122,7 @@ const SEARCH = [
     released: "2026-11-13",
     tracks: 9,
     image_url: null,
-    in_catalog: false,
+    in_library: false,
   },
   {
     ref: "spotify:album:4synthetic0000000000ab",
@@ -131,7 +131,7 @@ const SEARCH = [
     released: "2021-03-05",
     tracks: 11,
     image_url: null,
-    in_catalog: false,
+    in_library: false,
   },
 ];
 
@@ -166,7 +166,7 @@ export const producer: Overview = {
   memories: [
     {
       id: "7f0c2a52-0000-4000-8000-0000000000m1",
-      text: "Likes one long ambient record to close the week.",
+      text: "Likes one long ambient album to close the week.",
       state: "proposed",
       interface: "producer",
       created_at: "2026-12-12T21:04:00+00:00",
@@ -182,7 +182,7 @@ export const producer: Overview = {
 };
 
 const albums = Object.values(demoDesk.albums);
-/** Monday's prep sheet, ready, with the Pick above among its drafts. */
+/** Monday's prep, ready, with the Pick above among its drafts. */
 export const prepSheet: Prep = {
   prep_hour: 3,
   run: { state: "succeeded", error_code: null },
@@ -192,7 +192,7 @@ export const prepSheet: Prep = {
     week: 51,
     state: "ready",
     error: null,
-    note: "A strong week for long records: two returning favourites and a new album from an artist you keep. The brief points late and quiet.",
+    note: "A strong week for long albums: two returning favourites and a new album from an artist you keep. The brief points late and quiet.",
     picks: [
       {
         proposal_id: "7f0c2a52-0000-4000-8000-0000000000p1",
@@ -209,7 +209,7 @@ export const prepSheet: Prep = {
         state: "applied",
       },
     ],
-    currents: [
+    new_releases: [
       {
         mbid: "00000000-0000-4000-8000-00000000c001",
         title: "Harbour Lights",
@@ -224,10 +224,10 @@ export const prepSheet: Prep = {
         first_release: "2026-11-27",
       },
     ],
-    gold: [
+    favourites: [
       {
         album_id: albums[3].id,
-        reason: "Favourite on Mon 2 Nov. Off the log 6 weeks.",
+        reason: "Favourite on Mon 2 Nov. Last played 6 weeks ago.",
         back_this_week: true,
       },
     ],
@@ -247,7 +247,7 @@ export const conversation: Message[] = [
   {
     role: "producer",
     content:
-      "From your Library, **Promises** fits the late slot you keep for quiet records. I drafted it as a Pick, and noted that you like to close the week with something long.",
+      "From your Library, **Promises** fits the late slot you keep for quiet albums. I proposed it as a Pick, and noted that you like to close the week with something long.",
     cards: [
       { kind: "proposal", ...producer.proposals[0] },
       { kind: "memory", ...producer.memories[0] },
@@ -295,7 +295,7 @@ export const discover: Discover = {
       "Odile Marchetti",
       "Lanterns for the Ferry",
       "jazz",
-      "Synthetic Review calls it spiritual jazz with strings, like Paper Harbour, which you marked Heavy in week 44.",
+      "Synthetic Review calls it spiritual jazz with strings, like Paper Harbour, which you marked Favourite in week 44.",
       "Synthetic Review",
       "https://reviews.example/lanterns",
     ),
@@ -304,7 +304,7 @@ export const discover: Discover = {
       "Kofi Ashdown",
       "Harmattan Tapes",
       "afrobeat",
-      "ListenBrainz listeners play Kofi Ashdown alongside Calder Moss, whom you kept in rotation in week 47.",
+      "ListenBrainz listeners play Kofi Ashdown alongside Calder Moss, whom you kept in week 47.",
       "ListenBrainz",
       "https://listenbrainz.org/artist/00000000-0000-4000-8000-000000000001/",
     ),
@@ -474,7 +474,7 @@ export function withSync(sync: Partial<SyncRun> & Pick<SyncRun, "state">): Desk 
 
 /** The demo desk after MusicBrainz tagging: the open week's first albums get
  *  genres beyond the original seven, and a few others are still Unsorted. */
-/** Drafted Picks in the Picks lane: three from Trails, one from the Producer. */
+/** Proposed Picks in the Picks lane: three from Trails, one from the Producer. */
 export function withTrailPicks(): Desk {
   const at = "2026-12-14T09:00:00Z";
   const base = {
@@ -508,7 +508,7 @@ export function withTrailPicks(): Desk {
         artists: [],
         year: null,
         reason:
-          "An Impulse! block: Jewels of Thought, which you marked Heavy in week 47, with Karma (1969) from the same label in the same years.",
+          "An Impulse! block: Jewels of Thought, which you marked Favourite in week 47, with Karma (1969) from the same label in the same years.",
         albums: [
           {
             album_id: "c7ea30b9-a895-514a-92c7-487bb05f28ef",
@@ -540,7 +540,7 @@ export function withTrailPicks(): Desk {
         artists: ["Television"],
         year: 1977,
         reason:
-          "Led by Tom Verlaine, who played guitar on Marquee Moon, which you marked Heavy in week 46.",
+          "Led by Tom Verlaine, who played guitar on Marquee Moon, which you marked Favourite in week 46.",
       },
       {
         ...base,
@@ -554,7 +554,7 @@ export function withTrailPicks(): Desk {
         artists: ["Cleo Sol"],
         year: 2021,
         reason:
-          "Cleo Sol is played in the same listening sessions as Little Simz (ListenBrainz). You marked Little Simz's Lotus Heavy in week 45.",
+          "Cleo Sol is played in the same listening sessions as Little Simz (ListenBrainz). You marked Little Simz's Lotus Favourite in week 45.",
       },
       {
         ...base,
@@ -664,9 +664,9 @@ const sent = (day: string, album_ids: string[]) => ({
   left_out: 0,
 });
 
-/** The demo desk with two sessions sent this week, waiting on their aircheck
- *  after the latest closed week. `rated` gives every aired album a verdict. */
-export function withAircheck(rated = false): Desk {
+/** The demo desk with two sessions sent this week, waiting to be rated
+ *  after the latest closed one. `rated` gives every played album a verdict. */
+export function withToRate(rated = false): Desk {
   const ids = Object.keys(demoDesk.albums);
   const verdicts = ["favourite", "keep", "neutral", "not_for_me"] as const;
   const closed = (day: string, albums: string[], marked: number): Spin => ({
@@ -705,7 +705,7 @@ export function withAircheck(rated = false): Desk {
 }
 
 /** A generated lineup on today's session with an opener pinned and three jazz
- *  albums in a row, so the run lamp is red. Flow checks come from the server;
+ *  albums in a row, so the run check fails. Order checks come from the server;
  *  these are typed in. */
 export function withLineup(): Desk {
   const albums = Object.values(demoDesk.albums);
@@ -728,19 +728,19 @@ export function withLineup(): Desk {
   }));
   return {
     ...desk,
-    flow: [
+    order_checks: [
       { id: "run", label: "No more than 2 of a genre in a row", ok: false, value: "Jazz, 2 to 4" },
-      { id: "opener", label: "Opener airs first", ok: true, value: demoDesk.albums[ids[0]].title },
-      { id: "closer", label: "Closer airs last", ok: false, value: "Not set" },
+      { id: "opener", label: "Opener plays first", ok: true, value: demoDesk.albums[ids[0]].title },
+      { id: "closer", label: "Closer plays last", ok: false, value: "Not set" },
     ],
   };
 }
 
-/** withLineup finalized: the show sheet with Reopen and Send. */
+/** withLineup finalized: the playlist with Reopen and Send. */
 export const withFinalized = (): Desk =>
   withOpenSession((s) => ({ ...s, finalized: true }), withLineup());
 
-/** withFinalized after Send: on air, with Start next session. */
+/** withFinalized after Send: sent, with Start next session. */
 export const withSent = (): Desk =>
   withOpenSession(
     (s) => ({
@@ -758,16 +758,16 @@ const SEGUES = [
   "A deliberate lift: brighter tempo after the slow opener.",
   "Same label and era; the horns carry straight across.",
   "Drops the energy for a breather before the peak.",
-  "The peak of the show: the most driving record here.",
+  "The peak of the show: the most driving album here.",
   "Eases down with warm, unhurried grooves.",
-  "Lands the night on its quietest, longest record.",
+  "Lands the night on its quietest, longest album.",
 ];
 
 /** What Sequence answers for the open session: its lineup reversed, with
  *  synthetic segues and energy, as the Producer would draft it. */
 export function sequenceDraft(): SequenceDraft {
-  const week = openSession(withLineup());
-  const ids = week.entries.map((e) => e.album_id).reverse();
+  const open = openSession(withLineup());
+  const ids = open.entries.map((e) => e.album_id).reverse();
   return {
     source: "producer",
     note: null,
@@ -778,12 +778,12 @@ export function sequenceDraft(): SequenceDraft {
     })),
     opener: ids[0],
     closer: ids[ids.length - 1],
-    flow: [
+    order_checks: [
       { id: "run", label: "No more than 2 of a genre in a row", ok: true, value: "" },
-      { id: "opener", label: "Opener airs first", ok: true, value: demoDesk.albums[ids[0]].title },
+      { id: "opener", label: "Opener plays first", ok: true, value: demoDesk.albums[ids[0]].title },
       {
         id: "closer",
-        label: "Closer airs last",
+        label: "Closer plays last",
         ok: true,
         value: demoDesk.albums[ids[ids.length - 1]].title,
       },
@@ -791,7 +791,7 @@ export function sequenceDraft(): SequenceDraft {
   };
 }
 /** A Refine conversation on withLineup's lineup, as the server keeps it:
- *  a revision (the middle jazz album out, one from the crate in, the last
+ *  a revision (the middle jazz album out, one from the Library in, the last
  *  album moved up), then a question answered without changes. `pending`
  *  leaves a last question the Producer is still answering. */
 export function refineTalk(pending = false): RefineConversation {
@@ -817,7 +817,7 @@ export function refineTalk(pending = false): RefineConversation {
     turn(
       2,
       "producer",
-      "I took one jazz record out and lifted the middle, keeping to your older-leaning Tune.",
+      "I took one jazz album out and lifted the middle, keeping to your older-leaning Tune.",
       {
         ...revision,
         changes: [
@@ -825,7 +825,7 @@ export function refineTalk(pending = false): RefineConversation {
           ...(extra
             ? [{ album_id: extra.id, change: "added" as const, why: "Breaks the jazz run." }]
             : []),
-          { album_id: ids[2], change: "removed", why: "Third jazz record in a row." },
+          { album_id: ids[2], change: "removed", why: "Third jazz album in a row." },
         ],
       },
     ),
@@ -848,14 +848,14 @@ export function refineTalk(pending = false): RefineConversation {
     });
   return { turns };
 }
-/** The demo desk's ratings book with an artist and a genre wearing out, so
+/** The demo desk's Stats with an artist and a genre wearing out, so
  *  every section of the report has rows. */
-export function withWornRatings(): Desk {
+export function withWornStats(): Desk {
   const [artist] = Object.values(demoDesk.artists);
   return {
     ...demoDesk,
-    ratings: {
-      ...demoDesk.ratings,
+    stats: {
+      ...demoDesk.stats,
       worn_artists: [
         { id: artist.id, name: artist.name, plays: 4, verdicts: ["favourite", "keep", "neutral"] },
       ],

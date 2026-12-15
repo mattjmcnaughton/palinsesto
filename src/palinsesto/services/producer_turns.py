@@ -41,7 +41,7 @@ from palinsesto.agents.producer import (
     ToolSpec,
     build_producer,
 )
-from palinsesto.domains.rotation import short_date
+from palinsesto.domains.candidates import short_date
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import producer as repo
 from palinsesto.services import model_keys
@@ -62,7 +62,7 @@ from palinsesto.services.producer import (
     memory_view,
     proposal_view,
 )
-from palinsesto.services.tools import CATALOG, ToolContext, call, mix_settings
+from palinsesto.services.tools import CATALOG, ToolContext, call, tune
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 log = structlog.get_logger(__name__)
@@ -88,7 +88,7 @@ def specs() -> list[ToolSpec]:
 
 
 def session_label(on_desk, today) -> str:
-    """The session on the desk as the Producer reads it: "Week 50" for one
+    """The open session as the Producer reads it: "Week 50" for one
     copied from a week, else its day, such as "Monday 14 Dec"."""
     day = on_desk["starts_on"] if on_desk else today
     return (on_desk and on_desk["name"]) or f"{day:%A} {short_date(day)}"
@@ -186,7 +186,7 @@ class ProducerTurns:
                 if row
                 else []
             )
-            mix = await mix_settings(session, workspace["id"])
+            tuned = await tune(session, workspace["id"])
             kept = await repo.memories_of(session, actor.user_id, ("kept",))
             on_desk = await desk_repo.open_session(session, workspace["id"])
         try:
@@ -215,9 +215,9 @@ class ProducerTurns:
                 "workspace_name": workspace["name"],
                 "today": today,
                 "session": session_label(on_desk, today),
-                "guidance": mix.pop("guidance", ""),
+                "guidance": tuned.pop("guidance", ""),
                 "brief": on_desk["brief"] if on_desk else "",
-                "sliders": mix,
+                "tune": tuned,
                 "memories": tuple(m["text"] for m in kept),
                 "web_tools": bool(self.config.producer_web_tools),
             },

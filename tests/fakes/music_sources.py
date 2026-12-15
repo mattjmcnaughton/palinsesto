@@ -6,7 +6,7 @@ for Wikidata. Response shapes follow the real services. Every album, artist
 and award here is invented, and the albums match tests/fakes/spotify_server.py.
 
 Every release has one 40-minute track. Searches by artist ID (`arid:`)
-return every album by those artists, paged, for the prep sheet's Currents
+return every album by those artists, paged, for Prep's new release
 scan. `released` sets an album's first-release date (default 2020-01-01);
 `extra` adds release groups in the GROUPS shape.
 

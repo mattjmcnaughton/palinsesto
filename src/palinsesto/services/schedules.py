@@ -2,7 +2,7 @@
 
 After Accanto's scheduled tick (TDD 11): the scheduler only *starts* job runs,
 and the in-process runner advances them under its one concurrency bound. It
-also queues the Monday prep sheet (services/prep.py). Each check claims a
+also queues the Monday Prep (services/prep.py). Each check claims a
 due date with one conditional update on `schedule.last_run_on`, so a date runs
 at most once, across overlapping checks and processes. A date missed while
 the app was down is not made up.
@@ -10,12 +10,12 @@ the app was down is not made up.
 - library_sync and genre_tagging queue their existing job, as the owner's
   button does, with the Workspace owner as the run's user and no credential.
 - the New session schedule (kind "daily_mix") has two times on its days. At
-  `at` it queues MIX_KIND, one step: put that day's session on the desk
+  `at` it queues GENERATE_KIND, one step: open that day's session
   (closing the one before it, if it has albums) and Generate it from Tune
-  (domains/auto_mix.py), keeping albums the owner already put on it. At
+  (domains/generate.py), keeping albums the owner already put on it. At
   `send_at`, if set, it queues SEND_KIND: Sequence the session (the
-  Producer on the owner's own key, one short request, or the rules without
-  one; an order the owner finalized stands), finalize it and send it to
+  Producer on the owner's own key, one short request, or a plain draft
+  without one; an order the owner finalized stands), finalize it and send it to
   Spotify, generating it first if it has no albums. Each time claims its own
   date (`last_run_on`, `last_sent_on`). A session the owner already
   finalized is kept from Generate, and one already sent from Send.
@@ -29,7 +29,7 @@ import structlog
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from palinsesto.domains import flow
+from palinsesto.domains import order as ordering
 from palinsesto.domains import schedules as cadence
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.schedules import schedules
@@ -48,7 +48,7 @@ from palinsesto.services.spotify import SYNC_KIND, connection_of, needs_reconnec
 
 log = structlog.get_logger(__name__)
 
-MIX_KIND = "scheduled_mix"
+GENERATE_KIND = "scheduled_mix"
 SEND_KIND = "scheduled_send"
 CHECK_EVERY = 60
 # What a new schedule shows before the owner saves one: off.
@@ -60,7 +60,7 @@ DEFAULTS = {
 JOB_OF = {
     "library_sync": SYNC_KIND,
     "genre_tagging": TAG_KIND,
-    cadence.NEW_SESSION: MIX_KIND,
+    cadence.NEW_SESSION: GENERATE_KIND,
 }
 NEEDS_SPOTIFY = ("library_sync",)
 
@@ -119,7 +119,7 @@ async def spotify_blocker(session, workspace_id: int) -> str | None:
 
 
 class Schedules:
-    """One per app: the scheduler loop, the mix step and the settings reads."""
+    """One per app: the scheduler loop, the Generate step and the settings reads."""
 
     def __init__(self, sessions, config, spotify, prep, sequence_model=lambda: None):
         # spotify, prep and sequence_model: factories, read per use so tests swap them.
@@ -260,7 +260,7 @@ class Schedules:
         return int(blocker is None)
 
     async def every_minute(self, wake) -> None:
-        """The lifespan's scheduler loop: due schedules and Monday's prep sheet."""
+        """The lifespan's scheduler loop: due schedules and Monday's Prep."""
         while True:
             now = datetime.now(UTC)
             for name, check in (
@@ -277,7 +277,7 @@ class Schedules:
 
     # --- the scheduled session ----------------------------------------------------
 
-    def mix_step(self):
+    def generate_step(self):
         return self._step(self._create)
 
     def send_step(self):
@@ -334,7 +334,7 @@ class Schedules:
         )
 
     async def _on_desk(self, session, workspace, day: date, kept) -> bool:
-        """Put `day`'s session on the desk and Generate it if it has no albums.
+        """Open `day`'s session and Generate it if it has no albums.
         Returns False, changing nothing, when `kept(session row)` says the owner
         already moved past it."""
         await desk_service.ensure_open_session(session, workspace)
@@ -410,19 +410,19 @@ class Schedules:
         if not ready:
             await self._finish(workspace_id, "kept", None, day=day.isoformat())
             return Step({"kept": 1}, True)
-        desk = desk_service.domain(data, desk_service.policy_of(workspace["policy"]))
+        desk = desk_service.domain(data, desk_service.rules_of(workspace["policy"]))
         current = data["spin_sessions"][-1]
         ids = [e["album_id"] for e in current["entries"]]
         note, opener, closer = "kept", None, None
         if not current["finalized"]:
             # A session the owner finalized keeps their order.
             order = [desk.albums[i] for i in ids]
-            opener = flow.pinned(order, current["opener"])
-            closer = flow.pinned(order, current["closer"])
+            opener = ordering.pinned(order, current["opener"])
+            closer = ordering.pinned(order, current["closer"])
             if opener and opener == closer:
                 closer = None
             feature = {e["album_id"]: e["feature"] for e in current["entries"]}
-            order = [a for unit in flow.units(order, feature) for a in unit]
+            order = [a for unit in ordering.units(order, feature) for a in unit]
             steps, note = await sequencing.sequence(
                 order, desk.artists, opener, closer, feature, key, self.config,
                 self.sequence_model(),

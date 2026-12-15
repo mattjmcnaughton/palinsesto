@@ -1,9 +1,9 @@
-"""The ratings book on small hand-built desks."""
+"""Stats on small hand-built desks."""
 
-from palinsesto.domains import ratings
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
+from palinsesto.domains import stats
 
-from .test_rotation import album, on, week
+from .test_candidates import album, on, week
 
 
 def make(albums, past=(), current=()):
@@ -11,7 +11,7 @@ def make(albums, past=(), current=()):
         artists={a.artist_ids[0]: a.artist_ids[0].upper() for a in albums},
         albums={a.id: a for a in albums},
         sessions=(*past, week(0, current, closed=False)),
-        policy=r.Policy(),
+        rules=r.Rules(),
     )
 
 
@@ -26,12 +26,12 @@ def test_lane_verdicts_cover_the_sessions_of_twelve_weeks():
         week(12, [e("b", "favourite"), e("c", "keep", lane="favourite")]),
         week(1, [e("d", "not_for_me"), e("e")]),
         week(2, [e("h", "neutral")]),
-        # A session copied from a daily mix: its albums have no lane.
+        # A session copied from before spin sessions: its albums have no lane.
         on(2, *(e(x, v, lane="manual") for x, v in (("f", "keep"), ("g", None)))),
         on(2, e("i", "neutral", lane="manual")),
     ]
-    book = ratings.book(make(albums, past))
-    lanes = {row.lane: row for row in book.lanes}
+    found = stats.stats(make(albums, past))
+    lanes = {row.lane: row for row in found.lanes}
     assert set(lanes) == {"first_play", "favourite", "manual"}
     first = lanes["first_play"]
     assert (
@@ -45,7 +45,7 @@ def test_lane_verdicts_cover_the_sessions_of_twelve_weeks():
     manual = lanes["manual"]
     assert (manual.plays, manual.keep, manual.neutral, manual.unrated) == (3, 1, 1, 1)
     # Neutral counts as rated.
-    assert (book.closed_sessions, book.aired, book.rated) == (5, 8, 6)
+    assert (found.closed_sessions, found.played, found.rated) == (5, 8, 6)
 
 
 def test_an_artist_wears_out_when_a_later_verdict_falls():
@@ -69,10 +69,10 @@ def test_an_artist_wears_out_when_a_later_verdict_falls():
                 e("z1", "not_for_me"),
             ],
         ),
-        # w and x fall back from heavy; y keeps rising; z has only two plays.
+        # w and x fall back from favourite; y keeps rising; z has only two plays.
         week(3, [e("w2", "neutral"), e("x2", "keep"), e("y2", "favourite")]),
     ]
-    worn = ratings.book(make(albums, past)).worn_artists
+    worn = stats.stats(make(albums, past)).worn_artists
     assert [(a.id, a.plays, a.verdicts) for a in worn] == [
         ("w", 3, ("favourite", "neutral", "neutral")),
         ("x", 3, ("favourite", "keep", "keep")),
@@ -94,20 +94,20 @@ def test_a_genre_wears_out_when_its_keep_share_falls_between_halves():
         week(2, [e("j3", "not_for_me"), e("j4", "keep"), e("j5", "not_for_me")]),
         week(2, [e("r3", "keep"), e("r4", "not_for_me"), e("r5", "keep")]),
     ]
-    worn = ratings.book(make(albums, past)).worn_genres
+    worn = stats.stats(make(albums, past)).worn_genres
     assert [(g.genre, g.before, g.after) for g in worn] == [("jazz", 100, 33)]
 
 
-def test_gold_due_back_lists_heavy_albums_near_the_end_of_their_cooldown():
-    albums = [album(x, x) for x in ("due", "soon", "far", "playing", "relogged")]
+def test_favourites_due_lists_favourite_albums_near_the_end_of_their_cooldown():
+    albums = [album(x, x) for x in ("due", "soon", "far", "playing", "replayed")]
     past = [
-        week(8, [e("due", "favourite"), e("relogged", "favourite")]),
-        week(3, [e("soon", "favourite"), e("relogged")]),
+        week(8, [e("due", "favourite"), e("replayed", "favourite")]),
+        week(3, [e("soon", "favourite"), e("replayed")]),
         week(1, [e("far", "favourite")]),
         week(7, [e("playing", "favourite")]),
     ]
     desk = make(albums, sorted(past, key=lambda w: w.starts_on), [e("playing")])
-    due = ratings.book(desk).gold_due
+    due = stats.stats(desk).favourites_due
     # Cooldown 6: "due" is 2 weeks past it, "soon" 3 weeks short, "far" 5 short.
     assert [(g.album_id, g.off, g.due_in) for g in due] == [
         ("due", 8, -2),
@@ -115,13 +115,13 @@ def test_gold_due_back_lists_heavy_albums_near_the_end_of_their_cooldown():
     ]
 
 
-def test_policy_rows_count_the_sessions_each_rule_held():
+def test_rule_rows_count_the_sessions_each_rule_held():
     a, b, c = (album(x, x, seconds=5 * 3600) for x in "abc")
     past = [
         week(2, [e("a", lane="new_release"), e("b", lane="favourite")]),
         week(1, [e("c", lane="first_play")]),
     ]
-    rows = {row.id: row for row in ratings.book(make([a, b, c], past)).policy}
+    rows = {row.id: row for row in stats.stats(make([a, b, c], past)).rules}
     assert (
         rows["favourite"].met,
         rows["favourite"].sessions,

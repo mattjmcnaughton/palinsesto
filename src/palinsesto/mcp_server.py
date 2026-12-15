@@ -25,17 +25,16 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 PATH = "/mcp"
 
 INSTRUCTIONS = """\
-Palinsesto is a radio programmer's desk: the owner plans a weekly mix of \
-whole albums, 4 to 8 hours long, from their Library. These tools read the \
-desk, the Library and the owner's taste, and propose changes for the person \
-who connected you with an API key.
+Palinsesto plans sessions of whole albums and sends each to Spotify as a \
+playlist. These tools read the open session, the Library and the owner's \
+taste, and propose changes for the person who connected you with an API key.
 
-- read_taste first when picking music: it has the owner's guidance, sliders, \
-approved memories, and facts from the log book (heavy rotation, kept and \
-pulled artists).
-- propose_pick, propose_genre and propose_memory change nothing. Each drafts \
-a proposal the owner applies or dismisses in Palinsesto. Say so; never claim \
-you added or remembered anything.
+- read_taste first when picking music: it has the owner's guidance, Tune \
+settings, approved memories, and facts from the history (favourites, kept \
+artists and Not for me artists).
+- propose_pick, propose_feature, propose_genre and propose_memory change \
+nothing. Each drafts a proposal the owner applies or dismisses in Palinsesto. \
+Say so; never claim you added or remembered anything.
 - Every Pick's reason names its source and why it fits, in one sentence.
 - Match albums from a page or list with match_albums (or search_spotify) and \
 pass the album_id or spotify_ref it returns.
@@ -83,7 +82,14 @@ def create_mcp_app(sessions_factory, spotify_factory, sources_factory) -> Any:
     from palinsesto.models.accounts import workspaces
     from palinsesto.services import api_keys
     from palinsesto.services.access import AuthenticatedActor, RejectionError
-    from palinsesto.services.tools import CATALOG, CatalogTool, ToolContext, call
+    from palinsesto.services.tools import (
+        CATALOG,
+        RENAMED,
+        RENAMED_UNTIL,
+        CatalogTool,
+        ToolContext,
+        call,
+    )
 
     class KeyVerifier(TokenVerifier):
         async def verify_token(self, token: str) -> AccessToken | None:
@@ -141,12 +147,22 @@ def create_mcp_app(sessions_factory, spotify_factory, sources_factory) -> Any:
         mask_error_details=True,
         instructions=INSTRUCTIONS,
     )
-    for spec in CATALOG.values():
+    listed = [(spec.name, spec.description, spec) for spec in CATALOG.values()]
+    # Old names stay listed until RENAMED_UNTIL, pointing at the new ones.
+    listed += [
+        (
+            old,
+            f"Renamed to {new}; call that instead. Answers until {RENAMED_UNTIL}.",
+            CATALOG[new],
+        )
+        for old, new in RENAMED.items()
+    ]
+    for name, description, spec in listed:
         schema = spec.input.model_json_schema()
         server.add_tool(
             CatalogMCPTool(
-                name=spec.name,
-                description=spec.description
+                name=name,
+                description=description
                 + (" Drafts a proposal the owner applies." if spec.writes else ""),
                 parameters={**schema, "type": "object", "additionalProperties": False},
                 annotations=ToolAnnotations(

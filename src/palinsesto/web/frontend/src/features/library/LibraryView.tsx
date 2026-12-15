@@ -18,7 +18,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { KickDialog, kickedFor, useBringBack } from "../crate/Kick";
+import { KickDialog, kickedFor, useBringBack } from "./Kick";
 
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
 const ROW = 56;
@@ -27,13 +27,13 @@ export function LibraryView({ albumId }: { albumId?: string }) {
   const { desk } = useStore();
   const [q, setQ] = useState("");
   const [kickedOnly, setKickedOnly] = useState(false);
-  const catalog = Object.values(desk.albums).sort(
+  const library = Object.values(desk.albums).sort(
     (a, b) =>
       artistNames(desk, a).localeCompare(artistNames(desk, b)) ||
       a.released.localeCompare(b.released),
   );
-  const kicked = catalog.filter((a) => a.kicked);
-  const all = kickedOnly ? kicked : catalog;
+  const kicked = library.filter((a) => a.kicked);
+  const all = kickedOnly ? kicked : library;
   const list = q
     ? all.filter((a) =>
         `${artistNames(desk, a)} ${a.title} ${a.label ?? ""} ${genreName(a.genre)}`
@@ -48,7 +48,7 @@ export function LibraryView({ albumId }: { albumId?: string }) {
       <section className="pane">
         <div className="ph">
           <h2>Library</h2>
-          <span>{catalog.length} albums in your catalog</span>
+          <span>{library.length} albums</span>
         </div>
         <div className="filter">
           <input
@@ -86,27 +86,27 @@ export function LibraryView({ albumId }: { albumId?: string }) {
         {!list.length && (
           <p className="lane-empty">
             {q
-              ? `Nothing in your catalog matches “${q}”.`
+              ? `Nothing matches “${q}”.`
               : kickedOnly
                 ? "Nothing is kicked out."
-                : "Your catalog is empty. Connect Spotify in Settings and sync."}
+                : "Your Library is empty. Connect Spotify in Settings and sync."}
           </p>
         )}
       </section>
-      <section className="pane">{a && <AlbumRecord album={a} key={a.id} />}</section>
+      <section className="pane">{a && <AlbumPage album={a} key={a.id} />}</section>
     </main>
   );
 }
 
-/** An album's catalog record, with the outputs (service links) patched to it. */
-export function AlbumRecord({ album: a }: { album: Album }) {
+/** An album's page: its details, its service links, the sessions it played in and your notes. */
+export function AlbumPage({ album: a }: { album: Album }) {
   const { desk, act, busy } = useStore();
   const [kicking, setKicking] = useState(false);
   const bringBack = useBringBack();
-  const wk = openSession(desk);
-  const onLog = wk.entries.some((e) => e.album_id === a.id);
-  const logs = desk.spin_sessions.flatMap((w) =>
-    w.entries.filter((e) => e.album_id === a.id).map((e) => ({ w, e })),
+  const open = openSession(desk);
+  const inLineup = open.entries.some((e) => e.album_id === a.id);
+  const plays = desk.spin_sessions.flatMap((s) =>
+    s.entries.filter((e) => e.album_id === a.id).map((e) => ({ s, e })),
   );
   const H = SERVICE_ORDER.length * ROW;
   const mid = H / 2;
@@ -154,23 +154,23 @@ export function AlbumRecord({ album: a }: { album: Album }) {
             )}
           </dl>
           <div className="rec-acts">
-            {onLog ? (
+            {inLineup ? (
               <span className="dim">In the open session</span>
             ) : (
               <button
                 type="button"
                 className="btn primary"
-                disabled={busy || wk.finalized}
+                disabled={busy || open.finalized}
                 onClick={() =>
                   act(
                     "POST",
                     "/spin-session/entries",
                     { album_id: a.id },
-                    `Added ${a.title} to ${sessionTitle(wk)}.`,
+                    `Added ${a.title} to ${sessionTitle(open)}.`,
                   )
                 }
               >
-                Add to {sessionTitle(wk)}
+                Add to {sessionTitle(open)}
               </button>
             )}
             {a.kicked ? (
@@ -200,11 +200,11 @@ export function AlbumRecord({ album: a }: { album: Album }) {
         </div>
       </div>
 
-      <div className="bay-h">Outputs</div>
+      <div className="bay-h">Links</div>
       <div className="bay" style={{ height: H + 16 }}>
         <div className="src">
           <div>
-            <div>Catalog</div>
+            <div>Library</div>
           </div>
           <span className="jack on" />
         </div>
@@ -238,10 +238,8 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                   style={link ? { background: CABLE[i], borderColor: CABLE[i] } : undefined}
                 />
                 <div>
-                  <div className="lbl">
-                    Out {i + 1} {SERVICE_NAMES[svc]}
-                  </div>
-                  <div className="sub">{link ? "Patched" : "Not patched"}</div>
+                  <div className="lbl">{SERVICE_NAMES[svc]}</div>
+                  <div className="sub">{link ? "Linked" : "Not linked"}</div>
                 </div>
                 {link && (
                   <button
@@ -252,11 +250,11 @@ export function AlbumRecord({ album: a }: { album: Album }) {
                         "DELETE",
                         `/albums/${a.id}/links/${svc}`,
                         undefined,
-                        `Unpatched ${SERVICE_NAMES[svc]}.`,
+                        `Unlinked ${SERVICE_NAMES[svc]}.`,
                       )
                     }
                   >
-                    Unpatch
+                    Unlink
                   </button>
                 )}
               </div>
@@ -268,26 +266,26 @@ export function AlbumRecord({ album: a }: { album: Album }) {
       <div className="rec-grid">
         <div>
           <h3 className="sub-h">Sessions</h3>
-          {logs.length ? (
-            logs.map(({ w, e }) => (
-              <div key={w.id} className="ra">
+          {plays.length ? (
+            plays.map(({ s, e }) => (
+              <div key={s.id} className="ra">
                 <span>
-                  <a className="link" href={w.closed ? "#/book" : "#/"}>
-                    {w.name || dayLabel(w.starts_on)}
+                  <a className="link" href={s.closed ? "#/history" : "#/"}>
+                    {s.name || dayLabel(s.starts_on)}
                   </a>{" "}
-                  as {laneName(e.lane)}
+                  · {laneName(e.lane)}
                 </span>
                 <span>
                   {e.verdict
                     ? VERDICTS.find((v) => v[0] === e.verdict)?.[1]
-                    : w.closed
+                    : s.closed
                       ? "Unrated"
                       : "Open"}
                 </span>
               </div>
             ))
           ) : (
-            <p className="dim">Not aired yet.</p>
+            <p className="dim">Not played yet.</p>
           )}
         </div>
         <div>

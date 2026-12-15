@@ -26,9 +26,9 @@ from palinsesto.db import get_session
 from palinsesto.integrations import spotify as spotify_client
 from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import albums
 from palinsesto.models.connections import connections
 from palinsesto.models.jobs import runs as job_runs
+from palinsesto.models.library import albums
 from palinsesto.models.producer import proposals
 from palinsesto.oidc import OIDCProvider
 from palinsesto.repositories import jobs
@@ -44,7 +44,7 @@ from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.refine import KIND as REFINE_KIND
 from palinsesto.services.refine import refine_for
-from palinsesto.services.schedules import MIX_KIND, SEND_KIND
+from palinsesto.services.schedules import GENERATE_KIND, SEND_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -173,7 +173,7 @@ class Harness:
             TAG_KIND: tag_step(sources_for(self.app)),
             TRAILS_KIND: trail_step(trails_for(self.app), 0),
             PREP_KIND: prep_for(self.app).step_handler(),
-            MIX_KIND: schedules_for(self.app).mix_step(),
+            GENERATE_KIND: schedules_for(self.app).generate_step(),
             SEND_KIND: schedules_for(self.app).send_step(),
             DISCOVER_KIND: discover_for(self.app).step_handler(),
             REFINE_KIND: refine_for(self.app).step_handler(),
@@ -242,7 +242,7 @@ def test_sign_in_needs_an_operator_provisioned_identity():
     run(scenario)
 
 
-def test_programming_a_session_from_spotify_to_the_log_book():
+def test_programming_a_session_from_spotify_to_the_history():
     async def scenario(h):
         await h.provision()
         await h.sign_in()
@@ -377,6 +377,7 @@ def test_programming_a_session_from_spotify_to_the_log_book():
 
         found = await h.call("POST", "/spotify/search", json={"q": "brass"})
         assert [f["title"] for f in found] == ["Brass Weather"]
+        assert "in_library" in found[0] and "in_catalog" not in found[0]
         desk = await h.call(
             "POST", "/spotify/import", json={"ref": found[0]["ref"], "add": True}
         )
@@ -392,7 +393,7 @@ def test_programming_a_session_from_spotify_to_the_log_book():
             "Brass Weather",
         ]
         assert on_desk["entries"][0]["lane"] == "first_play"
-        assert on_desk["entries"][0]["reason"] == "Never logged. Unsorted, 2020."
+        assert on_desk["entries"][0]["reason"] == "Never played. Unsorted, 2020."
         brass = on_desk["entries"][1]["album_id"]
 
         await h.call("PUT", "/spin-session/brief", json={"brief": "long drives"})
@@ -431,11 +432,9 @@ def test_programming_a_session_from_spotify_to_the_log_book():
             "track_length": 65,
             "hours": 7,
         }
-        await h.call("PUT", "/mix-settings", json=settings)
-        await h.call(
-            "PUT", "/mix-settings", json={**settings, "discovery": 101}, status=422
-        )
-        assert (await h.call("GET", "/desk"))["mix_settings"] == settings
+        await h.call("PUT", "/tune", json=settings)
+        await h.call("PUT", "/tune", json={**settings, "discovery": 101}, status=422)
+        assert (await h.call("GET", "/desk"))["tune"] == settings
 
         # Reopen, reorder and resend: the same playlist, rewritten.
         first_items = list(playlist["items"])
@@ -501,24 +500,24 @@ def test_programming_a_session_from_spotify_to_the_log_book():
         assert desk["open_spin_session_id"] != session_id
         # With no schedule, the next session is the day after.
         assert desk["spin_sessions"][-1]["starts_on"] > day.date().isoformat()
-        # Neutral is a verdict too; Heavy replaces it below.
+        # Neutral is a verdict too; Favourite replaces it below.
         desk = await h.call("PATCH", entry, json={"verdict": "neutral"})
-        logged = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
-        assert logged["entries"][1]["verdict"] == "neutral"
+        closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+        assert closed["entries"][1]["verdict"] == "neutral"
         desk = await h.call(
             "PATCH", entry, json={"verdict": "favourite", "note": "Loud."}
         )
-        logged = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
-        assert (logged["entries"][1]["verdict"], logged["entries"][1]["note"]) == (
+        closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+        assert (closed["entries"][1]["verdict"], closed["entries"][1]["note"]) == (
             "favourite",
             "Loud.",
         )
-        # The new session starts empty and Night Ferry waits out its Gold cooldown.
+        # The new session starts empty and Night Ferry waits out its Favourite cooldown.
         assert desk["spin_sessions"][-1]["entries"] == []
         assert ferry not in {c["album_id"] for c in desk["candidates"]}
         await h.call("POST", "/spin-session/next", status=409)
 
-        # Generate fills from Tune, skipping what aired in the last six days.
+        # Generate fills from Tune, skipping what played in the last six days.
         desk = await h.call("POST", "/spin-session/generate")
         generated = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
         assert generated and not {ferry, brass} & set(generated)
@@ -538,15 +537,31 @@ def test_programming_a_session_from_spotify_to_the_log_book():
     run(scenario)
 
 
-def test_policy_validation():
+def test_rules_validation():
     async def scenario(h):
         await h.provision()
         await h.sign_in()
-        policy = (await h.call("GET", "/desk"))["policy"]
-        desk = await h.call("PUT", "/policy", json={**policy, "min_gold": 3})
-        assert desk["policy"]["min_gold"] == 3
+        rules = (await h.call("GET", "/desk"))["rules"]
+        desk = await h.call("PUT", "/rules", json={**rules, "min_favourites": 3})
+        assert desk["rules"]["min_favourites"] == 3
         assert any(c["label"] == "At least 3 favourites" for c in desk["checks"])
-        await h.call("PUT", "/policy", status=422, json={**policy, "min_hours": 9})
+        refused = await h.call(
+            "PUT", "/rules", status=422, json={**rules, "min_hours": 9}
+        )
+        assert refused["detail"]["code"] == "invalid_rules"
+        # The column keeps the keys it was first written with.
+        async with h.sessions() as db:
+            stored = await db.scalar(
+                select(workspaces.c.policy).where(
+                    workspaces.c.uuid == UUID(h.workspace)
+                )
+            )
+        assert stored["min_gold"] == 3 and "min_favourites" not in stored
+        assert set(stored) >= {
+            "min_currents",
+            "gold_cooldown_weeks",
+            "current_window_days",
+        }
 
     run(scenario)
 

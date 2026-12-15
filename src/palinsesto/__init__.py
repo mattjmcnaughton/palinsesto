@@ -1,4 +1,4 @@
-"""A radio programmer's desk for planning a weekly mix of whole albums."""
+"""Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist."""
 
 from importlib.metadata import version
 

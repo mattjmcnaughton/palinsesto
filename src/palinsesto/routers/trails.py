@@ -1,4 +1,4 @@
-"""Trails from Heavy rotation: start and stop the job that drafts trail Picks.
+"""Trails from Favourites: start and stop the job that drafts trail Picks.
 
 The desk's `trails` reports its progress, and its `proposals` the drafted
 Picks waiting in the Picks lane.
@@ -33,7 +33,7 @@ def trails_for(app) -> Trails:
 
 @router.post(prefix, status_code=202)
 async def follow(workspace_id: UUID, request: Request, session: Session, token: Token):
-    """Queue Trails from Heavy rotation, or return the run in progress."""
+    """Queue Trails from Favourites, or return the run in progress."""
     run, created = await trails_for(request.app).start(token, workspace_id)
     wake = getattr(request.app.state, "wake_jobs", None)
     if wake:

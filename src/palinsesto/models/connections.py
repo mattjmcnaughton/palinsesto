@@ -13,7 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 
 from palinsesto.models.accounts import created_at, table
-from palinsesto.models.catalog import one_of
+from palinsesto.models.library import one_of
 
 CONNECTION_STATES = ("credentials", "connected", "error")
 

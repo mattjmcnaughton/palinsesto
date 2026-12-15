@@ -1,5 +1,5 @@
-/* The open spin session: the poster with its steps, the Lineup, and the
-   Record crate, Producer or show sheet beside it, in the shared theme (src/index.css). */
+/* The open session: the poster with its steps, the Lineup, and the
+   Library, Producer or playlist beside it, in the shared theme (src/index.css). */
 main.spin {
   display: block;
   padding-top: 21px;
@@ -35,7 +35,7 @@ main.spin {
 .tools,
 .tools h2,
 .tools > label,
-.mix-row,
+.lineup-row,
 .filters {
   display: flex;
   align-items: center;
@@ -74,7 +74,7 @@ main.spin {
   background: currentColor;
   border-radius: 50%;
 }
-.mix-switch {
+.panel-switch {
   display: none;
 }
 .workbench {
@@ -126,7 +126,7 @@ main.spin {
   background: var(--accent-soft);
 }
 .spin .fill:hover:not(:disabled),
-.sleeves button:hover .plus {
+.album-grid button:hover .plus {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -164,25 +164,25 @@ main.spin {
   border-color: var(--ink);
   color: var(--paper);
 }
-.mix-row {
+.lineup-row {
   border-top: 1px solid var(--rule);
   padding: 13px 0;
   color: var(--muted);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.mix-row .cover {
+.lineup-row .cover {
   width: 54px;
   height: 54px;
   margin: 0 14px;
   border-radius: 5px;
 }
-.mix-row button {
+.lineup-row button {
   width: 31px;
   height: 40px;
   flex: none;
 }
-.mix-row .credit {
+.lineup-row .credit {
   flex: 1;
   font-size: 16px;
   min-width: 0;
@@ -231,26 +231,26 @@ main.spin {
 .filters select:has(option:checked:not(:first-child)) {
   width: auto;
 }
-.sleeves {
+.album-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 22px 16px;
   margin-bottom: 24px;
 }
-.sleeve {
+.album-tile {
   position: relative;
   min-width: 0;
 }
-.sleeves .sleeve > button:first-child {
+.album-grid .album-tile > button:first-child {
   display: block;
   width: 100%;
   text-align: left;
   position: relative;
   min-width: 0;
 }
-/* Kick out: top left of the sleeve, shown on hover or focus where there is
+/* Kick out: top left of the cover, shown on hover or focus where there is
    hover, always on touch screens. */
-.sleeves .kick-out {
+.album-grid .kick-out {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -261,38 +261,38 @@ main.spin {
   color: var(--muted);
   box-shadow: 0 1px 6px var(--shadow);
 }
-.sleeves .kick-out svg {
+.album-grid .kick-out svg {
   width: 15px;
   height: 15px;
 }
-.spin .sleeves .kick-out:hover:not(:disabled) {
+.spin .album-grid .kick-out:hover:not(:disabled) {
   background: var(--error);
   color: var(--surface);
 }
 @media (hover: hover) {
-  .sleeves .kick-out {
+  .album-grid .kick-out {
     opacity: 0;
   }
-  .sleeve:hover .kick-out,
-  .sleeves .kick-out:focus-visible {
+  .album-tile:hover .kick-out,
+  .album-grid .kick-out:focus-visible {
     opacity: 1;
   }
 }
 @media (hover: none) {
-  .sleeves .kick-out {
+  .album-grid .kick-out {
     width: 40px;
     height: 40px;
     top: 4px;
     left: 4px;
   }
 }
-.sleeves .cover {
+.album-grid .cover {
   width: 100%;
   aspect-ratio: 1;
   border-radius: 7px;
   margin-bottom: 9px;
 }
-.sleeves .credit span {
+.album-grid .credit span {
   font-size: 13px;
 }
 .plus {
@@ -321,14 +321,14 @@ main.spin {
 }
 
 @media (max-width: 1100px) {
-  .sleeves {
+  .album-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .tools h2 {
     font-size: 22px;
   }
-  .mix-row .cover {
+  .lineup-row .cover {
     margin: 0 8px;
   }
   .duration {
@@ -336,7 +336,7 @@ main.spin {
   }
 }
 @media (max-width: 900px) {
-  .mix-switch {
+  .panel-switch {
     display: flex;
     position: sticky;
     top: 0;
@@ -344,7 +344,7 @@ main.spin {
     padding: 12px 0;
     z-index: 2;
   }
-  .mix-switch button {
+  .panel-switch button {
     flex: 1;
     font-size: 14px;
     font-weight: 700;
@@ -352,7 +352,7 @@ main.spin {
     border-bottom: 2px solid var(--rule);
     color: var(--muted);
   }
-  .mix-switch button[aria-pressed="true"] {
+  .panel-switch button[aria-pressed="true"] {
     color: var(--accent);
     border-color: var(--accent);
   }
@@ -375,7 +375,7 @@ main.spin {
   .workbench .tools .sort,
   .filters button,
   .filters select,
-  .mix-row button,
+  .lineup-row button,
   .steps button,
   .steps a {
     min-width: 44px;
@@ -391,7 +391,7 @@ main.spin {
   .tools .tune {
     margin-right: auto;
   }
-  .spin .clear-crate {
+  .spin .clear-filters {
     display: flex;
     max-width: 100%;
     min-height: 44px;
@@ -424,7 +424,7 @@ main.spin {
   .panel-tabs {
     display: none;
   }
-  .sleeves {
+  .album-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .poster h1 {
@@ -443,22 +443,22 @@ main.spin {
     font-size: 14px;
     margin: 5px 0 14px;
   }
-  .sleeves {
+  .album-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .mix-row .cover {
+  .lineup-row .cover {
     width: 42px;
     height: 42px;
     margin: 0 9px 0 0;
   }
-  .mix-row .credit {
+  .lineup-row .credit {
     font-size: 14px;
   }
   .credit span,
   .duration {
     font-size: 12px;
   }
-  .mix-row button {
+  .lineup-row button {
     width: 44px;
   }
   .position {
@@ -484,7 +484,7 @@ main.spin {
   }
 }
 @media (max-width: 370px) {
-  .mix-row .duration {
+  .lineup-row .duration {
     display: none;
   }
 }
@@ -523,7 +523,7 @@ main.spin {
 .poster .brief input::placeholder {
   color: color-mix(in srgb, #fffef3 70%, transparent);
 }
-.on-air {
+.sent-tag {
   margin-left: 4px;
   padding: 2px 7px;
   border-radius: 4px;
@@ -586,8 +586,8 @@ main.spin {
   border-color: #fffef3;
 }
 
-/* Lineup rows: the engine's reason under the credit, the lane code, Why? */
-.lineup-item .mix-row {
+/* Lineup rows: the engine's reason under the credit, the lane, Why? */
+.lineup-item .lineup-row {
   align-items: flex-start;
 }
 .credit .reason {
@@ -596,22 +596,18 @@ main.spin {
   color: var(--muted);
   white-space: normal;
 }
-.lane-code {
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: .04em;
-  color: var(--muted);
-  margin: 0 10px;
-  padding-top: 3px;
+.credit .reason b {
+  font-weight: 700;
+  color: var(--ink);
 }
-.spin .mix-row .why {
+.spin .lineup-row .why {
   width: auto;
   padding: 0 6px;
   font-size: 13px;
   font-weight: 700;
   color: var(--accent);
 }
-.mix-row.feat {
+.lineup-row.feat {
   border-left: 3px solid var(--accent);
   padding-left: 8px;
 }
@@ -635,7 +631,7 @@ main.spin {
   color: var(--muted);
 }
 
-/* The rotation checks under the lineup. */
+/* The rule checks under the lineup. */
 .checks {
   display: grid;
   gap: 6px;
@@ -659,7 +655,7 @@ main.spin {
   color: var(--warn);
 }
 
-/* Record crate or Producer beside the lineup. */
+/* Library or Producer beside the lineup. */
 .panel-tabs {
   display: flex;
   gap: 22px;
@@ -687,28 +683,28 @@ main.spin {
   margin: 4px 0 0;
 }
 
-/* The show sheet of a finalized session. */
-.sheet-body {
+/* The playlist a finalized session becomes. */
+.playlist-body {
   display: grid;
   grid-template-columns: minmax(160px, 240px) minmax(0, 1fr);
   gap: 24px;
   align-items: center;
 }
-.sheet-body .clock {
+.playlist-body .clock {
   width: 100%;
   height: auto;
 }
-.sheet-name {
+.playlist-name {
   margin: 0;
   font-size: 18px;
   font-weight: 750;
 }
-.sheet-brief {
+.playlist-brief {
   margin: 6px 0 0;
   color: var(--muted);
   font-style: italic;
 }
-.sheet-acts {
+.playlist-acts {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -717,15 +713,15 @@ main.spin {
   padding-top: 14px;
   border-top: 1px solid var(--rule);
 }
-.sheet-acts .grow {
+.playlist-acts .grow {
   flex: 1;
 }
-.sheet-acts svg {
+.playlist-acts svg {
   width: 16px;
   height: 16px;
 }
 @media (max-width: 620px) {
-  .sheet-body {
+  .playlist-body {
     grid-template-columns: 1fr;
     justify-items: center;
     text-align: center;
@@ -734,8 +730,5 @@ main.spin {
   .steps a {
     padding: 4px 12px 4px 4px;
     font-size: 14px;
-  }
-  .lane-code {
-    display: none;
   }
 }

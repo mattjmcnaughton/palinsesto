@@ -40,7 +40,6 @@ from palinsesto.integrations.spotify import (
     spotify_id,
 )
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, service_links
 from palinsesto.models.connections import (
     authorizations,
     connections,
@@ -48,6 +47,7 @@ from palinsesto.models.connections import (
     sync_imports,
 )
 from palinsesto.models.discovery import discoveries
+from palinsesto.models.library import album_artists, albums, service_links
 from palinsesto.models.spin_sessions import spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
@@ -335,7 +335,7 @@ class SpotifyConnection:
             )
 
     async def disconnect(self, actor, workspace_uuid) -> None:
-        """Forget the app credentials and token. The catalog and its links stay."""
+        """Forget the app credentials and token. The Library and its links stay."""
         async with self.sessions() as session, session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
             await session.execute(
@@ -394,7 +394,7 @@ class SpotifyConnection:
             raise rejection(error) from None
 
     async def search(self, actor, workspace_uuid, query: str) -> list[dict]:
-        """Albums on Spotify, each with the catalog album it already maps to."""
+        """Albums on Spotify, each with the Library album it already maps to."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         found = await self._call(workspace, api.search_albums(query))
         async with self.sessions() as session:
@@ -409,7 +409,7 @@ class SpotifyConnection:
                         "released": album.released.isoformat(),
                         "tracks": album.tracks,
                         "image_url": album.image_url,
-                        "in_catalog": bool(link),
+                        "in_library": bool(link),
                     }
                 )
         return result
@@ -420,7 +420,7 @@ class SpotifyConnection:
         return await self._call(workspace, api.album(ref))
 
     async def import_album(self, actor, workspace_uuid, ref: str) -> UUID:
-        """Make a catalog record from a Spotify album; Spotify becomes one link."""
+        """Make a Library album from a Spotify album; Spotify becomes one link."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         album = await self._call(workspace, api.album(ref))
         async with self.sessions() as session, session.begin():
@@ -486,14 +486,14 @@ class SpotifyConnection:
         previous: str | None,
     ):
         """Create or replace a private playlist with every track in order, and
-        give it the show sheet's story and cover."""
+        give it its description and cover."""
         workspace, api = await self._session_api(actor, workspace_uuid)
         return await self._send(
             workspace, api, name, description, cover, album_refs, previous
         )
 
     async def send_for(self, workspace_id: int, *args):
-        """`send` for a scheduled mix: the Workspace's own connection, no actor."""
+        """`send` for a scheduled session: the Workspace's own connection, no actor."""
         api = await self.workspace_api(workspace_id)
         return await self._send({"id": workspace_id}, api, *args)
 
@@ -533,7 +533,7 @@ async def album_uuid(session, album_id) -> UUID:
 async def import_remote(
     session, workspace_id, album: RemoteAlbum, matched_by, artist_service="spotify"
 ) -> UUID:
-    """A catalog album for a Spotify album, reusing an existing link. Caller owns
+    """A Library album for a Spotify album, reusing an existing link. Caller owns
     the transaction. Spotify has no album genres, so a new album starts unsorted."""
     found = await repo.linked(session, workspace_id, "spotify", album.ref)
     if found:
@@ -1071,8 +1071,8 @@ async def link_interested(connection, spotify, workspace_id: int, budget: int):
 async def import_releases(connection, run: JobRun, found: list) -> int:
     """Import playlist albums MusicBrainz matched, under the Workspace lock.
 
-    An album already in the catalog under the same MusicBrainz release group,
-    such as one from Discover or one kicked out of the crate, gains the Spotify
+    An album already in the Library under the same MusicBrainz release group,
+    such as one from Discover or one kicked out, gains the Spotify
     link instead of a twin, and a kicked one stays out. Returns how many were new.
     """
     new = 0

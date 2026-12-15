@@ -1,7 +1,7 @@
 """Discover's web search: one model request that finds new albums online.
 
 The Discover job (services/discover.py) hands this agent what the owner likes
-(Heavy and Keep albums, albums marked Interested), what they passed on, their
+(Favourite and Keep albums, albums marked Interested), what they passed on, their
 guidance and brief, and what they ask Discover for. The agent searches the web
 through OpenRouter's Exa engine (at most three searches,
 services/openrouter.DISCOVER_TOOLS) for albums first released in the last year,
@@ -22,8 +22,8 @@ from pydantic_ai import Agent, PromptedOutput
 from palinsesto.agents.producer import BLOCK_TAG
 
 DISCOVER_PROMPT = """\
-You find new albums for the owner of Palinsesto, a radio programmer's desk \
-where they plan mixes of whole albums.
+You find new albums for the owner of Palinsesto. Palinsesto plans sessions of \
+whole albums and sends each to Spotify as a playlist.
 
 Search the web (at most three searches) for full-length albums first released \
 in the last twelve months that fit the owner's taste below: reviews, \

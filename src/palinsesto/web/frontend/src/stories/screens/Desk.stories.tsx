@@ -16,7 +16,6 @@ import {
   producer,
   refineTalk,
   sequenceDraft,
-  withAircheck,
   withFeature,
   withFinalized,
   withKicked,
@@ -24,9 +23,10 @@ import {
   withOpenSession,
   withSent,
   withTagging,
+  withToRate,
   withTrailPicks,
   withUpNext,
-  withWornRatings,
+  withWornStats,
 } from "../mocks/api";
 
 // The whole app as the browser sees it: sign-in gate, then the desk.
@@ -50,13 +50,13 @@ type Story = StoryObj<typeof meta>;
 /** The whole app on its real routes: the header's links and theme button work,
  *  so every screen can be clicked through in light and dark. */
 export const ClickThrough: Story = {
-  parameters: { msw: mockApi({ desk: withAircheck() }) },
+  parameters: { msw: mockApi({ desk: withToRate() }) },
   render: function ClickThroughApp() {
     const [router] = useState(() => createRouter({ routeTree, history: createHashHistory() }));
     return <RouterProvider router={router} />;
   },
 };
-/** The open session before Generate: Tune and Generate, or albums from the crate. */
+/** The open session before Generate: Tune and Generate, or albums from the Library. */
 export const SessionEmpty: Story = {
   parameters: { msw: mockApi({ desk: withOpenSession((s) => ({ ...s, entries: [] })) }) },
 };
@@ -118,7 +118,7 @@ export const SessionSequenced: Story = {
     await expect(await canvas.findByText("Use this order")).toBeInTheDocument();
   },
 };
-/** Drafted Picks waiting under the crate's Picks filter, from Trails and the Producer. */
+/** Proposed Picks waiting under the Library's Picks filter, from Trails and the Producer. */
 export const SessionTrailPicks: Story = {
   parameters: { msw: mockApi({ desk: withTrailPicks() }) },
   play: async ({ canvasElement }) => {
@@ -130,32 +130,41 @@ export const SessionTrailPicks: Story = {
 export const SessionFeature: Story = {
   parameters: { msw: mockApi({ desk: withFeature() }) },
 };
-export const LogBook: Story = { args: { screen: "book" } };
-/** The ratings book with an artist and a genre wearing out. */
-export const LogBookWearingOut: Story = {
-  args: { screen: "book" },
-  parameters: { msw: mockApi({ desk: withWornRatings() }) },
+/** One album left to rate in the latest closed session, above the past sessions and beside Stats. */
+export const History: Story = { args: { screen: "history" } };
+/** Stats with an artist and a genre wearing out. */
+export const HistoryWearingOut: Story = {
+  args: { screen: "history" },
+  parameters: { msw: mockApi({ desk: withWornStats() }) },
 };
-/** The latest closed week and two sessions sent since, some rated. The header lamp stays amber until every album has a verdict. */
-export const Aircheck: Story = {
-  args: { screen: "aircheck" },
-  parameters: { msw: mockApi({ desk: withAircheck() }) },
+/** Sessions played this week with albums still to rate, above the past sessions. The header counts them. */
+export const HistoryToRate: Story = {
+  args: { screen: "history" },
+  parameters: { msw: mockApi({ desk: withToRate() }) },
 };
-/** Every aired album rated: the lamp turns green. */
-export const AircheckRated: Story = {
-  args: { screen: "aircheck" },
-  parameters: { msw: mockApi({ desk: withAircheck(true) }) },
+/** Nothing played yet. */
+export const HistoryEmpty: Story = {
+  args: { screen: "history" },
+  parameters: {
+    msw: mockApi({
+      desk: {
+        ...demoDesk,
+        spin_sessions: demoDesk.spin_sessions.filter((s) => !s.closed),
+        stats: { ...demoDesk.stats, closed_sessions: 0, played: 0, rated: 0 },
+      },
+    }),
+  },
 };
 export const Library: Story = { args: { screen: "library" } };
-export const AlbumRecord: Story = {
+export const AlbumPage: Story = {
   args: {
     screen: "library",
     albumId: Object.values(demoDesk.albums).find((a) => a.title === "Promises")?.id,
   },
 };
-/** The Library's kicked-out albums, and one's record with Bring back. */
+/** The Library's kicked-out albums, and one's page with Bring back. */
 export const LibraryKicked: Story = {
-  args: { screen: "library", albumId: AlbumRecord.args?.albumId },
+  args: { screen: "library", albumId: AlbumPage.args?.albumId },
   parameters: { msw: mockApi({ desk: withKicked() }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -163,7 +172,7 @@ export const LibraryKicked: Story = {
     await expect(await canvas.findByRole("button", { name: "Bring back" })).toBeInTheDocument();
   },
 };
-/** Kick out pressed on a crate sleeve: how long it stays out. */
+/** Kick out pressed on a Library album: how long it stays out. */
 export const SessionKickOut: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -182,7 +191,7 @@ export const SettingsTagging: Story = {
     }),
   },
 };
-/** Genres beyond the original seven on the lineup and the crate. */
+/** Genres beyond the original seven on the lineup and the Library. */
 export const SessionWithNewGenres: Story = {
   parameters: {
     msw: mockApi({
@@ -213,26 +222,24 @@ export const ProducerWithBrief: Story = {
 };
 /** The Producer drawer, fresh: suggestions and the model key it runs on. */
 export const ProducerEmpty: Story = { play: openProducer };
-/** A reply with a drafted Pick and memory waiting for approval. */
-export const ProducerWithDrafts: Story = {
+/** A reply with a proposed Pick and memory waiting for approval. */
+export const ProducerWithProposals: Story = {
   parameters: { msw: mockApi({ conversation }) },
   play: openProducer,
 };
-/** What it knows: memories to keep or dismiss. */
+/** The Memory tab: memories to keep or dismiss. */
 export const ProducerMemories: Story = {
   play: async (context) => {
     await openProducer(context);
-    await userEvent.click(
-      within(context.canvasElement).getByRole("tab", { name: /What it knows/ }),
-    );
+    await userEvent.click(within(context.canvasElement).getByRole("tab", { name: /Memory/ }));
   },
 };
 const openPrep: Story["play"] = async (context) => {
   await openProducer(context);
   await userEvent.click(within(context.canvasElement).getByRole("tab", { name: "Prep" }));
 };
-/** Monday's prep sheet: drafted Picks, new releases, Gold back on, anniversaries. */
-export const ProducerPrepSheet: Story = {
+/** Monday's prep: proposed Picks, new releases, Favourites coming back, anniversaries. */
+export const ProducerPrep: Story = {
   parameters: { msw: mockApi({ prep: prepSheet }) },
   play: openPrep,
 };

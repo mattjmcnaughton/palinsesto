@@ -40,7 +40,7 @@ const desk = `/api/workspaces/${WORKSPACE}/desk`;
 
 it.each<[Screen, string[]]>([
   ["session", ["/api/auth/session", desk]],
-  ["book", ["/api/auth/session", desk]],
+  ["history", ["/api/auth/session", desk]],
   ["library", ["/api/auth/session", desk]],
   // Settings lists the owner's schedules, and API keys under Agents.
   [

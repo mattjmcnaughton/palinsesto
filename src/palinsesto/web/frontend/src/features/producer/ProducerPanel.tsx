@@ -22,7 +22,7 @@ const PERIOD: Record<string, string> = { daily: "day", weekly: "week", monthly: 
 
 const SUGGESTIONS = [
   "Find three picks for the next session from my Library",
-  "What does my log book say about my taste?",
+  "What does my history say about my taste?",
   "In the mood for reggae. What fits?",
 ];
 
@@ -70,7 +70,7 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
             aria-selected={tab === "memory"}
             onClick={() => setTab("memory")}
           >
-            What it knows{pending ? <i>{pending}</i> : null}
+            Memory{pending ? <i>{pending}</i> : null}
           </button>
         </div>
         <button type="button" className="producer-x" onClick={onClose} aria-label="Close">
@@ -82,7 +82,7 @@ export function ProducerPanel({ onClose }: { onClose: () => void }) {
       ) : tab === "prep" ? (
         <PrepView base={base} overview={overview.data} />
       ) : (
-        <Knows base={base} />
+        <MemoryTab base={base} />
       )}
     </aside>
   );
@@ -252,7 +252,7 @@ function useSettle(base: string) {
         p.tool === "propose_pick"
           ? `${p.title} is in Picks.`
           : p.tool === "propose_feature"
-            ? `${p.title} is on the log.`
+            ? `${p.title} is in the lineup.`
             : `Set ${p.title} to ${p.genre}.`,
       );
       await refresh();
@@ -310,7 +310,7 @@ function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string 
               {p.tool === "propose_pick"
                 ? "Add to Picks"
                 : p.tool === "propose_feature"
-                  ? "Put on the log"
+                  ? "Add to lineup"
                   : "Set genre"}
             </button>
             <button
@@ -383,8 +383,8 @@ function MemoryCard({ memory: m, base }: { memory: Memory; base: string }) {
   );
 }
 
-/** What the Producer knows: memories, open proposals, Picks and the key. */
-function Knows({ base }: { base: string }) {
+/** The Memory tab: memories, open proposals, Picks and the key. */
+function MemoryTab({ base }: { base: string }) {
   const { desk, workspaceId, act } = useStore();
   const overview = useQuery({
     queryKey: ["producer", workspaceId],
@@ -419,7 +419,7 @@ function Knows({ base }: { base: string }) {
       </section>
       {proposals.length > 0 && (
         <section className="producer-sec">
-          <h3>Waiting for you</h3>
+          <h3>Proposed</h3>
           {proposals.map((p) => (
             <ProposalCard key={p.id} proposal={p} base={base} />
           ))}
@@ -482,10 +482,10 @@ function Usage({ base }: { base: string }) {
 }
 
 const PREP_ERRORS: Record<string, string> = {
-  model_key_required: "No Producer key yet, so no Picks were drafted.",
-  producer_unavailable: "The Producer isn't configured, so no Picks were drafted.",
-  timeout: "The model took too long, so no Picks were drafted this time.",
-  upstream_error: "The model didn't answer, so no Picks were drafted this time.",
+  model_key_required: "No Producer key yet, so no Picks were proposed.",
+  producer_unavailable: "The Producer isn't configured, so no Picks were proposed.",
+  timeout: "The model took too long, so no Picks were proposed this time.",
+  upstream_error: "The model didn't answer, so no Picks were proposed this time.",
   musicbrainz_busy: "MusicBrainz was too busy to scan. Try again later.",
   interrupted: "Preparing was interrupted. Try again.",
 };
@@ -497,7 +497,7 @@ const day = (iso: string) =>
     day: "numeric",
   });
 
-/** The Monday prep sheet: new releases, Gold back on, anniversaries, drafted Picks. */
+/** Monday's prep: new releases, Favourites coming back, anniversaries, proposed Picks. */
 function PrepView({ base, overview }: { base: string; overview?: Overview }) {
   const { desk, workspaceId, say } = useStore();
   const client = useQueryClient();
@@ -539,7 +539,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
       ) : (
         <>
           <section className="producer-sec">
-            <h3>Week {sheet.week} prep</h3>
+            <h3>Week {sheet.week}</h3>
             <p className="producer-hint" aria-live="polite">
               {preparing
                 ? `Preparing… ${sheet.scanned_artists} artists checked.`
@@ -556,7 +556,7 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
           </section>
           {sheet.picks.length > 0 && (
             <section className="producer-sec">
-              <h3>Drafted Picks</h3>
+              <h3>Proposed</h3>
               {sheet.picks.map((p) => {
                 const card = pending.get(p.proposal_id);
                 return card ? (
@@ -578,13 +578,13 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
           {!preparing && (
             <>
               <section className="producer-sec">
-                <h3>New releases</h3>
-                {sheet.currents.length === 0 && (
+                <h3>Not in your Library yet</h3>
+                {sheet.new_releases.length === 0 && (
                   <p className="producer-hint">
                     Nothing new from {sheet.scanned_artists} Library artists.
                   </p>
                 )}
-                {sheet.currents.map((c) => (
+                {sheet.new_releases.map((c) => (
                   <div key={c.mbid} className="producer-fact">
                     <span>
                       <b>{c.title}</b> {c.artists.join(", ")}
@@ -598,8 +598,8 @@ function PrepView({ base, overview }: { base: string; overview?: Overview }) {
               </section>
               <section className="producer-sec">
                 <h3>Favourites coming back</h3>
-                {sheet.gold.length === 0 && <p className="producer-hint">None this week.</p>}
-                {sheet.gold.map(
+                {sheet.favourites.length === 0 && <p className="producer-hint">None this week.</p>}
+                {sheet.favourites.map(
                   (g) =>
                     album(g.album_id) && (
                       <div key={g.album_id} className="producer-fact">

@@ -1,7 +1,7 @@
 {
   "name": "palinsesto",
   "version": "0.1.0",
-  "description": "A radio programmer's desk for planning a weekly mix of whole albums.",
+  "description": "Plan sessions of whole albums and send each to Spotify as a playlist.",
   "private": true,
   "type": "module",
   "scripts": {

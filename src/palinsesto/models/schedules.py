@@ -1,4 +1,4 @@
-"""Schedules: the owner's days and time for automatic mixes, syncs and tagging.
+"""Schedules: the owner's days and time for automatic sessions, syncs and tagging.
 
 One row per Workspace and kind (domains/schedules.KINDS); a missing row is
 off. `last_run_on` is the local date the scheduler last claimed: claiming is
@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from palinsesto.domains.schedules import KINDS
 from palinsesto.models.accounts import table
-from palinsesto.models.catalog import one_of
+from palinsesto.models.library import one_of
 
 schedules = table(
     "schedule",

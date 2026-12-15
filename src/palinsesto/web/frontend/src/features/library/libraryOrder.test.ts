@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Desk } from "../../lib/desk";
 import { demoDesk } from "../../stories/mocks/api";
-import { orderCrate } from "./crateOrder";
+import { orderLibrary } from "./libraryOrder";
 
 const base = Object.values(demoDesk.albums)[0];
 const album = (id: string, artist: string) => ({ ...base, id, title: id, artist_ids: [artist] });
@@ -45,8 +45,8 @@ const desk = {
     session("2026-12-14", false, [["dee", "favourite"]]),
   ],
 } as Desk;
-const ids = (order: Parameters<typeof orderCrate>[2], seed = 0) =>
-  orderCrate(desk, Object.values(albums), order, seed).map((a) => a.id);
+const ids = (order: Parameters<typeof orderLibrary>[2], seed = 0) =>
+  orderLibrary(desk, Object.values(albums), order, seed).map((a) => a.id);
 
 it.each([
   ["added", ["dee", "bo", "cy", "ann"]],
@@ -54,12 +54,12 @@ it.each([
   ["played", ["ann", "bo", "cy", "dee"]],
   ["unplayed", ["cy", "dee", "bo", "ann"]],
   ["verdict", ["bo", "cy", "dee", "ann"]],
-] as const)("orders the crate by %s", (order, expected) => {
+] as const)("orders the Library by %s", (order, expected) => {
   expect(ids(order)).toEqual(expected);
 });
 
 it("keeps one shuffle until it is reshuffled", () => {
-  const reversed = orderCrate(desk, Object.values(albums).reverse(), "shuffle", 1);
+  const reversed = orderLibrary(desk, Object.values(albums).reverse(), "shuffle", 1);
   expect(reversed.map((a) => a.id)).toEqual(ids("shuffle", 1));
   const seeds = new Set([1, 2, 3, 4, 5, 6].map((s) => ids("shuffle", s).join()));
   expect(seeds.size).toBeGreaterThan(1);

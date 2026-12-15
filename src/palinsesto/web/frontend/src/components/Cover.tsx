@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Album, artFor, hash } from "../lib/desk";
 
-/** The album's artwork from Spotify, or a generated sleeve when it has none or it fails. */
+/** The album's artwork from Spotify, or a generated cover when it has none or it fails. */
 export function Cover({
   album,
   className = "",

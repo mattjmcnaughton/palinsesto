@@ -16,7 +16,7 @@ export interface Proposal {
   genre: string | null;
   image_url: string | null;
   reason: string;
-  /** Which trail drafted it, for proposals from Trails from Heavy rotation. */
+  /** Which trail drafted it, for proposals from Trails. */
   trail?: "label" | "player" | "similar" | "year" | null;
   /** A Feature's albums; its `title` is the Feature's name. */
   albums?: FeatureAlbum[] | null;
@@ -61,10 +61,10 @@ export interface Message {
 
 /** What each tool line says while it runs. */
 export const TOOL_LABELS: Record<string, string> = {
-  read_desk: "Reading the session",
+  read_session: "Reading the session",
   search_library: "Searching your Library",
-  read_taste: "Reading your guidance, memories and log book",
-  read_log_book: "Reading the log book",
+  read_taste: "Reading your guidance, memories and history",
+  read_history: "Reading your history",
   search_spotify: "Matching on Spotify",
   list_proposals: "Checking open proposals",
   propose_pick: "Proposing a Pick",
@@ -141,7 +141,7 @@ export function parseFrame(frame: string): TurnEvent | null {
   return { event, data: JSON.parse(data) } as TurnEvent;
 }
 
-/** The Monday prep sheet the Producer writes overnight (GET /producer/prep). */
+/** The Monday prep the Producer writes overnight (GET /producer/prep). */
 export interface PrepSheet {
   id: string;
   starts_on: string;
@@ -157,7 +157,7 @@ export interface PrepSheet {
     reason: string;
     state: "pending" | "applied" | "dismissed";
   }[];
-  currents: {
+  new_releases: {
     mbid: string;
     title: string;
     artists: string[];
@@ -165,7 +165,7 @@ export interface PrepSheet {
     spotify_ref?: string;
     image_url?: string | null;
   }[];
-  gold: { album_id: string; reason: string; back_this_week: boolean }[];
+  favourites: { album_id: string; reason: string; back_this_week: boolean }[];
   anniversaries: { album_id: string; first_release: string; day: string; years: number }[];
   scanned_artists: number;
   model: string | null;

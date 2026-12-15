@@ -107,7 +107,7 @@ async def _stream(
                     "propose_pick",
                     {
                         "album_id": choice["album_id"],
-                        "reason": "From your Library. Never logged.",
+                        "reason": "From your Library. Never played.",
                     },
                 )
                 return
@@ -162,11 +162,8 @@ def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[TextPart(content=REPLY)])
     options = [int(n) for n in OPTION.findall(_latest_prompt(messages))][:3]
     draft = {
-        "note": "A test prep sheet.",
-        "picks": [
-            {"option": n, "reason": f"From the prep sheet, option {n}."}
-            for n in options
-        ],
+        "note": "A test Prep.",
+        "picks": [{"option": n, "reason": f"From Prep, option {n}."} for n in options],
     }
     return ModelResponse(
         parts=[ToolCallPart(info.output_tools[0].name, json.dumps(draft))]

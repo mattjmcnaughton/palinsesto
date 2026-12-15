@@ -1,4 +1,4 @@
-"""Spin sessions on the desk and in the log book, with their entries and verdicts.
+"""Spin sessions, open and in the history, with their entries and verdicts.
 
 They replace weeks and daily mixes, which migration 0024 dropped.
 """
@@ -18,14 +18,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
-from palinsesto.domains.rotation import LANES, VERDICTS
+from palinsesto.domains.candidates import LANES, VERDICTS
 from palinsesto.models.accounts import created_at, table
-from palinsesto.models.catalog import one_of
+from palinsesto.models.library import one_of
 
 spin_sessions = table(
     "spin_session",
     Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
-    # The day it airs, local to the Workspace.
+    # The day it plays, local to the Workspace.
     Column("starts_on", Date, nullable=False),
     # Empty for a session; "Week 50" for one copied from a week.
     Column("name", String(40), nullable=False, server_default=""),
@@ -37,13 +37,13 @@ spin_sessions = table(
     # Album UUIDs skipped for this session only.
     Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
     Column("brief", Text, nullable=False, server_default=""),
-    # The pinned opener and closer (album UUIDs); see domains/flow.py.
+    # The pinned opener and closer (album UUIDs); see domains/order.py.
     Column("opener_album_id", Uuid),
     Column("closer_album_id", Uuid),
     created_at(),
 )
 Index("spin_session_workspace", spin_sessions.c.workspace_id, spin_sessions.c.starts_on)
-# Exactly one session is on the desk at a time.
+# Exactly one session is open at a time.
 Index(
     "one_open_session",
     spin_sessions.c.workspace_id,
@@ -61,7 +61,7 @@ spin_entries = table(
     Column("reason", Text, nullable=False),
     Column("verdict", String(20)),
     Column("note", Text, nullable=False, server_default=""),
-    # A Feature's title: adjacent entries with the same one air as a block.
+    # A Feature's title: adjacent entries with the same one play as a block.
     Column("feature", String(80)),
     one_of("lane", LANES),
     one_of("verdict", VERDICTS),

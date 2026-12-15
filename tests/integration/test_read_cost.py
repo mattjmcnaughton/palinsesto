@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import event, insert, select
 
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from tests.integration.test_desk_api import run
 
@@ -24,7 +24,7 @@ BUDGET = {
 
 
 async def seed(h, closed: int, per_session: int) -> None:
-    """A synthetic desk: closed weeks in the log book and a full open week."""
+    """A synthetic desk: closed weeks in the history and a full open week."""
     n_albums = (closed + 1) * per_session
     async with h.sessions() as db, db.begin():
         ws = await db.scalar(

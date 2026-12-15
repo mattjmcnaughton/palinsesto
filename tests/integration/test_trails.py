@@ -1,9 +1,9 @@
-"""Trails from Heavy rotation, against tests/fakes/music_sources and fake Spotify.
+"""Trails from Favourites, against tests/fakes/music_sources and fake Spotify.
 
-Tidal Lamps (Marisol Vane, 2020 on MusicBrainz) is marked Heavy. On the fake
+Tidal Lamps (Marisol Vane, 2020 on MusicBrainz) is marked Favourite. On the fake
 MusicBrainz it shares the Harbour Sound label with Night Ferry, which is on
 Spotify but not in the Library, and Ode Kettle plays bass on it and leads
-Brass Weather, which is in the Library and never logged.
+Brass Weather, which is in the Library and never played.
 """
 
 from datetime import date
@@ -14,7 +14,7 @@ from tests.integration.test_desk_api import CREDENTIALS, run
 IN_LIBRARY = ["Tidal Lamps", "Low Orbit", "Paper Harbour", "Saltmarsh", "Brass Weather"]
 
 
-async def heavy_session(h):
+async def favourite_session(h):
     await h.provision()
     await h.sign_in()
     await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
@@ -33,14 +33,14 @@ async def heavy_session(h):
         f"/spin-sessions/{session_id}/entries/{titles['Tidal Lamps']}",
         json={"verdict": "favourite"},
     )
-    aired = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
-    day = date.fromisoformat(aired["starts_on"])
+    closed = next(w for w in desk["spin_sessions"] if w["id"] == session_id)
+    day = date.fromisoformat(closed["starts_on"])
     return titles, f"{day:%a} {day.day} {day:%b}"
 
 
-def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
+def test_trails_draft_sourced_picks_and_a_feature_that_plays_as_a_block():
     async def scenario(h):
-        titles, marked = await heavy_session(h)
+        titles, marked = await favourite_session(h)
 
         queued = await h.call("POST", "/trails", status=202)
         assert queued["desk"]["trails"]["state"] == "queued"
@@ -53,7 +53,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
         feature, brass = drafted[feature_title], drafted["Brass Weather"]
         assert {p["interface"] for p in drafted.values()} == {"trails"}
 
-        # The label trail drafts a Feature: the Heavy album with an album
+        # The label trail drafts a Feature: the Favourite album with an album
         # from its label, found on Spotify.
         assert (feature["tool"], feature["trail"]) == ("propose_feature", "label")
         assert [
@@ -66,7 +66,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
             "A Harbour Sound block: Tidal Lamps, which you marked Favourite on "
             f"{marked}, with Night Ferry (2020) from the same label in the same years."
         )
-        # The player trail drafts a Pick from the Library, never logged.
+        # The player trail drafts a Pick from the Library, never played.
         assert (brass["tool"], brass["trail"], brass["album_id"]) == (
             "propose_pick",
             "player",
@@ -89,14 +89,14 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
         ]
 
         # Applying the Feature imports Night Ferry and puts both albums on the
-        # log together under the Feature's title.
+        # lineup together under the Feature's title.
         await h.call(
             "POST", "/spin-session/entries", json={"album_id": titles["Low Orbit"]}
         )
         desk = await h.call("POST", f"/producer/proposals/{feature['id']}/apply")
-        log = desk["spin_sessions"][-1]["entries"]
+        lineup = desk["spin_sessions"][-1]["entries"]
         named = {a["id"]: a["title"] for a in desk["albums"].values()}
-        assert [(named[e["album_id"]], e["feature"]) for e in log] == [
+        assert [(named[e["album_id"]], e["feature"]) for e in lineup] == [
             ("Low Orbit", None),
             ("Tidal Lamps", feature_title),
             ("Night Ferry", feature_title),
@@ -113,7 +113,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
             "Night Ferry",
             "Low Orbit",
         ]
-        # Pulling one album leaves no Feature behind.
+        # Removing one album leaves no Feature behind.
         desk = await h.call("DELETE", f"/spin-session/entries/{titles['Tidal Lamps']}")
         assert [e["feature"] for e in desk["spin_sessions"][-1]["entries"]] == [
             None,
@@ -128,7 +128,7 @@ def test_trails_draft_sourced_picks_and_a_feature_that_airs_as_a_block():
     run(scenario)
 
 
-def test_trails_without_heavy_albums_draft_nothing():
+def test_trails_without_favourite_albums_draft_nothing():
     async def scenario(h):
         await h.provision()
         await h.sign_in()

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Policy } from "../../lib/desk";
+import type { Rules } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { ApiKeys } from "./ApiKeys";
 import { PlaylistNames } from "./PlaylistNames";
@@ -7,7 +7,7 @@ import { SchedulesPanel } from "./Schedules";
 import { Sources } from "./Sources";
 import { SpotifySetup } from "./SpotifySetup";
 
-type NumKey = { [K in keyof Policy]: Policy[K] extends number ? K : never }[keyof Policy];
+type NumKey = { [K in keyof Rules]: Rules[K] extends number ? K : never }[keyof Rules];
 const FIELDS: {
   key: NumKey;
   label: string;
@@ -32,7 +32,7 @@ const FIELDS: {
     max: 16,
   },
   {
-    key: "min_currents",
+    key: "min_new_releases",
     label: "New releases each session",
     help: "New releases by your artists",
     min: 0,
@@ -41,14 +41,14 @@ const FIELDS: {
   {
     key: "min_first_plays",
     label: "First plays each session",
-    help: "Artists never logged",
+    help: "Artists never played",
     min: 0,
     max: 10,
   },
   {
-    key: "min_gold",
+    key: "min_favourites",
     label: "Favourites each session",
-    help: "Albums you marked Favourite",
+    help: "Albums you rated Favourite",
     min: 0,
     max: 10,
   },
@@ -62,14 +62,14 @@ const FIELDS: {
     pct: true,
   },
   {
-    key: "gold_cooldown_weeks",
+    key: "favourite_cooldown_weeks",
     label: "Favourite cooldown",
-    help: "Weeks off the log",
+    help: "Weeks before it returns",
     min: 1,
     max: 52,
   },
   {
-    key: "current_window_days",
+    key: "new_release_window_days",
     label: "New release window",
     help: "Days a release stays new",
     min: 7,
@@ -87,7 +87,7 @@ const ACCENTS = [
 
 export function SettingsView() {
   const { desk, act } = useStore();
-  const [draft, setDraft] = useState<Policy>(desk.policy);
+  const [draft, setDraft] = useState<Rules>(desk.rules);
   // Kept on this device, like light or dark; index.html applies it before the first paint.
   const [accent, setAccent] = useState(document.documentElement.dataset.accent ?? "electronic");
   const pickAccent = (key: string) => {
@@ -95,7 +95,7 @@ export function SettingsView() {
     localStorage.setItem("palinsesto-accent", key);
     setAccent(key);
   };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(desk.policy);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(desk.rules);
 
   const exportJson = () => {
     const { artists, albums, spin_sessions } = desk;
@@ -104,7 +104,7 @@ export function SettingsView() {
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "palinsesto-catalog.json";
+    a.download = "palinsesto-library.json";
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -130,7 +130,7 @@ export function SettingsView() {
           <h2>Agents</h2>
           <ApiKeys />
 
-          <h2>Rotation policy</h2>
+          <h2>Rules</h2>
           <div className="fields">
             {FIELDS.map((f) => (
               <label key={f.key} className="field">
@@ -164,12 +164,12 @@ export function SettingsView() {
               type="button"
               className="btn primary"
               disabled={!dirty}
-              onClick={() => act("PUT", "/policy", draft, "Rotation policy saved.")}
+              onClick={() => act("PUT", "/rules", draft, "Rules saved.")}
             >
-              Save policy
+              Save rules
             </button>
             {dirty && (
-              <button type="button" className="btn" onClick={() => setDraft(desk.policy)}>
+              <button type="button" className="btn" onClick={() => setDraft(desk.rules)}>
                 Discard changes
               </button>
             )}
@@ -195,7 +195,7 @@ export function SettingsView() {
           <h2>Data</h2>
           <div className="row-btns">
             <button type="button" className="btn" onClick={exportJson}>
-              Export catalog and history
+              Export library and history
             </button>
           </div>
         </div>

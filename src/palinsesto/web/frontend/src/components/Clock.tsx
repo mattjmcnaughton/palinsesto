@@ -19,9 +19,9 @@ interface Props {
 
 /** The program clock: one turn is the maximum length, each album an arc coloured by genre. */
 export function Clock({ desk, session, ghost, selected, onSelect }: Props) {
-  const { policy } = desk;
-  const max = policy.max_hours * 3600;
-  const min = policy.min_hours * 3600;
+  const { rules } = desk;
+  const max = rules.max_hours * 3600;
+  const min = rules.min_hours * 3600;
   const deg = (sec: number) => (sec / max) * 360;
   const arcs: ReactElement[] = [];
   let cum = 0;
@@ -68,8 +68,8 @@ export function Clock({ desk, session, ghost, selected, onSelect }: Props) {
   const shown = cum + (ghost?.seconds ?? 0);
 
   const ticks: ReactElement[] = [];
-  for (let h = 0; h < policy.max_hours; h++) {
-    const d = (h / policy.max_hours) * 360;
+  for (let h = 0; h < rules.max_hours; h++) {
+    const d = (h / rules.max_hours) * 360;
     const sn = Math.sin((d * Math.PI) / 180);
     const cs = -Math.cos((d * Math.PI) / 180);
     ticks.push(
@@ -92,7 +92,7 @@ export function Clock({ desk, session, ghost, selected, onSelect }: Props) {
           textAnchor="middle"
           className="clock-tick"
         >
-          {h === 0 ? `${policy.max_hours}h` : `${h}h`}
+          {h === 0 ? `${rules.max_hours}h` : `${h}h`}
         </text>,
       );
   }
@@ -103,7 +103,7 @@ export function Clock({ desk, session, ghost, selected, onSelect }: Props) {
       className="clock"
       viewBox="-160 -160 320 320"
       role="img"
-      aria-label={`Program clock: ${fmtClock(cum)} of ${policy.max_hours} hours`}
+      aria-label={`Clock: ${fmtClock(cum)} of ${rules.max_hours} hours`}
     >
       <defs>
         <pattern

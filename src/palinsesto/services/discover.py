@@ -12,14 +12,14 @@ phases, each one bounded step at a time:
    When the owner asked for something (their Discover guidance), the answer
    also names the period to look in and the artists to start ListenBrainz from.
 3. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
-   the ask named, else ones the owner marked Heavy, kept, or marked
+   the ask named, else ones the owner marked Favourite, kept, or marked
    Interested; never one in the Library.
 4. match: one lead a step. MusicBrainz confirms the album, its first-release
    date (within NEW_DAYS, or the period asked for), genres, track count and
    length, so Interested needs no lookup and an invented album never reaches
    a card.
 
-Interested makes the album a catalog record (linked to MusicBrainz, and to
+Interested makes the album a Library album (linked to MusicBrainz, and to
 Spotify when one search finds it) and a Pick marked Up next, with the card's
 reason. Passed keeps its artist out of later batches,
 and the web search is told what the owner passed on. Both can be undone.
@@ -34,13 +34,13 @@ import structlog
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
 from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.discovery import discoveries
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
 from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.repositories import desk as desk_repo
@@ -110,7 +110,7 @@ def card(row) -> dict:
 async def _taste(session, workspace_id: int) -> dict[str, Any]:
     """What the owner liked and passed on, and what is already known."""
     data = await desk.load(session, workspace_id)
-    domain = desk.domain(data, r.Policy())
+    domain = desk.domain(data, r.Rules())
     history = r.history(domain)
     liked = sorted(
         (
@@ -138,7 +138,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
     )
     library_artists = {a["name"].casefold() for a in data["artists"].values()}
     # Every album row, kicked or not, read from the tables: an album already
-    # in the catalog never becomes a card.
+    # in the Library never becomes a card.
     held = await session.execute(
         select(albums.c.title, artists.c.name)
         .join(album_artists, album_artists.c.album_id == albums.c.id)
@@ -155,7 +155,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
             )
         )
     )
-    pulled = {
+    not_for_me = {
         domain.artists[a].casefold()
         for a, mark in history.artist_verdict.items()
         if mark.verdict == "not_for_me" and a in domain.artists
@@ -196,9 +196,9 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
             if x["artists"]
         ],
         "passed": [(x["artists"][0][1], x["title"], x["genre"]) for x in passed[:15]],
-        # Passed on Discover, or Pulled on a verdict: never suggested again.
+        # Passed on Discover, or Not for me on a verdict: never suggested again.
         "passed_artists": {n.casefold() for x in passed for _, n in x["artists"]}
-        | pulled,
+        | not_for_me,
         # A genre passed three times and never liked is left alone.
         "avoid_genres": sorted(
             g
@@ -406,7 +406,7 @@ class Discover:
 
     async def undo(self, actor, workspace_uuid, discovery_uuid):
         """Put a decided album back in the queue. Undoing Interested removes its
-        Pick, and the album too when Discover made it and it never aired."""
+        Pick, and the album too when Discover made it and it never played."""
         browser_only(actor)
 
         async def change(session, workspace):
@@ -509,7 +509,7 @@ class Discover:
                 select(workspaces.c.owner_id).where(workspaces.c.id == run.workspace_id)
             )
             taste = await _taste(session, run.workspace_id)
-            mix = await desk_repo.mix_settings(session, run.workspace_id)
+            tune = await desk_repo.tune(session, run.workspace_id)
             key = await model_key_service.key_for(session, owner, self.config)
             zone, ask = (
                 await session.execute(
@@ -532,7 +532,7 @@ class Discover:
         prompt = render_discover(
             desk_repo.today_in(zone, datetime.now(UTC)).isoformat(),
             brief,
-            mix.get("guidance", ""),
+            tune.get("guidance", ""),
             [f"{a}, {t} ({g})" for a, t, g in taste["liked"]],
             [f"{a}, {t} ({g})" for a, t, g in taste["passed"]],
             taste["avoid_genres"],
@@ -787,7 +787,7 @@ async def _settle(session, row_id: int, **values):
 
 
 async def _album_for(session, workspace_id: int, row) -> tuple[int, bool]:
-    """The catalog album for a discovery: one linked to its MusicBrainz ID, or a
+    """The Library album for a discovery: one linked to its MusicBrainz ID, or a
     new one built from the card's facts. Returns (album id, created)."""
     found = await desk_repo.linked(session, workspace_id, "musicbrainz", row["mbid"])
     if found and found["album_id"]:
@@ -831,7 +831,7 @@ async def _album_for(session, workspace_id: int, row) -> tuple[int, bool]:
 
 
 async def _artist_for(session, workspace_id: int, mbid: str, name: str) -> int:
-    """The catalog artist for a MusicBrainz artist, matched by link then name."""
+    """The Library artist for a MusicBrainz artist, matched by link then name."""
     found = await desk_repo.linked(session, workspace_id, "musicbrainz", mbid)
     if found and found["artist_id"]:
         return found["artist_id"]

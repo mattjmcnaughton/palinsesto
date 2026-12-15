@@ -151,11 +151,11 @@ a {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 68px minmax(0, 1fr) 64px;
 }
-/* A screen without the command line, such as the aircheck. */
+/* A screen whose panes fill the height under the header, such as History. */
 .app.bare {
   grid-template-rows: 68px minmax(0, 1fr);
 }
-/* A screen that scrolls as one page, such as the daily mixes. */
+/* A screen that scrolls as one page, such as the session. */
 .app.page {
   display: block;
   overflow: auto;
@@ -201,6 +201,17 @@ nav a {
   font-weight: 650;
   letter-spacing: -.35px;
   white-space: nowrap;
+}
+nav a b {
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--warn);
+  color: var(--paper);
+  font: 700 11.5px / 18px var(--sans);
+  letter-spacing: 0;
+  text-align: center;
 }
 nav a[aria-current="page"] {
   color: var(--accent);
@@ -264,7 +275,7 @@ nav a[aria-current="page"] {
 .lamp.on {
   background: var(--ok);
 }
-.lamp.air {
+.lamp.err {
   background: var(--error);
 }
 .lamp.amber {
@@ -327,11 +338,7 @@ nav a[aria-current="page"] {
     padding: 0 12px;
   }
 }
-/* On a phone the Aircheck lamp keeps its count; the word comes back with room. */
 @media (max-width: 440px) {
-  .outs .air-label {
-    display: none;
-  }
   .mark svg {
     width: 25px;
   }
@@ -360,11 +367,11 @@ main {
   min-height: 0;
   display: grid;
 }
-/* Side panes take a share of the width, so the program log keeps its room. */
+/* Side panes take a share of the width, so the main pane keeps its room. */
 main.v-log {
   grid-template-columns: minmax(300px, 31%) minmax(0, 1fr) minmax(290px, 29%);
 }
-main.v-book {
+main.history {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
 }
 main.v-lib {
@@ -774,7 +781,7 @@ main.v-settings {
   justify-self: end;
 }
 
-/* Buttons: pills, as on the daily mixes. */
+/* Buttons: pills, as on the session. */
 .btn {
   border: 1px solid var(--rule);
   background: var(--surface);
@@ -857,7 +864,7 @@ main.v-settings {
 .key-form input,
 .creds input,
 .genre-in,
-.air-order select,
+.order select,
 .notes-in {
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -872,7 +879,7 @@ main.v-settings {
     .key-form input,
     .creds input,
     .genre-in,
-    .air-order select,
+    .order select,
     .notes-in
   ):focus {
   border-color: var(--accent);
@@ -1252,7 +1259,7 @@ footer .send {
   }
 }
 
-/* Log book */
+/* History: past sessions */
 .wk {
   display: grid;
   grid-template-columns: 136px 96px 80px 76px 64px minmax(0, 1fr) 16px;
@@ -1301,6 +1308,13 @@ footer .send {
 }
 .wk[aria-expanded="true"] .chev {
   transform: rotate(90deg);
+}
+.past-h {
+  margin: 0;
+  padding: 18px 16px 10px;
+  border-bottom: 1px solid var(--rule);
+  font: 760 17px / 1 var(--sans);
+  letter-spacing: -0.3px;
 }
 .wk-items {
   background: var(--well);
@@ -1400,14 +1414,14 @@ footer .send {
     color: var(--paper);
   }
 }
-.rot h3 {
+.stats-side h3 {
   margin: 0;
   padding: 16px 16px 6px;
   font: 760 15px var(--sans);
   display: flex;
   justify-content: space-between;
 }
-.rot h3 span {
+.stats-side h3 span {
   color: var(--muted);
   font: 500 12px var(--sans);
 }
@@ -1468,7 +1482,7 @@ footer .send {
   border-color: var(--ink);
   color: var(--paper);
 }
-/* An album kicked out of the crate: how long, in the Library and its record. */
+/* A kicked-out album: how long, in the Library and on its page. */
 .kicked-tag,
 .row .y.kicked-tag {
   color: var(--error);

@@ -1,31 +1,31 @@
-.rb-window {
+.stats-window {
   margin: 0;
   padding: 12px 16px;
   color: var(--muted);
   font-size: 13px;
   border-bottom: 1px solid var(--rule);
 }
-.rb-line {
+.stats-line {
   margin: 0;
   padding: 2px 16px 6px;
   font-size: 14px;
 }
-.rb-lanes {
+.stats-lanes {
   padding: 4px 16px 2px;
   display: grid;
   gap: 7px;
 }
-.rb-lane {
+.stats-lane {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr) 24px;
   gap: 10px;
   align-items: center;
   font-size: 14px;
 }
-.rb-lane .mono {
+.stats-lane .mono {
   text-align: right;
 }
-.rb-bar {
+.stats-bar {
   display: flex;
   gap: 1px;
   height: 10px;
@@ -33,26 +33,26 @@
   overflow: hidden;
   background: var(--well);
 }
-.rb-bar i,
-.rb-key i {
+.stats-bar i,
+.stats-key i {
   display: block;
 }
-.rb .favourite {
+.stats-pane .favourite {
   background: var(--warn);
 }
-.rb .keep {
+.stats-pane .keep {
   background: var(--ok);
 }
-.rb .neutral {
+.stats-pane .neutral {
   background: var(--muted, var(--dim));
 }
-.rb .not_for_me {
+.stats-pane .not_for_me {
   background: var(--error);
 }
-.rb .unrated {
+.stats-pane .unrated {
   background: var(--rule);
 }
-.rb-key {
+.stats-key {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -61,60 +61,60 @@
   color: var(--muted);
   font-size: 12px;
 }
-.rb-key i {
+.stats-key i {
   width: 9px;
   height: 9px;
   border-radius: var(--radius-sm);
   margin-left: 6px;
 }
-.rb-key i:first-child {
+.stats-key i:first-child {
   margin-left: 0;
 }
-.rb-rule em {
+.stats-rule em {
   font-style: normal;
   color: var(--muted);
   font-size: 13px;
 }
-.ra .rb-miss {
+.ra .stats-miss {
   color: var(--warn);
 }
-.rb-dot {
+.stats-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   margin-right: 7px;
 }
-.rb-gold > span:first-child {
+.stats-favourite > span:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rb-gold em {
+.stats-favourite em {
   font-style: normal;
   font-weight: 600;
   margin-left: 6px;
 }
-.ra.rb-gold > span:last-child {
+.ra.stats-favourite > span:last-child {
   flex: none;
 }
-.ra .rb-due {
+.ra .stats-due {
   color: var(--warn);
 }
 @media (hover: hover) {
-  .rb-gold:hover em {
+  .stats-favourite:hover em {
     text-decoration: underline;
   }
 }
-.rb-more {
+.stats-more {
   margin: 4px 16px 0;
   background: none;
   border: 0;
   padding: 6px 0;
   cursor: pointer;
 }
-.rb-standing {
+.stats-artists {
   margin: 18px 0 0;
   padding: 14px 16px 0;
   border-top: 1px solid var(--rule);
@@ -122,60 +122,56 @@
   letter-spacing: -0.3px;
 }
 
-/* On a phone the log book stacks: the ratings book first, then the weeks. */
+/* On a phone History stacks: what to rate and past sessions, then the stats. */
 @media (max-width: 760px) {
-  main.v-book {
+  main.history {
     display: flex;
     flex-direction: column;
     overflow: auto;
   }
-  main.v-book .pane {
+  main.history .pane {
     overflow: visible;
     border-right: 0;
     min-height: auto;
     min-width: 0;
   }
-  /* A week row: number, dates, then only what still needs a verdict. */
-  main.v-book .wk {
+  /* A session row: its name, its day, then only what still needs a verdict. */
+  main.history .wk {
     grid-template-columns: 64px minmax(0, 1fr) auto 16px;
     gap: 10px;
     height: 48px;
   }
-  main.v-book .wk > :is(.mono, .strip),
-  main.v-book .wk > span:nth-child(4),
-  main.v-book .wk .vc > span:not(.unrated) {
+  main.history .wk > :is(.mono, .strip),
+  main.history .wk > span:nth-child(4),
+  main.history .wk .vc > span:not(.unrated) {
     display: none;
   }
-  main.v-book .wk.draft .vc > span {
-    display: inline;
-  }
-  main.v-book .sent {
+  main.history .sent {
     margin-left: 16px;
     overflow-wrap: anywhere;
   }
-  main.v-book .wi {
+  main.history .wi {
     grid-template-columns: 24px minmax(0, 1fr) 10px auto;
     padding: 10px 16px;
   }
-  main.v-book .wi > .vs {
+  main.history .wi > .vs {
     grid-column: 1 / -1;
     margin: 0;
   }
-  main.v-book .wi > .vs button {
+  main.history .wi > .vs button {
     flex: 1;
     height: 40px;
   }
-  main.v-book .pane.rot {
-    order: -1;
-    border-bottom: 1px solid var(--rule);
+  main.history .pane.stats-side {
+    border-top: 1px solid var(--rule);
   }
-  main.v-book .ph {
+  main.history .ph {
     position: static;
   }
-  .rb-lane {
+  .stats-lane {
     grid-template-columns: 96px minmax(0, 1fr) 28px;
   }
-  .rb .ra {
+  .stats-pane .ra {
     padding: 8px 16px;
   }
 }

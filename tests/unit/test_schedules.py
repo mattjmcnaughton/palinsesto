@@ -41,7 +41,7 @@ def test_saved_after_todays_time_waits_for_the_next_day():
 
 
 def test_the_next_session_falls_on_the_next_scheduled_day():
-    # From Tuesday 15 Dec, Monday/Wednesday/Friday sessions next air Wednesday.
+    # From Tuesday 15 Dec, Monday/Wednesday/Friday sessions next play Wednesday.
     assert next_day(MWF, date(2026, 12, 15)) == date(2026, 12, 16)
     assert next_day(MWF, date(2026, 12, 16)) == date(2026, 12, 16)
     # Saturday wraps to Monday; with no schedule, the start day itself.

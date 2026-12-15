@@ -1,6 +1,6 @@
 """Make Storybook's desk fixture from the prototype seed, through the real API code.
 
-The candidates and policy checks in the fixture are computed by the backend's
+The candidates and checks in the fixture are computed by the backend's
 candidate engine, so stories show what the server would. Run with `just
 storybook-fixture`, which pipes the prototype seed in and writes
 src/palinsesto/web/frontend/src/stories/mocks/desk.json. Needs a migrated,
@@ -11,6 +11,7 @@ Every artist, album, verdict and note in the seed is invented.
 import asyncio
 import json
 import os
+import re
 import sys
 from datetime import UTC, date, datetime
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -18,15 +19,15 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from palinsesto.domains.rotation import Policy
+from palinsesto.domains.candidates import Rules
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 from palinsesto.services.browser_auth import provision
 from palinsesto.services.desk import load, view
 
-# The prototype seed still uses the radio names for lanes and verdicts.
+# The prototype seed still uses its first names for lanes and verdicts.
 LANE = {
     "current": "new_release",
     "first": "first_play",
@@ -42,6 +43,19 @@ VERDICT = {
     "pulled": "not_for_me",
     None: None,
 }
+# Its reasons use the retired words too; these put them in today's.
+REASON_WORDS = (
+    (r"Heavy rotation in week", "Favourite in week"),
+    (r"Off the log (\d+) weeks\.", r"Last played \1 weeks ago."),
+    (r" in rotation\b", ""),
+    (r"Never logged\.", "Never played."),
+)
+
+
+def reword(reason: str) -> str:
+    for old, new in REASON_WORDS:
+        reason = re.sub(old, new, reason)
+    return reason
 
 
 def stable(kind: str, key: str):
@@ -152,26 +166,26 @@ async def build(seed: dict, url: str) -> dict:
                         album_id=album_ids[e["albumId"]],
                         position=position,
                         lane=LANE[e["lane"]],
-                        reason=e["reason"],
+                        reason=reword(e["reason"]),
                         verdict=VERDICT[e.get("verdict")],
                         note=e.get("note", ""),
                     )
                 )
-        # One Pick the owner approved from the Producer, on an album never logged.
-        logged = {e["albumId"] for w in seed["weeks"] for e in w["entries"]}
-        picked = next(k for k in seed["albums"] if k not in logged)
+        # One Pick the owner approved from the Producer, on an album on no lineup.
+        placed = {e["albumId"] for w in seed["weeks"] for e in w["entries"]}
+        picked = next(k for k in seed["albums"] if k not in placed)
         await session.execute(
             insert(picks).values(
                 workspace_id=workspace,
                 album_id=album_ids[picked],
-                reason="Synthetic note: a quiet record for this week's late hours.",
+                reason="Synthetic note: a quiet album for this week's late hours.",
             )
         )
         data = {**await load(session, workspace), "sync": None}
         await conn.rollback()
     await engine.dispose()
     synced = datetime.fromisoformat(seed["signals"]["syncedAt"]).replace(tzinfo=UTC)
-    result = view(data, Policy())
+    result = view(data, Rules())
     result["spotify"] = {
         "state": "connected",
         "client_id": "0123456789abcdef0123456789abcdef",

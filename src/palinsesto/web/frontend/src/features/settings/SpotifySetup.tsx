@@ -59,8 +59,8 @@ export const ERROR_HELP: Record<
       "The Spotify account that owns the developer app has no active Premium subscription. Development-mode apps stop working until it is renewed.",
     fix: (
       <>
-        Renew Premium on the account that created the app, then click <b>Sync now</b>. Your catalog
-        and log book are unaffected.
+        Renew Premium on the account that created the app, then click <b>Sync now</b>. Your Library
+        and history are unaffected.
       </>
     ),
   },
@@ -225,7 +225,7 @@ export function SpotifySetup() {
   const status = connected
     ? { lamp: "on", text: `Connected as ${spotify.account_name}` }
     : error
-      ? { lamp: "air", text: "Needs attention" }
+      ? { lamp: "err", text: "Needs attention" }
       : has
         ? { lamp: "amber", text: "App saved. Connect to finish." }
         : { lamp: "", text: "Not set up" };
@@ -335,7 +335,7 @@ export function SpotifySetup() {
               </button>
             )}
           </div>
-          <p className="hint">Disconnecting keeps your catalog and log book.</p>
+          <p className="hint">Disconnecting keeps your Library and history.</p>
         </div>
       )}
 

@@ -51,7 +51,8 @@ workspaces = table(
     Column("owner_id", ForeignKey("app_user.id"), nullable=False, unique=True),
     Column("name", String(120), nullable=False),
     Column("time_zone", String, nullable=False),
-    # The rotation policy (see domains/rotation.Policy); validated on write.
+    # The rules, under the keys first stored (see services/desk.rules_of);
+    # validated on write.
     Column("policy", JSONB, nullable=False),
     Column("mix_settings", JSONB, nullable=False, server_default="{}"),
     # Name templates for sent playlists, {"weekly", "daily"}; see

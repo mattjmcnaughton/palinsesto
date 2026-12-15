@@ -8,16 +8,16 @@ import {
   laneName,
   shortDate,
 } from "../../lib/desk";
-import "./ratings.css";
+import "./stats.css";
 
 const verdictName = (v: string) => VERDICTS.find(([k]) => k === v)?.[1] ?? v;
 const pct = (n: number, of: number) => (of ? Math.round((n * 100) / of) : 0);
 
-/** Heavy, Keep, Neutral, Pulled and unrated as one bar, widths by count. */
+/** Favourite, Keep, Neutral, Not for me and unrated as one bar, widths by count. */
 function Bar({ t, label }: { t: Tally; label: string }) {
   return (
     <span
-      className="rb-bar"
+      className="stats-bar"
       role="img"
       aria-label={`${label}: ${t.favourite} favourite, ${t.keep} kept, ${t.neutral} neutral, ${t.not_for_me} not for me, ${t.unrated} unrated`}
     >
@@ -28,23 +28,23 @@ function Bar({ t, label }: { t: Tally; label: string }) {
   );
 }
 
-/** Twelve weeks of verdicts: First plays kept, burn, lane mix against the policy, Gold due. */
-export function RatingsBook({ desk }: { desk: Desk }) {
-  const b = desk.ratings;
-  const [allGold, setAllGold] = useState(false);
+/** Twelve weeks of verdicts: First plays kept, verdicts by lane, how often each
+ *  rule was met, what is wearing out, and Favourites due back. */
+export function Stats({ desk }: { desk: Desk }) {
+  const b = desk.stats;
+  const [allDue, setAllDue] = useState(false);
   const first = b.lanes.find((l) => l.lane === "first_play");
   const firstRated = first ? first.plays - first.unrated : 0;
-  const dueNow = b.gold_due.filter((g) => g.due_in <= 0).length;
-  const gold = allGold ? b.gold_due : b.gold_due.slice(0, 6);
+  const dueNow = b.favourites_due.filter((g) => g.due_in <= 0).length;
+  const due = allDue ? b.favourites_due : b.favourites_due.slice(0, 6);
 
-  if (!b.aired) return <p className="hint pad">Rate an aircheck to fill this in.</p>;
+  if (!b.played) return <p className="hint pad">Nothing played in these weeks.</p>;
 
   return (
-    <div className="rb">
-      <p className="rb-window">
+    <div className="stats-pane">
+      <p className="stats-window">
         Last {b.window_weeks} weeks, from {shortDate(b.starts_on)}: {b.closed_sessions}{" "}
-        {b.closed_sessions === 1 ? "session" : "sessions"}, {b.rated} of {b.aired} aired albums
-        rated.
+        {b.closed_sessions === 1 ? "session" : "sessions"}, {b.rated} of {b.played} albums rated.
       </p>
       <div className="stats">
         <div>
@@ -52,7 +52,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
           <span>First plays kept</span>
         </div>
         <div>
-          <b>{pct(b.rated, b.aired)}%</b>
+          <b>{pct(b.rated, b.played)}%</b>
           <span>rated</span>
         </div>
         <div>
@@ -65,25 +65,25 @@ export function RatingsBook({ desk }: { desk: Desk }) {
         First plays<span>{first?.plays ?? 0}</span>
       </h3>
       {first ? (
-        <p className="rb-line">
+        <p className="stats-line">
           {first.favourite} earned Favourite and {first.keep} Keep the artist, of {firstRated}{" "}
           rated. {first.neutral} neutral, {first.not_for_me} not for me
           {first.unrated ? `, ${first.unrated} still unrated` : ""}.
         </p>
       ) : (
-        <p className="rb-line dim">No First plays aired in these weeks.</p>
+        <p className="stats-line dim">No First plays in these weeks.</p>
       )}
 
       <h3>Verdicts by lane</h3>
-      <div className="rb-lanes">
+      <div className="stats-lanes">
         {b.lanes.map((l) => (
-          <div key={l.lane} className="rb-lane">
+          <div key={l.lane} className="stats-lane">
             <span>{laneName(l.lane)}</span>
             <Bar t={l} label={laneName(l.lane)} />
             <span className="mono dim">{l.plays}</span>
           </div>
         ))}
-        <p className="rb-key">
+        <p className="stats-key">
           <i className="favourite" />
           Favourite <i className="keep" />
           Keep <i className="neutral" />
@@ -94,15 +94,15 @@ export function RatingsBook({ desk }: { desk: Desk }) {
       </div>
 
       <h3>
-        Against the policy<span>sessions held</span>
+        Rules<span>sessions met</span>
       </h3>
-      {b.policy.map((p) => (
-        <div key={p.id} className="ra rb-rule">
+      {b.rules.map((p) => (
+        <div key={p.id} className="ra stats-rule">
           <span>
             {p.label}
             {p.average !== null && <em> {p.average} a session</em>}
           </span>
-          <span className={p.met < p.sessions ? "rb-miss" : ""}>
+          <span className={p.met < p.sessions ? "stats-miss" : ""}>
             {p.met} of {p.sessions}
           </span>
         </div>
@@ -122,7 +122,7 @@ export function RatingsBook({ desk }: { desk: Desk }) {
       {b.worn_genres.map((g) => (
         <div key={g.genre} className="ra">
           <span>
-            <i className="rb-dot" style={{ background: genreColor(g.genre) }} />
+            <i className="stats-dot" style={{ background: genreColor(g.genre) }} />
             {g.name}
           </span>
           <span>
@@ -131,34 +131,34 @@ export function RatingsBook({ desk }: { desk: Desk }) {
         </div>
       ))}
       {!b.worn_artists.length && !b.worn_genres.length && (
-        <p className="rb-line dim">Nothing is wearing out.</p>
+        <p className="stats-line dim">Nothing is wearing out.</p>
       )}
 
       <h3>
-        Favourites due back<span>{b.gold_due.length}</span>
+        Favourites due back<span>{b.favourites_due.length}</span>
       </h3>
-      {gold.map((g) => {
+      {due.map((g) => {
         const a = desk.albums[g.album_id];
         return (
-          <a key={g.album_id} className="ra rb-gold" href={`#/library/${g.album_id}`}>
+          <a key={g.album_id} className="ra stats-favourite" href={`#/library/${g.album_id}`}>
             <span>
               {artistNames(desk, a)}
               <em>{a.title}</em>
             </span>
-            <span className={g.due_in <= 0 ? "rb-due" : ""}>
+            <span className={g.due_in <= 0 ? "stats-due" : ""}>
               {g.due_in <= 0
-                ? `Due now, off ${g.off} weeks`
+                ? `Due now, last played ${g.off} weeks ago`
                 : `In ${g.due_in} ${g.due_in === 1 ? "week" : "weeks"}`}
             </span>
           </a>
         );
       })}
-      {b.gold_due.length > gold.length && (
-        <button type="button" className="link rb-more" onClick={() => setAllGold(true)}>
-          Show all {b.gold_due.length}
+      {b.favourites_due.length > due.length && (
+        <button type="button" className="link stats-more" onClick={() => setAllDue(true)}>
+          Show all {b.favourites_due.length}
         </button>
       )}
-      {!b.gold_due.length && <p className="rb-line dim">None in the next 4 weeks.</p>}
+      {!b.favourites_due.length && <p className="stats-line dim">None in the next 4 weeks.</p>}
     </div>
   );
 }

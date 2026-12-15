@@ -1,9 +1,9 @@
 from datetime import date
 
-from palinsesto.domains.show_sheet import DESCRIPTION_LIMIT, Slot, session_story
+from palinsesto.domains.playlist import DESCRIPTION_LIMIT, Slot, description
 
 
-def test_a_session_copied_from_a_week_tells_its_week_in_air_order():
+def test_a_session_copied_from_a_week_tells_its_week_in_order():
     slots = [
         Slot("Night Ferry", "Saltmarsh", "unsorted", 2400, "first_play"),
         Slot("Low Orbit", "Kite Hill", "reggae", 1800, "favourite"),
@@ -11,10 +11,10 @@ def test_a_session_copied_from_a_week_tells_its_week_in_air_order():
         Slot("Tidal Lamps", "Pier", "jazz", 600, "manual"),
     ]
     # The week crosses a month, and the brief has no full stop.
-    story = session_story(
+    text = description(
         date(2026, 12, 28), slots, " long drives,\nnothing after 1990 ", "Week 53"
     )
-    assert story == (
+    assert text == (
         "Week 53, 28 Dec–3 Jan. Long drives, nothing after 1990. "
         "4 whole albums, 2 h 10 min, from Night Ferry by Saltmarsh to "
         "Tidal Lamps by Pier. Genres: Jazz, Reggae. "
@@ -22,20 +22,20 @@ def test_a_session_copied_from_a_week_tells_its_week_in_air_order():
     )
 
 
-def test_session_story_drops_detail_before_the_brief_to_fit_spotify():
+def test_description_drops_detail_before_the_brief_to_fit_spotify():
     long = "A" * 120
     slots = [Slot(long, long, "jazz", 3600, "favourite"), Slot(long, long, "dub", 60)]
-    story = session_story(date(2026, 12, 14), slots, "B" * 200)
-    assert story == (
+    text = description(date(2026, 12, 14), slots, "B" * 200)
+    assert text == (
         f"Monday 14 Dec. {'B' * 200}. 2 whole albums, 1 h 01 min. "
         "Programmed in Palinsesto."
     )
-    assert len(story) <= DESCRIPTION_LIMIT
+    assert len(text) <= DESCRIPTION_LIMIT
 
 
-def test_session_story_names_a_single_album():
-    story = session_story(date(2026, 12, 14), [Slot("Low Orbit", "", "reggae", 2700)])
-    assert story == (
+def test_description_names_a_single_album():
+    text = description(date(2026, 12, 14), [Slot("Low Orbit", "", "reggae", 2700)])
+    assert text == (
         "Monday 14 Dec. 1 whole album, 45 min: Low Orbit. Genres: Reggae. "
         "Programmed in Palinsesto."
     )

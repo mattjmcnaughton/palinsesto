@@ -2,8 +2,8 @@
 
 from datetime import date, timedelta
 
+from palinsesto.domains import candidates as r
 from palinsesto.domains import picks as p
-from palinsesto.domains import rotation as r
 
 MONDAY = date(2026, 11, 16)
 
@@ -13,7 +13,7 @@ def desk(albums, past=()):
         artists={"a": "A", "b": "B"},
         albums={a.id: a for a in albums},
         sessions=(*past, r.SpinSession("now", MONDAY, (), False)),
-        policy=r.Policy(),
+        rules=r.Rules(),
     )
 
 
@@ -21,16 +21,16 @@ def album(id_, artist="a"):
     return r.Album(id_, id_.title(), (artist,), date(2001, 1, 1), 2700, "jazz")
 
 
-def test_a_pick_wins_over_the_engine_lane_until_it_airs():
-    fresh, heavy = album("fresh"), album("favourite", "b")
+def test_a_pick_wins_over_the_engine_lane_until_it_plays():
+    fresh, favourite = album("fresh"), album("favourite", "b")
     past = r.SpinSession(
         "w6",
         MONDAY - timedelta(weeks=6),
         (r.Entry("favourite", "favourite", "", "favourite"),),
         True,
     )
-    d = desk([fresh, heavy], past=[past])
-    # Without Picks, the engine puts them in First plays and Gold.
+    d = desk([fresh, favourite], past=[past])
+    # Without Picks, the engine puts them in First plays and Favourites.
     assert {c.album_id: c.lane for c in p.candidates(d, [])} == {
         "fresh": "first_play",
         "favourite": "favourite",
@@ -47,17 +47,17 @@ def test_a_pick_wins_over_the_engine_lane_until_it_airs():
     ]
     assert p.entry_for(d, chosen, "fresh") == r.Entry("fresh", "pick", "#9 on a list.")
 
-    # Aired in a session after the Pick, it is spent: the engine decides
-    # again. Heavy's airing six weeks ago came before its Pick.
-    logged = r.SpinSession(
+    # Played in a session after the Pick, it is spent: the engine decides
+    # again. The favourite's play six weeks ago came before its Pick.
+    played = r.SpinSession(
         "w1", MONDAY - timedelta(weeks=1), (r.Entry("fresh", "pick", ""),), True
     )
-    later = desk([fresh, heavy], past=[past, logged])
+    later = desk([fresh, favourite], past=[past, played])
     assert [c.album_id for c in p.candidates(later, chosen) if c.lane == "pick"] == [
         "favourite"
     ]
     assert p.entry_for(later, chosen, "fresh").lane != "pick"
-    # A Pick for an album no longer in the catalog is ignored.
+    # A Pick for an album no longer in the Library is ignored.
     assert (
         p.candidates(desk([fresh]), [p.Pick("gone", "x", MONDAY)])[0].lane
         == "first_play"
@@ -65,7 +65,9 @@ def test_a_pick_wins_over_the_engine_lane_until_it_airs():
 
 
 def test_a_kicked_album_is_in_no_lane_not_even_as_a_pick():
-    kicked = r.Album("favourite", "Heavy", ("b",), date(2001, 1, 1), 2700, "jazz", True)
+    kicked = r.Album(
+        "favourite", "Favourite", ("b",), date(2001, 1, 1), 2700, "jazz", True
+    )
     new = r.Album("new", "New", ("a",), MONDAY, 2700, "jazz", True)
     past = r.SpinSession(
         "w6",
@@ -73,7 +75,7 @@ def test_a_kicked_album_is_in_no_lane_not_even_as_a_pick():
         (r.Entry("favourite", "favourite", "", "favourite"),),
         True,
     )
-    # Unkicked, "favourite" is Gold and "new" a Current beside "old".
+    # Unkicked, "favourite" is a Favourite and "new" a New release beside "old".
     d = desk([kicked, new, album("old")], past=[past])
     chosen = [p.Pick("favourite", "#2 on a list.", MONDAY - timedelta(days=3))]
     assert {c.album_id: c.lane for c in p.candidates(d, chosen)} == {

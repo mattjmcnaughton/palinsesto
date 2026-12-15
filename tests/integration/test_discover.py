@@ -1,6 +1,6 @@
 """Discover, against tests/fakes/music_sources, fake Spotify and the stub model.
 
-Tidal Lamps (Marisol Vane) is marked Heavy. The stub model's web search finds
+Tidal Lamps (Marisol Vane) is marked Favourite. The stub model's web search finds
 Night Ferry (Calder Moss, not in the Library) and Glass Choir, which no
 database knows. ListenBrainz hears Juniper Static alongside Marisol Vane;
 Juniper Static has an old album and a new one.
@@ -12,12 +12,12 @@ from datetime import date, timedelta
 from palinsesto.integrations import spotify as spotify_client
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
-from tests.integration.test_trails import heavy_session
+from tests.integration.test_trails import favourite_session
 
 
 def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
     async def scenario(h):
-        titles, marked = await heavy_session(h)
+        titles, marked = await favourite_session(h)
         recent = (date.today() - timedelta(days=30)).isoformat()
         h.sources.released["Night Ferry"] = recent
         h.sources.extra += [
@@ -103,7 +103,7 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
     run(scenario)
 
 
-def test_discover_never_shows_an_artist_marked_pulled(monkeypatch):
+def test_discover_never_shows_an_artist_marked_not_for_me(monkeypatch):
     async def scenario(h):
         from palinsesto.services import stub_model
 
@@ -123,7 +123,8 @@ def test_discover_never_shows_an_artist_marked_pulled(monkeypatch):
             f"/spin-sessions/{session_id}/entries/{ferry}",
             json={"verdict": "not_for_me"},
         )
-        # The web search finds a new album by Calder Moss, whom the owner pulled.
+        # The web search finds a new album by Calder Moss, whom the owner
+        # marked Not for me.
         h.sources.extra.append(("Ferry Lights", ["Calder Moss"], 100, []))
         h.sources.released["Ferry Lights"] = (
             date.today() - timedelta(days=30)
@@ -149,7 +150,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
         from palinsesto.services import stub_model
         from tests.fakes import music_sources
 
-        await heavy_session(h)
+        await favourite_session(h)
         h.sources.released["Night Ferry"] = (
             date.today() - timedelta(days=30)
         ).isoformat()
@@ -215,7 +216,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
 
 def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
     async def scenario(h):
-        await heavy_session(h)
+        await favourite_session(h)
         h.sources.released["Night Ferry"] = (
             date.today() - timedelta(days=30)
         ).isoformat()

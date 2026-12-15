@@ -26,27 +26,32 @@ import {
   fmtDur,
   fmtHM,
   genreName,
-  laneCode,
+  laneName,
   openSession,
   sessionTitle,
   spotifyLink,
 } from "../../lib/desk";
 import { playlistName, sessionTemplate } from "../../lib/playlistNames";
 import { useStore } from "../../lib/store";
-import { KickDialog } from "../crate/Kick";
-import { CRATE_ORDERS, orderCrate, saveCrateOrder, savedCrateOrder } from "../crate/crateOrder";
-import { AirOrder } from "../flow/AirOrder";
-import { MixControls } from "./MixControls";
+import { KickDialog } from "../library/Kick";
+import {
+  LIBRARY_ORDERS,
+  orderLibrary,
+  saveLibraryOrder,
+  savedLibraryOrder,
+} from "../library/libraryOrder";
+import { Order } from "./Order";
 import { Proposed } from "./Proposed";
 import { Refine, type RefineHandle } from "./Refine";
 import { SessionArtwork } from "./SessionArtwork";
 import { SessionBrief } from "./SessionBrief";
+import { Tune } from "./Tune";
 import "./session.css";
 
 const STEPS = ["Generate", "Refine", "Finalize", "Send"] as const;
 const PANEL = "palinsesto-session-panel";
 
-/** The open spin session: Generate it from Tune, Refine it with the Producer,
+/** The open session: Generate it from Tune, Refine it with the Producer,
  *  Finalize it, then Send it to Spotify. */
 export function SessionView() {
   const { desk, busy, act } = useStore();
@@ -57,13 +62,13 @@ export function SessionView() {
   const tracks = queue.reduce((t, a) => t + a.tracks, 0);
   const connected = desk.spotify.state === "connected";
   const linked = queue.filter((a) => spotifyLink(a)).map((a) => a.id);
-  const onAir = !!s.sent && s.sent.album_ids.join() === linked.join();
-  const step = s.finalized ? (onAir ? 4 : 3) : ids.length ? 1 : 0;
+  const isSent = !!s.sent && s.sent.album_ids.join() === linked.join();
+  const step = s.finalized ? (isSent ? 4 : 3) : ids.length ? 1 : 0;
   const title = sessionTitle(s);
 
   // Kept on the device, so coming back lands on the conversation left open.
-  const [panel, setPanel] = useState<"crate" | "producer">(() =>
-    globalThis.localStorage?.getItem(PANEL) === "producer" ? "producer" : "crate",
+  const [panel, setPanel] = useState<"library" | "producer">(() =>
+    globalThis.localStorage?.getItem(PANEL) === "producer" ? "producer" : "library",
   );
   // Phone only: the lineup or the panel beside it.
   const [browsing, setBrowsing] = useState(panel === "producer");
@@ -73,7 +78,7 @@ export function SessionView() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(12);
-  const [order, setOrder] = useState(savedCrateOrder);
+  const [order, setOrder] = useState(savedLibraryOrder);
   const [seed, setSeed] = useState(Math.random);
   const [kicking, setKicking] = useState<Album | null>(null);
 
@@ -86,13 +91,13 @@ export function SessionView() {
       (!filter || `genre:${a.genre}` === filter || lanes.get(a.id) === filter) &&
       `${a.title} ${artistNames(desk, a)}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const sorted = orderCrate(desk, matches, order, seed);
+  const sorted = orderLibrary(desk, matches, order, seed);
   const sortBy = (next: typeof order) => {
     setOrder(next);
-    saveCrateOrder(next);
+    saveLibraryOrder(next);
   };
 
-  function show(next: "crate" | "producer", phone = true) {
+  function show(next: "library" | "producer", phone = true) {
     setPanel(next);
     localStorage.setItem(PANEL, next);
     if (phone) setBrowsing(true);
@@ -112,7 +117,7 @@ export function SessionView() {
   const finalize = (final: boolean) =>
     act("PUT", "/spin-session/finalize", { final }, final ? `${title} is final.` : undefined);
   const send = () =>
-    act("POST", "/spotify/send", undefined, `On air. ${title} is a private Spotify playlist.`);
+    act("POST", "/spotify/send", undefined, `Sent. ${title} is a private Spotify playlist.`);
   const generate = () =>
     act("POST", "/spin-session/generate", undefined, ids.length ? "Filled from Tune." : undefined);
 
@@ -123,7 +128,7 @@ export function SessionView() {
       off: !ids.length,
     },
     Finalize: { run: () => finalize(true), off: s.finalized || !ids.length },
-    Send: { run: send, off: !s.finalized || onAir || !connected },
+    Send: { run: send, off: !s.finalized || isSent || !connected },
   };
 
   const credit = (a: Album) => (
@@ -158,16 +163,16 @@ export function SessionView() {
             )}
           </div>
         )}
-        <div className={`mix-row${feature ? " feat" : ""}`}>
+        <div className={`lineup-row${feature ? " feat" : ""}`}>
           <span className="position">{String(i + 1).padStart(2, "0")}</span>
           <Cover album={a} />
           <span className="credit">
             <strong>{a.title}</strong>
             <span>{artistNames(desk, a)}</span>
-            {e.reason && !s.finalized && <em className="reason">{e.reason}</em>}
-          </span>
-          <span className="lane-code" title={genreName(a.genre)}>
-            {laneCode(e.lane)}
+            <em className="reason">
+              <b>{laneName(e.lane)}</b>
+              {e.reason && !s.finalized && ` · ${e.reason}`}
+            </em>
           </span>
           <span className="duration">{fmtDur(a.seconds)}</span>
           {!s.finalized && (
@@ -221,7 +226,7 @@ export function SessionView() {
     <ul className="checks">
       {desk.checks.map((c) => (
         <li key={c.id} className={c.ok ? "" : "miss"}>
-          <span className={`lamp ${c.ok ? "on" : "air"}`} />
+          <span className={`lamp ${c.ok ? "on" : "err"}`} />
           {c.label}
           <span className="v">{c.value}</span>
         </li>
@@ -244,7 +249,7 @@ export function SessionView() {
             {tracks} {tracks === 1 ? "track" : "tracks"}
           </span>{" "}
           <b /> <span>{fmtHM(total)}</span>
-          {onAir && <span className="on-air">On air</span>}
+          {isSent && <span className="sent-tag">Sent</span>}
         </div>
         <SessionBrief disabled={s.finalized} />
         <ol className="steps">
@@ -278,18 +283,18 @@ export function SessionView() {
       </section>
 
       {!s.finalized && (
-        <div className="mix-switch">
+        <div className="panel-switch">
           <button type="button" aria-pressed={!browsing} onClick={() => setBrowsing(false)}>
             <ListMusic />
             Lineup ({ids.length})
           </button>
           <button
             type="button"
-            aria-pressed={browsing && panel === "crate"}
-            onClick={() => show("crate")}
+            aria-pressed={browsing && panel === "library"}
+            onClick={() => show("library")}
           >
             <Disc3 />
-            Crate
+            Library
           </button>
           <button
             type="button"
@@ -326,7 +331,7 @@ export function SessionView() {
                     <Undo2 />
                   </button>
                 )}
-                <MixControls />
+                <Tune />
                 <button
                   className="fill"
                   type="button"
@@ -341,10 +346,10 @@ export function SessionView() {
           {!ids.length && (
             <p className="blank">
               {library.length ? (
-                "Generate from Tune or add an album from the crate."
+                "Generate, or add an album from your Library."
               ) : (
                 <>
-                  <a href="#/settings">Connect and sync Spotify</a> to fill your crate.
+                  <a href="#/settings">Connect and sync Spotify</a> to fill your Library.
                 </>
               )}
             </p>
@@ -354,11 +359,11 @@ export function SessionView() {
             checks
           ) : (
             <>
-              <AirOrder
+              <Order
                 order={ids}
                 opener={s.opener}
                 closer={s.closer}
-                checks={desk.flow}
+                checks={desk.order_checks}
                 apply={save}
               />
               {ids.length > 0 && checks}
@@ -367,21 +372,21 @@ export function SessionView() {
         </section>
 
         {s.finalized ? (
-          <section className="sheet">
+          <section className="playlist">
             <div className="tools">
-              <h2>Show sheet</h2>
+              <h2>Playlist</h2>
             </div>
-            <div className="sheet-body">
+            <div className="playlist-body">
               <Clock desk={desk} session={s} ghost={null} selected={null} onSelect={() => {}} />
               <div>
-                <p className="sheet-name">
+                <p className="playlist-name">
                   {playlistName(sessionTemplate(desk.playlist_names), s.starts_on).trim()}
                 </p>
-                {s.brief && <p className="sheet-brief">{s.brief}</p>}
+                {s.brief && <p className="playlist-brief">{s.brief}</p>}
               </div>
             </div>
-            <div className="sheet-acts">
-              {onAir && s.sent ? (
+            <div className="playlist-acts">
+              {isSent && s.sent ? (
                 <a
                   className="btn"
                   href={`https://open.spotify.com/playlist/${s.sent.playlist_ref.split(":").pop()}`}
@@ -401,7 +406,7 @@ export function SessionView() {
                 </button>
               )}
               <span className="grow" />
-              {onAir ? (
+              {isSent ? (
                 <button
                   type="button"
                   className="btn primary"
@@ -412,7 +417,7 @@ export function SessionView() {
                 </button>
               ) : connected ? (
                 <button type="button" className="btn primary" disabled={busy} onClick={send}>
-                  {s.sent ? "Update the Spotify playlist" : "Send to Spotify"}
+                  {s.sent ? "Send again" : "Send to Spotify"}
                 </button>
               ) : (
                 <a className="btn primary" href="#/settings">
@@ -427,11 +432,11 @@ export function SessionView() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={panel === "crate"}
-                onClick={() => show("crate", false)}
+                aria-selected={panel === "library"}
+                onClick={() => show("library", false)}
               >
                 <Disc3 />
-                Record crate
+                Library
               </button>
               <button
                 type="button"
@@ -456,7 +461,7 @@ export function SessionView() {
                 <p className="blank">Generate a lineup first.</p>
               )}
             </div>
-            <div hidden={panel !== "crate"}>
+            <div hidden={panel !== "library"}>
               <div className="tools">
                 <label>
                   <Search />
@@ -464,17 +469,17 @@ export function SessionView() {
                     type="search"
                     value={query}
                     placeholder="Artist or album"
-                    aria-label="Search crate"
+                    aria-label="Search Library"
                     onChange={(e) => setQuery(e.target.value)}
                   />
                 </label>
                 <select
                   className="sort"
-                  aria-label="Sort crate"
+                  aria-label="Sort Library"
                   value={order}
                   onChange={(e) => sortBy(e.target.value as typeof order)}
                 >
-                  {CRATE_ORDERS.map(([id, name]) => (
+                  {LIBRARY_ORDERS.map(([id, name]) => (
                     <option key={id} value={id}>
                       {name}
                     </option>
@@ -483,7 +488,7 @@ export function SessionView() {
                 <button
                   type="button"
                   className="shuffle"
-                  aria-label="Shuffle crate"
+                  aria-label="Shuffle"
                   aria-pressed={order === "shuffle"}
                   onClick={() => {
                     setSeed(Math.random());
@@ -525,19 +530,19 @@ export function SessionView() {
               {(filter || query.trim()) && (
                 <button
                   type="button"
-                  className="clear-crate"
+                  className="clear-filters"
                   onClick={() => {
                     setQuery("");
                     setFilter("");
                   }}
                 >
                   <X />
-                  Clear crate filters ({matches.length} matches)
+                  Clear filters ({matches.length} matches)
                 </button>
               )}
-              <div className="sleeves">
+              <div className="album-grid">
                 {sorted.slice(0, limit).map((a) => (
-                  <div key={a.id} className="sleeve">
+                  <div key={a.id} className="album-tile">
                     <button
                       type="button"
                       disabled={busy || ids.length >= 100}
@@ -572,9 +577,7 @@ export function SessionView() {
               )}
               {!matches.length && (
                 <p className="blank">
-                  {library.length
-                    ? "No more matches in the crate."
-                    : "Your Library has no Spotify albums yet."}
+                  {library.length ? "No more matches." : "Your Library has no Spotify albums yet."}
                 </p>
               )}
             </div>

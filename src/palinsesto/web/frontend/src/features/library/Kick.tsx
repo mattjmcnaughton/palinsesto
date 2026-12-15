@@ -1,4 +1,4 @@
-// Kicking an album out of the crate, for a while or for good, and bringing it back.
+// Kicking an album out of Generate and the Library panel, for a while or for good, and bringing it back.
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { type Album, artistNames, shortDate } from "../../lib/desk";
@@ -67,9 +67,8 @@ export function KickDialog({ album, onClose }: { album: Album | null; onClose: (
   );
 }
 
-/** Bring a kicked album back into the crate now. */
+/** Bring a kicked album back now. */
 export function useBringBack() {
   const { act } = useStore();
-  return (a: Album) =>
-    act("DELETE", `/albums/${a.id}/kick`, undefined, `${a.title} is back in the crate.`);
+  return (a: Album) => act("DELETE", `/albums/${a.id}/kick`, undefined, `${a.title} is back.`);
 }

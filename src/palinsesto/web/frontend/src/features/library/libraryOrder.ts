@@ -1,8 +1,8 @@
-// How a record crate is ordered. It reads the whole desk, so a crate on any
-// screen can use it, whatever it is filling.
+// How the Library's albums are ordered. It reads the whole desk, so any
+// screen that lists them can use it.
 import { type Album, type Desk, type Verdict, artistNames, genreName, hash } from "../../lib/desk";
 
-export const CRATE_ORDERS = [
+export const LIBRARY_ORDERS = [
   ["added", "Recently added"],
   ["artist", "Artist"],
   ["title", "Title"],
@@ -14,24 +14,24 @@ export const CRATE_ORDERS = [
   ["verdict", "Verdict"],
   ["shuffle", "Shuffle"],
 ] as const;
-export type CrateOrder = (typeof CRATE_ORDERS)[number][0];
+export type LibraryOrder = (typeof LIBRARY_ORDERS)[number][0];
 
-const KEY = "palinsesto-crate-order";
-export const savedCrateOrder = (): CrateOrder => {
+const KEY = "palinsesto-library-order";
+export const savedLibraryOrder = (): LibraryOrder => {
   const saved = globalThis.localStorage?.getItem(KEY);
-  return CRATE_ORDERS.find(([id]) => id === saved)?.[0] ?? "added";
+  return LIBRARY_ORDERS.find(([id]) => id === saved)?.[0] ?? "added";
 };
-export const saveCrateOrder = (order: CrateOrder) => localStorage.setItem(KEY, order);
+export const saveLibraryOrder = (order: LibraryOrder) => localStorage.setItem(KEY, order);
 
-/** Each album's latest airing: its day, and the verdict it got then, if any. */
-function airings(d: Desk) {
+/** Each album's latest play: its day, and the verdict it got then, if any. */
+function lastPlays(d: Desk) {
   const last = new Map<string, { day: string; verdict: Verdict | null }>();
-  const aired = (id: string, day: string, verdict: Verdict | null) => {
+  const played = (id: string, day: string, verdict: Verdict | null) => {
     const seen = last.get(id);
     if (!seen || day >= seen.day) last.set(id, { day, verdict: verdict ?? null });
   };
   for (const s of d.spin_sessions)
-    if (s.closed) for (const e of s.entries) aired(e.album_id, s.starts_on, e.verdict);
+    if (s.closed) for (const e of s.entries) played(e.album_id, s.starts_on, e.verdict);
   return last;
 }
 
@@ -45,7 +45,7 @@ const VERDICT_RANK: Record<Verdict | "none", number> = {
 
 /** The albums in this order. Desk albums arrive oldest added first.
  *  Shuffle is stable for one seed, so adding an album doesn't reshuffle. */
-export function orderCrate(d: Desk, albums: Album[], order: CrateOrder, seed = 0): Album[] {
+export function orderLibrary(d: Desk, albums: Album[], order: LibraryOrder, seed = 0): Album[] {
   const added = new Map(Object.keys(d.albums).map((id, i) => [id, i]));
   const artist = new Map(albums.map((a) => [a.id, artistNames(d, a)]));
   const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
@@ -53,11 +53,11 @@ export function orderCrate(d: Desk, albums: Album[], order: CrateOrder, seed = 0
     text(artist.get(a.id) ?? "", artist.get(b.id) ?? "") ||
     a.released.localeCompare(b.released) ||
     text(a.title, b.title);
-  const aired =
-    order === "played" || order === "unplayed" || order === "verdict" ? airings(d) : null;
-  const day = (a: Album) => aired?.get(a.id)?.day ?? "";
-  const verdict = (a: Album) => VERDICT_RANK[aired?.get(a.id)?.verdict ?? "none"];
-  const compare: Record<CrateOrder, (a: Album, b: Album) => number> = {
+  const plays =
+    order === "played" || order === "unplayed" || order === "verdict" ? lastPlays(d) : null;
+  const day = (a: Album) => plays?.get(a.id)?.day ?? "";
+  const verdict = (a: Album) => VERDICT_RANK[plays?.get(a.id)?.verdict ?? "none"];
+  const compare: Record<LibraryOrder, (a: Album, b: Album) => number> = {
     added: (a, b) => (added.get(b.id) ?? 0) - (added.get(a.id) ?? 0),
     artist: byArtist,
     title: (a, b) => text(a.title, b.title) || byArtist(a, b),

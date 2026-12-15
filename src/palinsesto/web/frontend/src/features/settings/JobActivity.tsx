@@ -131,7 +131,7 @@ export function JobActivity({
     return () => clearInterval(tick);
   }, [live]);
   const lamp =
-    run.state === "failed" ? "air" : live ? "amber" : run.state === "succeeded" ? "on" : "";
+    run.state === "failed" ? "err" : live ? "amber" : run.state === "succeeded" ? "on" : "";
   const when = run.finished_at ?? run.updated_at ?? run.created_at;
   const resting =
     live && run.not_before && Date.parse(run.not_before) > now ? run.not_before : null;

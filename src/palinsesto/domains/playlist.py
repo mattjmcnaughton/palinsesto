@@ -1,6 +1,7 @@
-"""The show sheet: what a sent playlist says about its spin session.
+"""The playlist description and cover: what a sent playlist says about its
+spin session.
 
-Pure: the albums in air order in; the playlist description and cover out.
+Pure: the albums in order in; the playlist description and cover out.
 Spotify allows 300 characters on one line, so the least important sentences
 drop first. The cover is the program clock as a JPEG.
 """
@@ -14,7 +15,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from palinsesto.domains.rotation import fmt_hm, genre_name, short_date
+from palinsesto.domains.candidates import fmt_hm, genre_name, short_date
 
 DESCRIPTION_LIMIT = 300
 SIGNATURE = "Programmed in Palinsesto."
@@ -30,7 +31,7 @@ LANE_NAMES = {
 
 @dataclass(frozen=True)
 class Slot:
-    """One album on the playlist, in air order."""
+    """One album on the playlist, in order."""
 
     title: str
     artist: str
@@ -45,7 +46,7 @@ def _heading(day: date, name: str) -> str:
     return name or f"{day:%A}"
 
 
-def session_story(day: date, slots: list[Slot], brief: str = "", name: str = "") -> str:
+def description(day: date, slots: list[Slot], brief: str = "", name: str = "") -> str:
     heading = f"{name}, {_dates(day)}." if name else f"{day:%A} {short_date(day)}."
     return _fit(heading, sentence(brief), slots, lanes=True)
 
@@ -86,18 +87,18 @@ def _fit(heading: str, brief: str, slots: list[Slot], *, lanes: bool) -> str:
         running = f"{size}: {_credit(slots[0])}."
     elif count > 1:
         running = f"{size}, from {_credit(slots[0])} to {_credit(slots[-1])}."
-    airtime = Counter[str]()
+    length = Counter[str]()
     for s in slots:
         if s.genre != "unsorted":
-            airtime[s.genre] += s.seconds
-    top = [genre_name(g) for g, _ in airtime.most_common(3)]
+            length[s.genre] += s.seconds
+    top = [genre_name(g) for g, _ in length.most_common(3)]
     genres = f"Genres: {', '.join(top)}." if top else ""
     in_lanes = Counter(s.lane for s in slots) if lanes else Counter()
-    mix = ", ".join(
+    by_lane = ", ".join(
         f"{n} {names[n > 1]}" for k, names in LANE_NAMES.items() if (n := in_lanes[k])
     )
     tiers = [
-        [running, genres, sentence(mix)],
+        [running, genres, sentence(by_lane)],
         [running, genres],
         [running],
         [summary],

@@ -1,15 +1,15 @@
-"""Trails from Heavy rotation: a background job that drafts Picks.
+"""Trails from Favourites: a background job that drafts Picks.
 
-For each album whose latest verdict is Heavy rotation (newest first, at most
-HEAVY_LIMIT), one job step follows four trails (domains/trails.py) through
+For each album whose latest verdict is Favourite (newest first, at most
+FAVOURITE_LIMIT), one job step follows four trails (domains/trails.py) through
 MusicBrainz and ListenBrainz, finds each found album in the Library or on
 Spotify, and drafts it as a `propose_pick` proposal with interface `trails`.
 The owner applies or dismisses each one in the Picks lane, like any proposal.
 
 No model runs: a trail costs only paced source calls (about nine MusicBrainz
-and ListenBrainz requests and up to four Spotify searches per Heavy album),
+and ListenBrainz requests and up to four Spotify searches per Favourite album),
 never the owner's OpenRouter key. At most MAX_PENDING trail proposals wait at
-a time, and an album already logged, picked or proposed is never drafted.
+a time, and an album already on a lineup, picked or proposed is never drafted.
 """
 
 import asyncio
@@ -18,7 +18,7 @@ from uuid import UUID
 
 from sqlalchemy import func, insert, select
 
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
 from palinsesto.domains import trails as t
 from palinsesto.integrations.musicbrainz import ReleaseGroup
 from palinsesto.integrations.pacing import SourceError
@@ -36,9 +36,9 @@ from palinsesto.services.spotify import SpotifyConnection
 from palinsesto.services.tools import MAX_OPEN
 
 KIND = t.KIND
-HEAVY_LIMIT = 8
+FAVOURITE_LIMIT = 8
 MAX_PENDING = 10
-# Label trails look this many years either side of the Heavy album.
+# Label trails look this many years either side of the Favourite album.
 SPAN = 1
 # How many found albums each trail tries to place before giving up.
 TRIES = 2
@@ -64,7 +64,7 @@ class Scene:
     desk: r.Desk
     taken_albums: set[str]
     taken_refs: set[str]
-    pulled_names: set[str]
+    not_for_me_names: set[str]
     library: dict[tuple[str, str], str] = field(default_factory=dict)
     by_ref: dict[str, str] = field(default_factory=dict)
 
@@ -75,7 +75,7 @@ async def scene_of(sessions, workspace_id: int) -> tuple[Scene, int]:
         data = await desk.load(session, workspace_id)
         data.pop("connection", None)
         pending = await producer_repo.proposals_of(session, workspace_id)
-    domain = desk.domain(data, r.Policy())
+    domain = desk.domain(data, r.Rules())
     shown = [p["display"] for p in pending if p["tool"] == "propose_pick"]
     # A drafted Feature's albums are taken too.
     shown += [
@@ -85,19 +85,23 @@ async def scene_of(sessions, workspace_id: int) -> tuple[Scene, int]:
         for a in p["display"].get("albums") or []
     ]
     taken_albums = (
-        t.logged(domain)
+        t.placed(domain)
         | {p["album_id"] for p in data["picks"]}
         | {d["album_id"] for d in shown if d.get("album_id")}
         | {k for k, a in data["albums"].items() if a["kicked"]}
     )
     taken_refs = {d["spotify_ref"] for d in shown if d.get("spotify_ref")}
-    pulled = t.pulled_artists(domain)
+    not_for_me = t.not_for_me_artists(domain)
     scene = Scene(
         data,
         domain,
         taken_albums,
         taken_refs,
-        {data["artists"][a]["name"].casefold() for a in pulled if a in data["artists"]},
+        {
+            data["artists"][a]["name"].casefold()
+            for a in not_for_me
+            if a in data["artists"]
+        },
     )
     for album_id, album in data["albums"].items():
         for a in album["artist_ids"]:
@@ -141,9 +145,11 @@ class Trails:
 
 
 class Follow:
-    """One step's walk from one Heavy album."""
+    """One step's walk from one Favourite album."""
 
-    def __init__(self, trails: Trails, workspace_id: int, scene: Scene, start: t.Heavy):
+    def __init__(
+        self, trails: Trails, workspace_id: int, scene: Scene, start: t.Favourite
+    ):
         self.trails, self.workspace_id = trails, workspace_id
         self.scene, self.start = scene, start
         self.mb = trails.sources.musicbrainz
@@ -212,7 +218,7 @@ class Follow:
             and not g.secondary_types
             and not ({n.casefold() for _, n in g.artists} & self.own)
         ]
-        # The Heavy album and one or two from its label air as a Feature.
+        # The Favourite album and one or two from its label play as a Feature.
         placed: list[tuple[Draft, ReleaseGroup]] = []
         for g in t.nearest(fits, self.year)[: TRIES + 2]:
             draft = await self._place(g, "label", lambda: "")
@@ -222,7 +228,7 @@ class Follow:
                 break
         if not placed:
             return []
-        heavy = Draft("label", "", album_id=self.start.album_id)
+        start = Draft("label", "", album_id=self.start.album_id)
         return [
             Draft(
                 "label",
@@ -233,7 +239,7 @@ class Follow:
                     [(g.title, g.year) for _, g in placed],
                 ),
                 feature=t.feature_title(label[1], self.year),
-                albums=[heavy, *(d for d, _ in placed)],
+                albums=[start, *(d for d, _ in placed)],
             )
         ]
 
@@ -242,7 +248,7 @@ class Follow:
         people = [p for p in people if p.name.casefold() not in self.own][:TRIES]
         # Players before producers: players() sorts them that way.
         for person in people:
-            if person.name.casefold() in self.scene.pulled_names:
+            if person.name.casefold() in self.scene.not_for_me_names:
                 continue
             found = await self.mb.artist_albums(person.mbid)
             fits = [g for g in found if g.mbid != group.mbid]
@@ -272,7 +278,7 @@ class Follow:
         people = [
             a
             for a in similar
-            if a.name.casefold() not in self.own | self.scene.pulled_names
+            if a.name.casefold() not in self.own | self.scene.not_for_me_names
         ][:TRIES]
         for person in people:
             found = await self.mb.artist_albums(person.mbid)
@@ -291,7 +297,7 @@ class Follow:
     async def _place(self, group: ReleaseGroup, trail: str, reason) -> Draft | None:
         """The found album in the Library, else on Spotify; None if taken."""
         names = [n for _, n in group.artists]
-        if not names or {n.casefold() for n in names} & self.scene.pulled_names:
+        if not names or {n.casefold() for n in names} & self.scene.not_for_me_names:
             return None
         key = title_key(group.title)
         album_id = next(
@@ -458,9 +464,9 @@ def shown_of(scene: Scene, draft: Draft) -> dict:
 
 
 def trail_step(trails: Trails, busy_pause: float = 20.0):
-    """The step handler for KIND: follow every trail from one Heavy album.
+    """The step handler for KIND: follow every trail from one Favourite album.
 
-    The cursor holds the Heavy albums done, so a restart resumes. A busy
+    The cursor holds the Favourite albums done, so a restart resumes. A busy
     source pauses the step and retries the same album.
     """
 
@@ -468,9 +474,9 @@ def trail_step(trails: Trails, busy_pause: float = 20.0):
         cursor = run.cursor or {"done": [], "busy": 0}
         scene, waiting = await scene_of(trails.sessions, run.workspace_id)
         starts = [
-            h
-            for h in t.heavy(scene.desk)[:HEAVY_LIMIT]
-            if h.album_id not in cursor["done"]
+            f
+            for f in t.favourites(scene.desk)[:FAVOURITE_LIMIT]
+            if f.album_id not in cursor["done"]
         ]
         if waiting >= MAX_PENDING or not starts:
             return Step({}, True, cursor)

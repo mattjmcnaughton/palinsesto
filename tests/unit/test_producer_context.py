@@ -15,7 +15,7 @@ def deps(brief: str) -> ProducerDeps:
         today=date(2026, 12, 14),
         session="Monday 14 Dec",
         guidance="",
-        sliders={},
+        tune={},
         brief=brief,
         memories=(),
         web_tools=False,

@@ -12,31 +12,31 @@ import {
   genreColor,
   genreName,
   laneName,
-  openSession,
   sessionSeconds,
   sessionTitle,
   shortDate,
+  toRate,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { RatingsBook } from "./RatingsBook";
+import { Stats } from "./Stats";
+import { ToRate } from "./ToRate";
 
-/** Artist standing from the latest verdict on any of their albums in a closed
- *  session. Neutral says nothing about the artist. */
-export function rotationGroups(desk: Desk) {
-  const marks = [
-    ...desk.spin_sessions
-      .filter((w) => w.closed)
-      .flatMap((w) =>
-        w.entries.map((e) => ({
-          when: w.starts_on,
-          album: e.album_id,
-          verdict: e.verdict,
-          label: w.name || dayLabel(w.starts_on),
-        })),
-      ),
-  ].sort((a, b) => a.when.localeCompare(b.when));
+/** Artists by the latest verdict on any of their albums in a closed session.
+ *  Neutral says nothing about the artist. */
+export function artistsByVerdict(desk: Desk) {
+  const verdicts = desk.spin_sessions
+    .filter((s) => s.closed)
+    .flatMap((s) =>
+      s.entries.map((e) => ({
+        when: s.starts_on,
+        album: e.album_id,
+        verdict: e.verdict,
+        label: s.name || dayLabel(s.starts_on),
+      })),
+    )
+    .sort((a, b) => a.when.localeCompare(b.when));
   const latest: Record<string, { verdict: Verdict; when: string; label: string }> = {};
-  for (const m of marks) {
+  for (const m of verdicts) {
     if (!m.verdict || m.verdict === "neutral") continue;
     for (const id of desk.albums[m.album]?.artist_ids ?? [])
       latest[id] = { verdict: m.verdict, when: m.when, label: m.label };
@@ -51,19 +51,38 @@ export function rotationGroups(desk: Desk) {
   }));
 }
 
-export function LogBookView() {
+const TALLY = [
+  ["favourite", "favourite"],
+  ["keep", "kept"],
+  ["neutral", "neutral"],
+  ["not_for_me", "not for me"],
+] as const;
+
+/** Closed sessions with their verdicts and notes: what still wants a verdict
+ *  first, then every past session, with the stats beside them. */
+export function HistoryView({ today }: { today: string }) {
   const { desk, act } = useStore();
-  const wk = openSession(desk);
-  const closed = desk.spin_sessions.filter((w) => w.closed).reverse();
+  // The sessions waiting on a verdict when the screen opens stay under To rate
+  // while it is open, so a session does not jump away at its last verdict.
+  const [rating] = useState(
+    () =>
+      new Set(
+        toRate(desk, today)
+          .sessions.filter((g) => g.items.some((x) => !x.verdict))
+          .map((g) => g.session.id),
+      ),
+  );
+  const waiting = toRate(desk, today).sessions.filter((g) => rating.has(g.session.id));
+  const past = desk.spin_sessions.filter((s) => s.closed && !rating.has(s.id)).reverse();
   const [open, setOpen] = useState<string | null>(
-    closed.find((w) => w.entries.some((e) => !e.verdict))?.id ?? closed[0]?.id ?? null,
+    past.find((s) => s.entries.some((e) => !e.verdict))?.id ?? past[0]?.id ?? null,
   );
 
-  const strip = (w: SpinSession) => {
-    const t = sessionSeconds(desk, w) || 1;
+  const strip = (s: SpinSession) => {
+    const t = sessionSeconds(desk, s) || 1;
     return (
       <span className="strip">
-        {w.entries.map((e) => {
+        {s.entries.map((e) => {
           const a = desk.albums[e.album_id];
           return a ? (
             <i key={e.album_id} style={{ flex: a.seconds / t, background: genreColor(a.genre) }} />
@@ -73,69 +92,50 @@ export function LogBookView() {
     );
   };
 
-  const entryPath = (w: SpinSession, albumId: string) =>
-    `/spin-sessions/${w.id}/entries/${albumId}`;
+  const entryPath = (s: SpinSession, albumId: string) =>
+    `/spin-sessions/${s.id}/entries/${albumId}`;
 
   return (
-    <main className="v-book">
+    <main className="history">
       <section className="pane">
         <div className="ph">
-          <h2>Log book</h2>
+          <h2>History</h2>
         </div>
-        <a className="wk draft" href="#/">
-          <span className="w">{sessionTitle(wk)}</span>
-          <span className="dim">{dayLabel(wk.starts_on)}</span>
-          <span className="mono">{fmtClock(sessionSeconds(desk, wk))}</span>
-          <span>{wk.entries.length} albums</span>
-          {strip(wk)}
-          <span className="vc">
-            <span>
-              <span className={`lamp ${wk.sent ? "air" : "amber"}`} />
-              {wk.sent ? "On air" : "Open"}
-            </span>
-          </span>
-          <span className="chev">›</span>
-        </a>
-        {closed.map((w) => {
-          const isOpen = open === w.id;
-          const c = (v: Verdict) => w.entries.filter((e) => e.verdict === v).length;
-          const un = w.entries.filter((e) => !e.verdict).length;
+        {waiting.length > 0 && <ToRate sessions={waiting} />}
+        {past.length > 0 && <h3 className="past-h">Past sessions</h3>}
+        {past.map((s) => {
+          const isOpen = open === s.id;
+          const count = (v: Verdict) => s.entries.filter((e) => e.verdict === v).length;
+          const unrated = s.entries.filter((e) => !e.verdict).length;
           return (
-            <div key={w.id}>
+            <div key={s.id}>
               <button
                 type="button"
                 className="wk"
                 aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : w.id)}
+                onClick={() => setOpen(isOpen ? null : s.id)}
               >
-                <span className="w">{sessionTitle(w)}</span>
-                <span className="dim">{dayLabel(w.starts_on)}</span>
-                <span className="mono">{fmtClock(sessionSeconds(desk, w))}</span>
-                <span>{w.entries.length} albums</span>
-                {strip(w)}
+                <span className="w">{sessionTitle(s)}</span>
+                <span className="dim">{dayLabel(s.starts_on)}</span>
+                <span className="mono">{fmtClock(sessionSeconds(desk, s))}</span>
+                <span>{s.entries.length} albums</span>
+                {strip(s)}
                 <span className="vc">
-                  {(
-                    [
-                      ["favourite", "favourite"],
-                      ["keep", "kept"],
-                      ["neutral", "neutral"],
-                      ["not_for_me", "not for me"],
-                    ] as const
-                  ).map(([v, word]) =>
-                    c(v) > 0 ? (
+                  {TALLY.map(([v, word]) =>
+                    count(v) > 0 ? (
                       <span key={v}>
-                        {c(v)} {word}
+                        {count(v)} {word}
                       </span>
                     ) : null,
                   )}
-                  {un > 0 && <span className="unrated">{un} unrated</span>}
+                  {unrated > 0 && <span className="unrated">{unrated} unrated</span>}
                 </span>
                 <span className="chev">›</span>
               </button>
               {isOpen && (
                 <div className="wk-items">
-                  {w.sent && <p className="sent">Sent to Spotify on {shortDate(w.sent.at)}</p>}
-                  {w.entries.map((e) => {
+                  {s.sent && <p className="sent">Sent to Spotify on {shortDate(s.sent.at)}</p>}
+                  {s.entries.map((e) => {
                     const a = desk.albums[e.album_id];
                     if (!a) return null;
                     return (
@@ -156,7 +156,7 @@ export function LogBookView() {
                             aria-label={`Note on ${a.title}`}
                             onBlur={(ev) => {
                               if (ev.target.value !== e.note)
-                                void act("PATCH", entryPath(w, a.id), { note: ev.target.value });
+                                void act("PATCH", entryPath(s, a.id), { note: ev.target.value });
                             }}
                           />
                         </div>
@@ -166,7 +166,7 @@ export function LogBookView() {
                           title={genreName(a.genre)}
                         />
                         <span className="mono dim">{fmtDur(a.seconds)}</span>
-                        <fieldset className="vs" aria-label="Verdict">
+                        <fieldset className="vs" aria-label={`Verdict on ${a.title}`}>
                           {VERDICTS.map(([v, l]) => (
                             <button
                               type="button"
@@ -176,7 +176,7 @@ export function LogBookView() {
                               onClick={() =>
                                 act(
                                   "PATCH",
-                                  entryPath(w, a.id),
+                                  entryPath(s, a.id),
                                   e.verdict === v ? { clear_verdict: true } : { verdict: v },
                                 )
                               }
@@ -193,16 +193,16 @@ export function LogBookView() {
             </div>
           );
         })}
-        {!closed.length && <p className="empty">No sent sessions yet.</p>}
+        {!waiting.length && !past.length && <p className="empty">No past sessions yet.</p>}
       </section>
 
-      <section className="pane rot">
+      <section className="pane stats-side">
         <div className="ph">
-          <h2>Ratings book</h2>
+          <h2>Stats</h2>
         </div>
-        <RatingsBook desk={desk} />
-        <h2 className="rb-standing">Standing</h2>
-        {rotationGroups(desk).map((g) => (
+        <Stats desk={desk} />
+        <h2 className="stats-artists">Artists</h2>
+        {artistsByVerdict(desk).map((g) => (
           <div key={g.v}>
             <h3>
               {g.label}

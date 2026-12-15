@@ -1,7 +1,7 @@
 import { SlidersHorizontal, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useStore } from "../../lib/store";
-import "./controls.css";
+import "./tune.css";
 
 const controls = [
   ["discovery", "Discovery", "Familiar", "Experimental"],
@@ -12,10 +12,10 @@ const controls = [
   ["hours", "Target length", "1 hour", "12 hours"],
 ] as const;
 
-export function MixControls() {
+export function Tune() {
   const { desk, act, busy } = useStore();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState(desk.mix_settings);
+  const [draft, setDraft] = useState(desk.tune);
   const [error, setError] = useState("");
   return (
     <>
@@ -23,9 +23,9 @@ export function MixControls() {
         type="button"
         className="tune"
         disabled={busy}
-        aria-label="Tune mix and guidance"
+        aria-label="Tune"
         onClick={() => {
-          setDraft(desk.mix_settings);
+          setDraft(desk.tune);
           setError("");
           dialog.current?.showModal();
         }}
@@ -33,22 +33,21 @@ export function MixControls() {
         <SlidersHorizontal />
         Tune
       </button>
-      <dialog className="controls" ref={dialog} aria-labelledby="mix-title">
+      <dialog className="controls" ref={dialog} aria-labelledby="tune-title">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await act("PUT", "/mix-settings", draft, "Mix settings saved."))
-              dialog.current?.close();
-            else setError("Could not save your settings. Try again.");
+            if (await act("PUT", "/tune", draft, "Tune saved.")) dialog.current?.close();
+            else setError("Could not save. Try again.");
           }}
         >
           <div className="control-heading">
-            <h2 id="mix-title">Tune your mix</h2>
+            <h2 id="tune-title">Tune</h2>
             <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
               <X />
             </button>
           </div>
-          <div className="faders">
+          <div className="sliders">
             {controls.map(([key, title, left, right]) => {
               const hours = key === "hours";
               const value = draft[key];
@@ -58,7 +57,7 @@ export function MixControls() {
                   ? "Balanced"
                   : `${value < 50 ? left : right} ${Math.abs(value - 50) * 2}%`;
               return (
-                <label key={key} className="fader">
+                <label key={key} className="slider">
                   <strong>
                     {title}
                     <span>{description}</span>
@@ -95,7 +94,7 @@ export function MixControls() {
             maxLength={8000}
             rows={5}
             placeholder={
-              "# Workdays\n- Start with an instrumental record.\n- Try a new label after lunch."
+              "# Workdays\n- Start with an instrumental album.\n- Try a new label after lunch."
             }
             value={draft.guidance}
             onChange={(e) => setDraft({ ...draft, guidance: e.target.value })}
@@ -106,7 +105,7 @@ export function MixControls() {
               Cancel
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save settings"}
+              {busy ? "Saving…" : "Save"}
             </button>
           </div>
         </form>

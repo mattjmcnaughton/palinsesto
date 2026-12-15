@@ -1,4 +1,4 @@
-"""Read a Workspace's catalog and spin sessions; write catalog records."""
+"""Read a Workspace's Library and spin sessions; write Library records."""
 
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, insert, select
 
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
 from palinsesto.models.connections import connections
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 
 
@@ -25,8 +25,8 @@ async def rows(session, query):
 
 
 async def settings(session, workspace_id: int) -> tuple[dict, dict, str]:
-    """The Workspace's mix settings, playlist names and time zone, in one read."""
-    mix, policy, stored, time_zone = (
+    """The Workspace's Tune settings, playlist names and time zone, in one read."""
+    tuned, rules, stored, time_zone = (
         await session.execute(
             select(
                 workspaces.c.mix_settings,
@@ -36,10 +36,10 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str]:
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return mix_settings_of(mix, policy), stored, time_zone
+    return tune_of(tuned, rules), stored, time_zone
 
 
-async def mix_settings(session, workspace_id: int) -> dict:
+async def tune(session, workspace_id: int) -> dict:
     return (await settings(session, workspace_id))[0]
 
 
@@ -58,7 +58,9 @@ def kick_of(row, today: date) -> dict | None:
     return {"on": row["kicked_on"].isoformat(), "until": until and until.isoformat()}
 
 
-def mix_settings_of(stored: dict, policy: dict) -> dict:
+def tune_of(stored: dict, rules: dict) -> dict:
+    """Tune as the `mix_settings` column stores it, with its defaults; `rules`
+    is the stored `policy` column, whose `min_hours` key is unchanged."""
     return {
         "guidance": "",
         "discovery": 50,
@@ -66,7 +68,7 @@ def mix_settings_of(stored: dict, policy: dict) -> dict:
         "variety": 50,
         "album_length": 50,
         "track_length": 50,
-        "hours": policy.get("min_hours", 4),
+        "hours": rules.get("min_hours", 4),
         **stored,
     }
 
@@ -81,7 +83,7 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
-    mix, named, time_zone = await settings(session, workspace_id)
+    tuned, named, time_zone = await settings(session, workspace_id)
     today = today_in(time_zone, datetime.now(UTC))
     links = await rows(
         session,
@@ -91,7 +93,7 @@ async def load(session, workspace_id: int) -> dict:
         session, select(artists).where(artists.c.workspace_id == workspace_id)
     )
     artist_uuid = {r["id"]: str(r["uuid"]) for r in artist_rows}
-    # Oldest added first: the record crate's "Recently added" reads this order.
+    # Oldest added first: the Library's "Recently added" reads this order.
     album_rows = await rows(
         session,
         select(albums)
@@ -122,7 +124,7 @@ async def load(session, workspace_id: int) -> dict:
     for c in credit_rows:
         credited.setdefault(c["album_id"], []).append(artist_uuid[c["artist_id"]])
 
-    # The open session last; the log book in air order before it.
+    # The open session last; the history in the order played before it.
     session_rows = await rows(
         session,
         select(spin_sessions)
@@ -182,7 +184,7 @@ async def load(session, workspace_id: int) -> dict:
             }
             for r in album_rows
         },
-        "mix_settings": mix,
+        "tune": tuned,
         "playlist_names": named,
         "spin_sessions": [
             {
@@ -237,7 +239,7 @@ async def open_session(session, workspace_id: int):
 
 
 async def linked(session, workspace_id: int, service: str, ref: str):
-    """The catalog record (album_id, artist_id) a service ref is linked to."""
+    """The Library record (album_id, artist_id) a service ref is linked to."""
     return (
         (
             await session.execute(
@@ -256,7 +258,7 @@ async def linked(session, workspace_id: int, service: str, ref: str):
 async def artist_for(
     session, workspace_id: int, ref: str, name: str, service: str = "spotify"
 ) -> int:
-    """The catalog artist for a Spotify (or MusicBrainz) artist, matched by
+    """The Library artist for a Spotify (or MusicBrainz) artist, matched by
     link then name."""
     found = await linked(session, workspace_id, service, ref)
     if found:

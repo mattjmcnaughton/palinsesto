@@ -26,8 +26,8 @@
 .control-heading,
 .guide-heading,
 .control-actions,
-.fader strong,
-.fader > span {
+.slider strong,
+.slider > span {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -54,20 +54,20 @@
 .controls p[role="alert"] {
   color: var(--error);
 }
-.faders {
+.sliders {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 36px;
 }
-.fader strong {
+.slider strong {
   flex-wrap: wrap;
   gap: 2px 6px;
 }
-.fader strong span {
+.slider strong span {
   font-size: 13px;
   color: var(--accent);
 }
-.fader input {
+.slider input {
   display: block;
   accent-color: var(--accent);
   width: 100%;
@@ -75,7 +75,7 @@
   height: 24px;
   margin: 3px 0;
 }
-.fader > span {
+.slider > span {
   font-size: 12px;
   color: var(--muted);
 }
@@ -130,11 +130,11 @@
   .controls form {
     padding: 16px 20px 12px;
   }
-  .faders {
+  .sliders {
     grid-template-columns: 1fr;
     gap: 10px;
   }
-  .fader input {
+  .slider input {
     height: 32px;
     margin: 0;
   }

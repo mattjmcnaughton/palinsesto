@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Clock } from "../../components/Clock";
 import { Cover } from "../../components/Cover";
-import { LogBookView } from "../../features/book/LogBookView";
-import { AlbumRecord } from "../../features/library/LibraryView";
+import { HistoryView } from "../../features/history/HistoryView";
+import { AlbumPage } from "../../features/library/LibraryView";
 import { openSession } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { withDesk } from "../mocks/DeskDecorator";
@@ -31,11 +31,11 @@ function ClockOf({ ghost }: { ghost?: boolean }) {
   );
 }
 
-export const ProgramClock: Story = { render: () => <ClockOf /> };
+export const ClockDefault: Story = { render: () => <ClockOf /> };
 /** Hovering a candidate previews it as a dashed arc. */
-export const ProgramClockWithGhost: Story = { render: () => <ClockOf ghost /> };
+export const ClockWithGhost: Story = { render: () => <ClockOf ghost /> };
 /** Over eight hours: the overrun shows as a red outer arc. */
-export const ProgramClockOverrun: Story = {
+export const ClockOverrun: Story = {
   parameters: {
     msw: mockApi({
       desk: withOpenSession((w) => ({
@@ -51,26 +51,26 @@ export const ProgramClockOverrun: Story = {
   render: () => <ClockOf />,
 };
 
-export const LogBook: Story = {
+export const History: Story = {
   render: () => (
     <div style={{ height: "100vh", display: "grid" }}>
-      <LogBookView />
+      <HistoryView today={new Date().toISOString().slice(0, 10)} />
     </div>
   ),
 };
 
-function RecordStory({ title }: { title: string }) {
+function AlbumStory({ title }: { title: string }) {
   const { desk } = useStore();
   const album = Object.values(desk.albums).find((a) => a.title === title);
   return album ? (
     <div style={{ height: "100vh", overflow: "auto" }}>
-      <AlbumRecord album={album} />
+      <AlbumPage album={album} />
     </div>
   ) : null;
 }
-/** Patched to Spotify and Bandcamp. */
-export const AlbumRecordOutputs: Story = { render: () => <RecordStory title="Promises" /> };
-export const AlbumRecordSpotifyOnly: Story = { render: () => <RecordStory title="Untrue" /> };
+/** Linked to Spotify and Bandcamp. */
+export const AlbumPageLinks: Story = { render: () => <AlbumStory title="Promises" /> };
+export const AlbumPageSpotifyOnly: Story = { render: () => <AlbumStory title="Untrue" /> };
 
 export const Covers: Story = {
   render: () => (

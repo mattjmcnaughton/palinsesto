@@ -1,4 +1,4 @@
-"""Schedules: read and save when automatic mixes, syncs and tagging run."""
+"""Schedules: read and save when automatic sessions, syncs and tagging run."""
 
 from typing import Literal
 from uuid import UUID

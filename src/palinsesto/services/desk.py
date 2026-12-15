@@ -1,4 +1,4 @@
-"""The desk: the catalog, spin sessions, entries, verdicts and policy of one Workspace.
+"""The desk: the Library, spin sessions, entries, verdicts and rules of one Workspace.
 
 Every write locks the Workspace row, applies one change, and returns the whole
 desk again, so the browser never reconciles partial state.
@@ -23,16 +23,18 @@ from sqlalchemy import (
 )
 
 from palinsesto.config import settings
-from palinsesto.domains import auto_mix, flow, ratings
+from palinsesto.domains import candidates as r
 from palinsesto.domains import features as f
+from palinsesto.domains import generate as g
+from palinsesto.domains import order as ordering
 from palinsesto.domains import picks as p
-from palinsesto.domains import rotation as r
 from palinsesto.domains import schedules as cadence
+from palinsesto.domains import stats
+from palinsesto.domains.playlist import Slot, description, session_cover
 from palinsesto.domains.playlist_names import playlist_name, session_template
-from palinsesto.domains.show_sheet import Slot, session_cover, session_story
 from palinsesto.domains.trails import KIND as TRAILS_KIND
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import picks, proposals
 from palinsesto.models.schedules import schedules
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
@@ -47,13 +49,32 @@ from palinsesto.services.access import (
 from palinsesto.services.sources import TAG_KIND
 from palinsesto.services.spotify import SYNC_KIND, needs_reconnect
 
+# The `workspace.policy` column keeps the keys it was first written with. This
+# is the one place they meet the names the rest of the code and the API use.
+STORED_RULE_KEYS = {
+    "min_new_releases": "min_currents",
+    "min_favourites": "min_gold",
+    "favourite_cooldown_weeks": "gold_cooldown_weeks",
+    "new_release_window_days": "current_window_days",
+}
 
-def policy_of(stored: dict) -> r.Policy:
-    known = {f.name for f in fields(r.Policy)}
-    return r.Policy(**{k: v for k, v in stored.items() if k in known})
+
+def rules_of(stored: dict) -> r.Rules:
+    """The rules read from the `workspace.policy` column."""
+    named = {
+        f.name: stored[key]
+        for f in fields(r.Rules)
+        if (key := STORED_RULE_KEYS.get(f.name, f.name)) in stored
+    }
+    return r.Rules(**named)
 
 
-def domain(data: dict, policy: r.Policy) -> r.Desk:
+def stored_rules(rules: r.Rules) -> dict:
+    """The rules as the `workspace.policy` column stores them."""
+    return {STORED_RULE_KEYS.get(k, k): v for k, v in asdict(rules).items()}
+
+
+def domain(data: dict, rules: r.Rules) -> r.Desk:
     return r.Desk(
         artists={k: v["name"] for k, v in data["artists"].items()},
         albums={
@@ -81,7 +102,7 @@ def domain(data: dict, policy: r.Policy) -> r.Desk:
             )
             for w in data["spin_sessions"]
         ),
-        policy=policy,
+        rules=rules,
     )
 
 
@@ -90,7 +111,7 @@ def today_of(workspace) -> date:
 
 
 async def next_day(session, workspace, after: date | None) -> date:
-    """The day a new session airs: the first day of the New session schedule
+    """The day a new session plays: the first day of the New session schedule
     from today on, after the session before it; today with no schedule."""
     start = today_of(workspace)
     if after is not None:
@@ -106,7 +127,7 @@ async def next_day(session, workspace, after: date | None) -> date:
 
 
 async def ensure_open_session(session, workspace) -> None:
-    """A Workspace always has one session on the desk, today's at first."""
+    """A Workspace always has one open session, today's at first."""
     if await repo.open_session(session, workspace["id"]):
         return
     last = await session.scalar(
@@ -129,26 +150,28 @@ def picks_of(data: dict) -> list[p.Pick]:
     ]
 
 
-def flow_of(desk: r.Desk, album_ids, slots: dict) -> list[dict]:
-    """The flow lamps for one air order, given as album IDs."""
+def order_checks_of(desk: r.Desk, album_ids, slots: dict) -> list[dict]:
+    """The order checks for one order, given as album IDs."""
     order = [desk.albums[i] for i in album_ids if i in desk.albums]
-    return [asdict(c) for c in flow.checks(order, slots["opener"], slots["closer"])]
+    return [asdict(c) for c in ordering.checks(order, slots["opener"], slots["closer"])]
 
 
-def view(data: dict, policy: r.Policy) -> dict:
+def view(data: dict, rules: r.Rules) -> dict:
     """The desk as the browser reads it: records plus what the engine derives."""
-    desk = domain(data, policy)
+    desk = domain(data, rules)
     current = desk.current
     connection = data.pop("connection")
     on_desk = data["spin_sessions"][-1]
     return {
         **data,
-        "flow": flow_of(desk, [e["album_id"] for e in on_desk["entries"]], on_desk),
-        "policy": asdict(policy),
+        "order_checks": order_checks_of(
+            desk, [e["album_id"] for e in on_desk["entries"]], on_desk
+        ),
+        "rules": asdict(rules),
         "open_spin_session_id": current.id,
         "candidates": [asdict(c) for c in p.candidates(desk, picks_of(data))],
         "checks": [asdict(c) for c in r.checks(desk, current)],
-        "ratings": asdict(ratings.book(desk)),
+        "stats": asdict(stats.stats(desk)),
         "spotify": public_connection(connection),
         "sync": public_sync(data.pop("sync", None)),
         "tagging": public_sync(data.pop("tagging", None)),
@@ -229,7 +252,7 @@ async def load(session, workspace_id: int) -> dict:
     data["trails"] = runs.get(TRAILS_KIND)
     data["picks"] = await producer_repo.picks_of(session, workspace_id)
     # Up next, oldest first: Picks marked for the next lineup whose album is
-    # held and on no lineup yet. Removed from a lineup before it airs, an album
+    # held and on no lineup yet. Removed from a lineup before it plays, an album
     # comes back.
     placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
     data["up_next"] = [
@@ -255,7 +278,7 @@ async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_session(session, workspace)
         data = await load(session, workspace["id"])
-    return view(data, policy_of(workspace["policy"]))
+    return view(data, rules_of(workspace["policy"]))
 
 
 async def write(session, actor, workspace_uuid, change) -> dict:
@@ -264,12 +287,12 @@ async def write(session, actor, workspace_uuid, change) -> dict:
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_session(session, workspace)
         await change(session, workspace)
-        # The lock still holds, so only the policy can have changed.
-        policy = await session.scalar(
+        # The lock still holds, so only the rules can have changed.
+        stored = await session.scalar(
             select(workspaces.c.policy).where(workspaces.c.id == workspace["id"])
         )
         data = await load(session, workspace["id"])
-    return view(data, policy_of(policy))
+    return view(data, rules_of(stored))
 
 
 def not_found(what: str):
@@ -302,7 +325,7 @@ async def session_or_404(session, workspace_id, session_uuid):
 
 
 async def unlocked(session, workspace_id):
-    """The session on the desk, while its lineup can still change."""
+    """The open session, while its lineup can still change."""
     found = await repo.open_session(session, workspace_id)
     if found["finalized_at"] is not None:
         raise RejectionError("finalized", "Reopen the session to change it.", 409)
@@ -346,8 +369,8 @@ async def send(session, actor, workspace_uuid, spotify):
 
 
 async def deliver(session, workspace, send) -> int:
-    """Finalize the session on the desk and send it with
-    `send(name, story, cover, refs, previous)`, then record it. Caller owns
+    """Finalize the open session and send it with
+    `send(name, description, cover, refs, previous)`, then record it. Caller owns
     the transaction. Returns the track count."""
     # Serialize resends without blocking the whole Workspace.
     on_desk = (
@@ -408,12 +431,12 @@ async def deliver(session, workspace, send) -> int:
         for e in entries
     ]
     day, name = on_desk["starts_on"], on_desk["name"]
-    mix, stored, _ = await repo.settings(session, workspace["id"])
-    cover = await asyncio.to_thread(session_cover, day, slots, mix["hours"], name)
+    tune, stored, _ = await repo.settings(session, workspace["id"])
+    cover = await asyncio.to_thread(session_cover, day, slots, tune["hours"], name)
     previous = (on_desk["sent"] or {}).get("playlist_ref")
     playlist, tracks = await send(
         playlist_name(session_template(stored), day),
-        session_story(day, slots, on_desk["brief"], name),
+        description(day, slots, on_desk["brief"], name),
         cover,
         [linked[i]["ref"] for i in ids],
         previous,
@@ -437,7 +460,7 @@ async def deliver(session, workspace, send) -> int:
     return tracks
 
 
-def save_mix_settings(settings: dict):
+def save_tune(settings: dict):
     async def change(session, workspace):
         await session.execute(
             update(workspaces)
@@ -515,7 +538,7 @@ async def put_lineup(session, workspace, album_ids: list[UUID], slots) -> None:
     new = [a for a in album_ids if found[a] not in kept]
     if new:
         data = await load(session, workspace["id"])
-        desk = domain(data, policy_of(workspace["policy"]))
+        desk = domain(data, rules_of(workspace["policy"]))
         chosen = picks_of(data)
         for album_uuid in new:
             entry = p.entry_for(desk, chosen, str(album_uuid))
@@ -553,7 +576,7 @@ async def put_lineup(session, workspace, album_ids: list[UUID], slots) -> None:
 
 
 def set_lineup(album_ids: list[UUID], slots: dict | None = None):
-    """Replace the lineup, from Refine, undo or the crate; `slots` sets the
+    """Replace the lineup, from Refine, undo or the Library; `slots` sets the
     opener and closer, None keeps them."""
 
     async def change(session, workspace):
@@ -563,10 +586,10 @@ def set_lineup(album_ids: list[UUID], slots: dict | None = None):
 
 
 async def fill(session, workspace, rng=None) -> list[UUID]:
-    """Generate: the lineup filled to Tune's target length with Tune's sliders."""
+    """Generate: the lineup filled to Tune's target length with its settings."""
     data = await load(session, workspace["id"])
-    mix = await repo.mix_settings(session, workspace["id"])
-    ids = [UUID(i) for i in auto_mix.auto_fill(data, mix, rng)]
+    tune = await repo.tune(session, workspace["id"])
+    ids = [UUID(i) for i in g.fill(data, tune, rng)]
     await put_lineup(session, workspace, ids, None)
     return ids
 
@@ -618,7 +641,7 @@ def add_entry(album_uuid: UUID):
         if any(e["album_id"] == album for e in existing):
             return
         data = await load(session, workspace["id"])
-        desk = domain(data, policy_of(workspace["policy"]))
+        desk = domain(data, rules_of(workspace["policy"]))
         entry = p.entry_for(desk, picks_of(data), str(album_uuid))
         await session.execute(
             insert(spin_entries).values(
@@ -648,7 +671,7 @@ def remove_entry(album_uuid: UUID):
                 spin_entries.c.album_id == album,
             )
         )
-        # A pulled album is no longer the opener or closer.
+        # A removed album is no longer the opener or closer.
         for slot in ("opener_album_id", "closer_album_id"):
             if on_desk[slot] == album_uuid:
                 await session.execute(
@@ -690,7 +713,7 @@ def move_entry(album_uuid: UUID, to: int):
 
 def add_feature(title: str, album_uuids: list[UUID], reason: str):
     """Make a Feature on the session: its albums join the lineup (at the end,
-    unless some are there already) and air together under one title."""
+    unless some are there already) and play together under one title."""
 
     async def change(session, workspace):
         if not f.MIN <= len(set(album_uuids)) <= f.MAX:
@@ -710,12 +733,12 @@ def add_feature(title: str, album_uuids: list[UUID], reason: str):
                 "in_feature", "One of these albums is already in a Feature.", 409
             )
         data = await load(session, workspace["id"])
-        desk = domain(data, policy_of(workspace["policy"]))
-        logged = {e["album_id"] for e in entries}
+        desk = domain(data, rules_of(workspace["policy"]))
+        on_lineup = {e["album_id"] for e in entries}
         for position, (album, album_uuid) in enumerate(
             zip(ids, album_uuids, strict=True), start=len(entries)
         ):
-            if album in logged:
+            if album in on_lineup:
                 continue
             entry = p.entry_for(desk, picks_of(data), str(album_uuid))
             if entry.lane == "manual":
@@ -838,7 +861,7 @@ def finalize(final: bool):
 
 
 async def close_and_start(session, workspace, on: date | None = None) -> None:
-    """Move the session on the desk to the log book and start the next, dated
+    """Move the open session to the history and start the next, dated
     `on` or the next scheduled day."""
     on_desk = await repo.open_session(session, workspace["id"])
     if not await entries_of(session, on_desk["id"]):
@@ -855,7 +878,7 @@ async def close_and_start(session, workspace, on: date | None = None) -> None:
 
 
 def start_next():
-    """Close the session on the desk and start the next one."""
+    """Close the open session and start the next one."""
 
     async def change(session, workspace):
         await close_and_start(session, workspace)
@@ -884,7 +907,7 @@ def album_genre(album_uuid: UUID, genre: str):
 
 
 def kick(album_uuid: UUID, weeks: int | None):
-    """Kick an album out of the crate for some weeks, or for good with None.
+    """Kick an album out for some weeks, or for good with None.
     Bring it back early with bring_back."""
 
     async def change(session, workspace):
@@ -945,16 +968,16 @@ def unlink(album_uuid: UUID, service: str):
     return change
 
 
-def set_policy(policy: r.Policy):
+def set_rules(rules: r.Rules):
     async def change(session, workspace):
-        if policy.min_hours >= policy.max_hours:
+        if rules.min_hours >= rules.max_hours:
             raise RejectionError(
-                "invalid_policy", "The minimum must be shorter than the maximum.", 422
+                "invalid_rules", "The minimum must be shorter than the maximum.", 422
             )
         await session.execute(
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])
-            .values(policy=asdict(policy))
+            .values(policy=stored_rules(rules))
         )
 
     return change

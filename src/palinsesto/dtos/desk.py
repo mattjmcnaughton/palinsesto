@@ -35,7 +35,7 @@ class FinalInput(BaseModel):
 
 
 class OrderInput(BaseModel):
-    """The session's whole lineup in a new air order, with its pins."""
+    """The session's whole lineup in a new order, with its pins."""
 
     album_ids: list[UUID] = Field(max_length=100)
     opener: UUID | None = None
@@ -47,7 +47,7 @@ MAX_SEQUENCE = 40
 
 
 class SequenceInput(BaseModel):
-    """An air order to sequence: the albums as they stand, and their pins."""
+    """An order to sequence: the albums as they stand, and their pins."""
 
     album_ids: list[UUID] = Field(min_length=2, max_length=MAX_SEQUENCE)
     opener: UUID | None = None
@@ -68,7 +68,7 @@ class RefineInput(BaseModel):
         return value
 
 
-class MixSettingsInput(BaseModel):
+class TuneInput(BaseModel):
     guidance: str = Field(max_length=8000)
     discovery: int = Field(ge=0, le=100)
     era: int = Field(ge=0, le=100)
@@ -104,7 +104,7 @@ class BriefInput(BaseModel):
 
 
 class SkipInput(BaseModel):
-    # None brings back every album skipped this week.
+    # None brings back every album skipped this session.
     album_id: UUID | None = None
 
 
@@ -129,20 +129,20 @@ class AlbumInput(BaseModel):
 
 
 class KickInput(BaseModel):
-    # How long the album stays out of the crate; None is for good.
+    # How long the album stays kicked out; None is for good.
     weeks: int | None = Field(default=None, ge=1, le=104)
 
 
-class PolicyInput(BaseModel):
+class RulesInput(BaseModel):
     min_hours: int = Field(ge=1, le=12)
     max_hours: int = Field(ge=2, le=16)
-    min_currents: int = Field(ge=0, le=10)
+    min_new_releases: int = Field(ge=0, le=10)
     min_first_plays: int = Field(ge=0, le=10)
-    min_gold: int = Field(ge=0, le=10)
+    min_favourites: int = Field(ge=0, le=10)
     max_genre_share: float = Field(ge=0.1, le=1)
     no_repeat_artist: bool
-    gold_cooldown_weeks: int = Field(ge=1, le=52)
-    current_window_days: int = Field(ge=7, le=90)
+    favourite_cooldown_weeks: int = Field(ge=1, le=52)
+    new_release_window_days: int = Field(ge=7, le=90)
 
 
 class CredentialsInput(BaseModel):

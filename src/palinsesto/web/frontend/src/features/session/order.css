@@ -1,32 +1,31 @@
-/* Air order: flow lamps, opener and closer pins, and the Sequence draft, on the
-   meter bridge and under the daily mix's Lineup. */
-.air-order h3 {
+/* Order: its checks, opener and closer pins, and the Sequence draft, under the Lineup. */
+.order h3 {
   margin: 0 0 8px;
   font: 760 15px / 1 var(--sans);
   letter-spacing: -0.3px;
 }
-.air-order .pol {
+.order .pol {
   min-height: 24px;
   height: auto;
 }
-.air-order .pol .v {
+.order .pol .v {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.air-order .pins {
+.order .pins {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 10px 0;
 }
-.air-order .pins label {
+.order .pins label {
   display: grid;
   gap: 3px;
   min-width: 0;
   font-size: 12.5px;
   color: var(--muted);
 }
-.air-order select {
+.order select {
   min-width: 0;
   width: 100%;
   height: 32px;
@@ -34,23 +33,23 @@
   font-size: 14px;
   padding: 0 6px;
 }
-.air-order .sequence {
+.order .sequence {
   width: 100%;
   justify-content: center;
   height: 32px;
 }
-.air-order .draft {
+.order .draft {
   margin-top: 10px;
 }
-.air-order ol {
+.order ol {
   list-style: none;
   margin: 8px 0;
   padding: 0;
 }
-.air-order li + li {
+.order li + li {
   margin-top: 2px;
 }
-.air-order .segue {
+.order .segue {
   margin: 0;
   padding: 2px 0 2px 16px;
   border-left: 1px dashed var(--rule);
@@ -59,65 +58,65 @@
   font-size: 12.5px;
   font-style: italic;
 }
-.air-order .step {
+.order .step {
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   min-height: 30px;
 }
-.air-order .step .t {
+.order .step .t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
 }
-.air-order .step .t em {
+.order .step .t em {
   font-style: normal;
   color: var(--muted);
   margin-left: 6px;
 }
-.air-order .energy {
+.order .energy {
   display: flex;
   gap: 2px;
 }
-.air-order .energy b {
+.order .energy b {
   width: 5px;
   height: 10px;
   border-radius: 1px;
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--rule);
 }
-.air-order .energy b.on {
+.order .energy b.on {
   background: var(--accent);
   box-shadow: none;
 }
-.air-order .draft-acts {
+.order .draft-acts {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
 /* Sequence is the panel's suggestion, in the soft accent of Auto-fill. */
-.air-order .btn.sequence {
+.order .btn.sequence {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   background: var(--accent-soft);
 }
 /* On the daily mixes the panel sits under the Lineup. */
-.spin .air-order {
+.spin .order {
   border-top: 1px solid var(--rule);
   padding: 16px 0 8px;
   margin-top: 8px;
 }
-.spin .air-order h3 {
+.spin .order h3 {
   font: 780 20px / 1 var(--sans);
   letter-spacing: -.8px;
 }
 @media (max-width: 900px) {
-  .air-order select,
-  .air-order .btn {
+  .order select,
+  .order .btn {
     min-height: 44px;
     font-size: 16px;
   }

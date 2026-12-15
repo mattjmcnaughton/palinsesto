@@ -1,4 +1,4 @@
-"""Anniversaries on the Monday prep sheet."""
+"""Anniversaries on Monday's Prep."""
 
 from datetime import date
 

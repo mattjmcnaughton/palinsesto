@@ -49,7 +49,7 @@ def turns(request: Request):
 
 
 def prep_for(app):
-    """The Monday prep sheet's job, scheduler and reads, one per app."""
+    """Monday's Prep: its job, scheduler and reads, one per app."""
     from palinsesto.services.prep import Prep
 
     state = app.state
@@ -67,13 +67,13 @@ def prep_for(app):
 async def prep_sheet(
     workspace_id: UUID, request: Request, session: Session, token: Token
 ):
-    """The latest Monday prep sheet and its run."""
+    """The latest Monday Prep and its run."""
     return await prep_for(request.app).read(session, token, workspace_id)
 
 
 @router.post(prefix + "/prep", status_code=202)
 async def prepare(workspace_id: UUID, request: Request, session: Session, token: Token):
-    """Prepare this week now; replaces this week's sheet. Costs one model call."""
+    """Prepare this week now; replaces this week's Prep. Costs one model call."""
     prep = prep_for(request.app)
     await prep.start(token, workspace_id)
     wake = getattr(request.app.state, "wake_jobs", None)

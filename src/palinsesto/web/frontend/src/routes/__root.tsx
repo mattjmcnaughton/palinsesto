@@ -1,17 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRootRoute, useRouterState } from "@tanstack/react-router";
 import { Logo } from "../components/Logo";
-import { ROUTES, type Screen, Shell } from "../features/shell/Shell";
+import { MOVED, ROUTES, type Screen, Shell } from "../features/shell/Shell";
 import { ApiError, readSession } from "../lib/api";
 import { DeskProvider } from "../lib/store";
 
-// The session gate and the desk stay mounted across screens; the route only picks one.
+// The sign-in gate and the desk stay mounted across screens; the route only picks one.
 export const Route = createRootRoute({ component: Root, notFoundComponent: () => null });
 
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [first, second] = path.replace(/^\//, "").split("/");
-  const screen: Screen = ROUTES.find((s) => s === first) ?? "session";
+  const screen: Screen = ROUTES.find((s) => s === first) ?? MOVED[first] ?? "session";
   return <App screen={screen} albumId={screen === "library" ? second : undefined} />;
 }
 
@@ -24,10 +24,10 @@ export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
         fallback={(state, retry) => (
           <Gate>
             {state === "loading" ? (
-              <output className="dim">Loading your desk…</output>
+              <output className="dim">Loading…</output>
             ) : (
               <>
-                <p>Could not load your desk.</p>
+                <p>Could not load Palinsesto.</p>
                 <button type="button" className="btn" onClick={retry}>
                   Try again
                 </button>
@@ -67,7 +67,7 @@ function Gate({ children }: { children: React.ReactNode }) {
         <Logo />
         Palinsesto
       </h1>
-      <p className="dim">Program daily and weekly mixes of whole albums.</p>
+      <p className="dim">Sessions of whole albums, sent to Spotify.</p>
       <div className="gate-acts">{children}</div>
     </main>
   );

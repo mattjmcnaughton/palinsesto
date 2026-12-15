@@ -1,25 +1,25 @@
-"""The ratings book: what the last twelve weeks of verdicts say. Pure.
+"""Stats: what the last twelve weeks of verdicts say. Pure.
 
-It reads the closed sessions that aired in the window before the session on
-the desk and answers four questions: how many First plays earned Heavy or
-Keep, which artists and genres are wearing out, how the lane mix compares to
-the rotation policy, and which Heavy rotation albums are due back as Gold.
+It reads the closed sessions played in the window before the open session
+and answers four questions: how many First plays earned Favourite or Keep,
+which artists and genres are wearing out, how the lanes compare to the
+rules, and which Favourite albums are due back in the Favourites lane.
 """
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
 
 WINDOW_WEEKS = 12
-# Gold due back: already due, or due within this many weeks.
-GOLD_HORIZON_WEEKS = 4
+# Favourites due back: already due, or due within this many weeks.
+FAVOURITE_HORIZON_WEEKS = 4
 # An artist needs this many plays in the window before it can wear out.
 ARTIST_PLAYS = 3
 # A genre needs this many rated plays in each half of the window.
 GENRE_RATED = 3
-# How far a genre's Heavy or Keep share must fall, in percentage points.
+# How far a genre's Favourite or Keep share must fall, in percentage points.
 GENRE_DROP = 20
 RANK = {"favourite": 3, "keep": 2, "neutral": 1, "not_for_me": 0}
 
@@ -47,7 +47,7 @@ class LaneRow(Tally):
 
 
 @dataclass(frozen=True)
-class PolicyRow:
+class RuleRow:
     id: str
     label: str
     met: int
@@ -61,7 +61,7 @@ class WornArtist:
     id: str
     name: str
     plays: int
-    # Verdicts in air order, oldest first.
+    # Verdicts in the order played, oldest first.
     verdicts: tuple[str, ...]
 
 
@@ -69,41 +69,41 @@ class WornArtist:
 class WornGenre:
     genre: str
     name: str
-    # Heavy or Keep as a share of rated plays, 0 to 100, in each half.
+    # Favourite or Keep as a share of rated plays, 0 to 100, in each half.
     before: int
     after: int
 
 
 @dataclass(frozen=True)
-class GoldDue:
+class FavouriteDue:
     album_id: str
-    heavy_on: str
+    favourite_on: str
     off: int
     # Weeks until the cooldown ends; 0 or less means it is due now.
     due_in: int
 
 
 @dataclass
-class Book:
+class Stats:
     window_weeks: int
     starts_on: str
     closed_sessions: int
-    aired: int
+    played: int
     rated: int
     lanes: list[LaneRow] = field(default_factory=list)
-    policy: list[PolicyRow] = field(default_factory=list)
+    rules: list[RuleRow] = field(default_factory=list)
     worn_artists: list[WornArtist] = field(default_factory=list)
     worn_genres: list[WornGenre] = field(default_factory=list)
-    gold_due: list[GoldDue] = field(default_factory=list)
+    favourites_due: list[FavouriteDue] = field(default_factory=list)
 
 
-def book(desk: r.Desk, weeks: int = WINDOW_WEEKS) -> Book:
+def stats(desk: r.Desk, weeks: int = WINDOW_WEEKS) -> Stats:
     current = desk.current
     start = current.starts_on - timedelta(weeks=weeks)
     middle = current.starts_on - timedelta(weeks=weeks // 2)
-    closed = [s for s in r.aired(desk) if start <= s.starts_on]
+    closed = [s for s in r.played(desk) if start <= s.starts_on]
 
-    # (when, album, verdict, lane) for every aired album, oldest first.
+    # (when, album, verdict, lane) for every played album, oldest first.
     plays = [
         (s.starts_on, e.album_id, e.verdict, e.lane) for s in closed for e in s.entries
     ]
@@ -112,22 +112,22 @@ def book(desk: r.Desk, weeks: int = WINDOW_WEEKS) -> Book:
     for _, _, verdict, lane in plays:
         lanes[lane].add(verdict)
 
-    return Book(
+    return Stats(
         window_weeks=weeks,
         starts_on=start.isoformat(),
         closed_sessions=len(closed),
-        aired=len(plays),
+        played=len(plays),
         rated=sum(1 for p in plays if p[2]),
         lanes=[row for row in lanes.values() if row.plays],
-        policy=policy_rows(desk, closed),
+        rules=rule_rows(desk, closed),
         worn_artists=worn_artists(desk, plays),
         worn_genres=worn_genres(desk, plays, middle),
-        gold_due=gold_due(desk),
+        favourites_due=favourites_due(desk),
     )
 
 
-def policy_rows(desk: r.Desk, closed: list[r.SpinSession]) -> list[PolicyRow]:
-    """How often each rotation rule held, with the lane averages beside them."""
+def rule_rows(desk: r.Desk, closed: list[r.SpinSession]) -> list[RuleRow]:
+    """How often each rule held, with the lane averages beside them."""
     if not closed:
         return []
     met: Counter[str] = Counter()
@@ -138,7 +138,7 @@ def policy_rows(desk: r.Desk, closed: list[r.SpinSession]) -> list[PolicyRow]:
             met[check.id] += check.ok
     lane_counts = Counter(e.lane for w in closed for e in w.entries)
     return [
-        PolicyRow(
+        RuleRow(
             rule,
             label,
             met[rule],
@@ -152,8 +152,8 @@ def policy_rows(desk: r.Desk, closed: list[r.SpinSession]) -> list[PolicyRow]:
 
 
 def worn_artists(desk: r.Desk, plays) -> list[WornArtist]:
-    """Artists aired often whose verdicts have cooled: a later verdict below an
-    earlier one, such as Heavy then Keep, or Keep then Neutral."""
+    """Artists played often whose verdicts have cooled: a later verdict below an
+    earlier one, such as Favourite then Keep, or Keep then Neutral."""
     by_artist: dict[str, list[str | None]] = defaultdict(list)
     for _, album_id, verdict, _ in plays:
         album = desk.albums.get(album_id)
@@ -174,7 +174,7 @@ def worn_artists(desk: r.Desk, plays) -> list[WornArtist]:
 
 
 def worn_genres(desk: r.Desk, plays, middle) -> list[WornGenre]:
-    """Genres whose Heavy or Keep share fell between the two halves of the window."""
+    """Genres whose Favourite or Keep share fell between the window's two halves."""
     halves: dict[str, list[Tally]] = defaultdict(lambda: [Tally(), Tally()])
     for when, album_id, verdict, _ in plays:
         album = desk.albums.get(album_id)
@@ -195,10 +195,10 @@ def worn_genres(desk: r.Desk, plays, middle) -> list[WornGenre]:
     return sorted(found, key=lambda g: g.after - g.before)
 
 
-def gold_due(desk: r.Desk) -> list[GoldDue]:
-    """Heavy rotation albums whose cooldown has ended or ends soon."""
+def favourites_due(desk: r.Desk) -> list[FavouriteDue]:
+    """Favourite albums whose cooldown has ended or ends soon."""
     h, current = r.history(desk), desk.current
-    cooldown = desk.policy.gold_cooldown_weeks
+    cooldown = desk.rules.favourite_cooldown_weeks
     found = []
     for album_id, mark in h.album_last.items():
         if mark.verdict != "favourite" or album_id not in desk.albums:
@@ -206,9 +206,9 @@ def gold_due(desk: r.Desk) -> list[GoldDue]:
         if any(e.album_id == album_id for e in current.entries):
             continue
         off = r.weeks_between(mark.session, current)
-        if cooldown - off <= GOLD_HORIZON_WEEKS:
+        if cooldown - off <= FAVOURITE_HORIZON_WEEKS:
             found.append(
-                GoldDue(
+                FavouriteDue(
                     album_id, mark.session.starts_on.isoformat(), off, cooldown - off
                 )
             )

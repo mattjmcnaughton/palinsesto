@@ -1,6 +1,6 @@
-"""Features: a named block of two or three albums that air together. Pure.
+"""Features: a named block of two or three albums that play together. Pure.
 
-A Feature is a theme on the log, such as a label hour or a year. Its albums
+A Feature is a theme on the lineup, such as a label hour or a year. Its albums
 carry the same `feature` title and always sit next to each other, so every
 reorder keeps the block whole: a block moves as one, and a new order puts the
 block where its first album lands. A Feature with fewer than two albums left

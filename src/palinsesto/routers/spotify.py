@@ -150,6 +150,6 @@ async def import_album(
 
 @router.post(prefix + "/send")
 async def send(workspace_id: UUID, request: Request, session: Session, token: Token):
-    """Finalize the session on the desk and send it to a private playlist."""
+    """Finalize the open session and send it to a private playlist."""
     await desk.send(session, token, workspace_id, connection(request))
     return await desk.read(session, token, workspace_id)

@@ -6,7 +6,7 @@ Same harness as test_desk_api: real Postgres, synthetic sign-in, fake Spotify.
 import httpx
 from sqlalchemy import select
 
-from palinsesto.models.catalog import artists, service_links
+from palinsesto.models.library import artists, service_links
 from tests.fakes import music_sources
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run

@@ -37,6 +37,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("issuer", "subject"):
         parser.add_argument(f"--{name}", required=True)
-    parser.add_argument("--workspace", default="My desk")
+    parser.add_argument("--workspace", default="My library")
     parser.add_argument("--time-zone", default="America/New_York")
     asyncio.run(bootstrap(parser.parse_args()))

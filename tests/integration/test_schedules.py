@@ -15,7 +15,12 @@ from tests.integration.test_sources import library
 TODAY = datetime.now(UTC).date()
 MONDAY = TODAY + timedelta(days=7 - TODAY.weekday() + 7)
 MONDAY_630 = datetime(MONDAY.year, MONDAY.month, MONDAY.day, 11, 30, tzinfo=UTC)
-MIX = {"enabled": True, "days": [0, 2, 4], "time": "06:00", "send_time": "09:00"}
+NEW_SESSION = {
+    "enabled": True,
+    "days": [0, 2, 4],
+    "time": "06:00",
+    "send_time": "09:00",
+}
 HOURS = timedelta(hours=1)
 
 
@@ -35,19 +40,22 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             ("genre_tagging", False),
         ]
         await h.call(
-            "PUT", "/schedules/daily_mix", status=422, json={**MIX, "days": []}
+            "PUT", "/schedules/daily_mix", status=422, json={**NEW_SESSION, "days": []}
         )
         await h.call(
-            "PUT", "/schedules/daily_mix", status=422, json={**MIX, "time": "6am"}
+            "PUT",
+            "/schedules/daily_mix",
+            status=422,
+            json={**NEW_SESSION, "time": "6am"},
         )
-        saved = await h.call("PUT", "/schedules/daily_mix", json=MIX)
-        mix = saved["schedules"][0]
-        assert mix["days"] == [0, 2, 4] and mix["time"] == "06:00"
-        assert mix["send_time"] == "09:00"
+        saved = await h.call("PUT", "/schedules/daily_mix", json=NEW_SESSION)
+        new_session = saved["schedules"][0]
+        assert new_session["days"] == [0, 2, 4] and new_session["time"] == "06:00"
+        assert new_session["send_time"] == "09:00"
         # Next runs are the next Monday, Wednesday or Friday at 6 and 9 in New York.
-        upcoming = datetime.fromisoformat(mix["next_run"])
+        upcoming = datetime.fromisoformat(new_session["next_run"])
         assert (upcoming.weekday(), upcoming.hour) in {(0, 6), (2, 6), (4, 6)}
-        assert datetime.fromisoformat(mix["next_send"]).hour == 9
+        assert datetime.fromisoformat(new_session["next_send"]).hour == 9
 
         def last():
             return h.call("GET", "/schedules")
@@ -62,7 +70,7 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             await scheduler.tick(MONDAY_630 + timedelta(minutes=5))
             before = len(h.spotify.playlists)
             desk = await h.run_jobs()
-            # At 6 the empty session on the desk became Monday's, generated.
+            # At 6 the empty open session became Monday's, generated.
             assert len(desk["spin_sessions"]) == 1
             monday = desk["spin_sessions"][-1]
             ids = {e["album_id"] for e in monday["entries"]}
@@ -110,7 +118,9 @@ def test_a_scheduled_session_is_generated_then_sent_once():
                 assert (await last())["schedules"][0]["last"]["outcome"] == "kept"
 
             # Without a send time, the next Monday is generated and waits.
-            await h.call("PUT", "/schedules/daily_mix", json={**MIX, "send_time": None})
+            await h.call(
+                "PUT", "/schedules/daily_mix", json={**NEW_SESSION, "send_time": None}
+            )
             before = len(h.spotify.playlists)
             await scheduler.tick(MONDAY_630 + timedelta(days=7))
             assert await scheduler.tick(MONDAY_630 + timedelta(days=7) + 3 * HOURS) == 0
@@ -123,9 +133,11 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             # Opt-in sync and tagging queue their jobs. Without Spotify, Generate
             # still runs at 6 and tagging starts; a sync and sending at 9 are
             # skipped with the reason.
-            await h.call("PUT", "/schedules/daily_mix", json=MIX)
+            await h.call("PUT", "/schedules/daily_mix", json=NEW_SESSION)
             for kind in ("library_sync", "genre_tagging"):
-                await h.call("PUT", f"/schedules/{kind}", json={**MIX, "days": [0]})
+                await h.call(
+                    "PUT", f"/schedules/{kind}", json={**NEW_SESSION, "days": [0]}
+                )
             async with h.sessions() as db, db.begin():
                 await db.execute(
                     connections.update()
@@ -148,7 +160,7 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             # Other tests share the database and tick every Workspace.
             for kind in ("daily_mix", "library_sync", "genre_tagging"):
                 await h.call(
-                    "PUT", f"/schedules/{kind}", json={**MIX, "enabled": False}
+                    "PUT", f"/schedules/{kind}", json={**NEW_SESSION, "enabled": False}
                 )
 
     run(scenario)

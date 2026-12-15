@@ -3,12 +3,11 @@
 import hashlib
 import hmac
 import secrets
-from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, insert, select
 
-from palinsesto.domains.rotation import Policy
+from palinsesto.domains.candidates import Rules
 from palinsesto.models.accounts import login_transactions, users, workspaces
 from palinsesto.services.access import (
     RejectionError,
@@ -16,6 +15,7 @@ from palinsesto.services.access import (
     issue_session,
     revalidate_actor,
 )
+from palinsesto.services.desk import stored_rules
 
 DEFAULT_TIME_ZONE = "America/New_York"
 
@@ -103,7 +103,7 @@ async def admit_identity(session, claims, config):
         return await issue_session(session, user)
 
 
-async def provision(session, issuer, subject, *, name="My desk", time_zone=None):
+async def provision(session, issuer, subject, *, name="My library", time_zone=None):
     """A User and the Workspace they own. Caller owns the transaction."""
     user = await session.scalar(
         insert(users).values(issuer=issuer, subject=subject).returning(users.c.id)
@@ -113,7 +113,7 @@ async def provision(session, issuer, subject, *, name="My desk", time_zone=None)
             owner_id=user,
             name=name,
             time_zone=time_zone or DEFAULT_TIME_ZONE,
-            policy=asdict(Policy()),
+            policy=stored_rules(Rules()),
         )
     )
     return user

@@ -134,7 +134,7 @@ class Tokens:
 
 @dataclass(frozen=True)
 class RemoteAlbum:
-    """A Spotify album mapped to the fields the catalog keeps."""
+    """A Spotify album mapped to the fields the Library keeps."""
 
     ref: str
     title: str
@@ -437,7 +437,7 @@ class SpotifyApi:
         return pairs, skipped, next_offset(page, offset), details
 
     async def _with_length(self, data: dict) -> RemoteAlbum:
-        """An album object mapped to the catalog, totalling every track page."""
+        """An album object mapped to the Library, totalling every track page."""
         tracks = data["tracks"]
         ms = sum(t["duration_ms"] for t in tracks["items"])
         following = tracks.get("next")

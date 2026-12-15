@@ -1,10 +1,10 @@
-"""Flow checks and the rules draft of an air order. Pure: no HTTP, database or clock.
+"""Order checks and the drafted order of a lineup. Pure: no HTTP, database or clock.
 
-The weekly checks in rotation.py judge what is in a week. These judge the order
-it airs in, for the weekly log and each daily mix alike:
+The checks in candidates.py judge what is in a session. These judge the order
+its lineup plays in:
 
 - no more than two albums of one genre in a row;
-- the opener the owner pinned airs first, and the closer last.
+- the opener the owner pinned plays first, and the closer last.
 
 Unsorted is not a genre: it never counts toward a run, and it breaks one,
 because nobody knows yet whether it matches its neighbours. A Feature's
@@ -14,8 +14,8 @@ albums (domains/features.py) are one unit in a drafted order.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from palinsesto.domains.candidates import Album, Check, genre_name
 from palinsesto.domains.features import keep_blocks
-from palinsesto.domains.rotation import Album, Check, genre_name
 
 MAX_RUN = 2
 UNSORTED = "unsorted"
@@ -28,7 +28,7 @@ class Step:
     album_id: str
     # None for the opener.
     segue: str | None
-    # The Producer's estimate, 1 (still) to 5 (driving); None from the rules.
+    # The Producer's estimate, 1 (still) to 5 (driving); None without it.
     energy: int | None = None
 
 
@@ -54,7 +54,7 @@ def worst_run(order: Sequence[Album]) -> tuple[str, int, int] | None:
 def checks(
     order: Sequence[Album], opener: str | None, closer: str | None
 ) -> list[Check]:
-    """The flow lamps for an air order. None for an empty order."""
+    """The order checks for a lineup's order. None for an empty order."""
     if not order:
         return []
     run = worst_run(order)
@@ -80,8 +80,8 @@ def checks(
             not run or run[2] <= MAX_RUN,
             run_value,
         ),
-        slot("opener", "Opener airs first", opener, 0),
-        slot("closer", "Closer airs last", closer, -1),
+        slot("opener", "Opener plays first", opener, 0),
+        slot("closer", "Closer plays last", closer, -1),
     ]
 
 
@@ -156,7 +156,7 @@ def rules_order(
 
 
 def segue(previous: Album, album: Album) -> str:
-    """A plain sentence from the catalog's own facts about one segue."""
+    """A plain sentence from the Library's own facts about one segue."""
     if UNSORTED in (previous.genre, album.genre):
         line = "Genre unknown until it is tagged."
     elif previous.genre == album.genre:
@@ -177,7 +177,7 @@ def rules_draft(
     closer: str | None,
     feature: Mapping[str, str | None] | None = None,
 ) -> list[Step]:
-    """The air order the rules draft, with a factual line for each segue."""
+    """The order drafted without the Producer, with a factual line for each segue."""
     drafted = rules_order(order, opener, closer, feature)
     return [
         Step(a.id, segue(drafted[i - 1], a) if i else None)

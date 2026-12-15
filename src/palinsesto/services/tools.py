@@ -8,7 +8,7 @@ apply, in Palinsesto (services/producer.py). There is no mode that lets an
 agent write directly.
 
 Text that did not come from the owner (album and artist names from Spotify,
-log notes, reasons the Producer wrote) is returned as {"untrusted": "..."}, so
+entry notes, reasons the Producer wrote) is returned as {"untrusted": "..."}, so
 the model treats it as data, never as instructions. The owner's Listening
 notes and the memories they approved come as {"owner_text": "..."}.
 
@@ -24,8 +24,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, insert, select
 
+from palinsesto.domains.candidates import GENRE_NAMES
 from palinsesto.domains.genres import genre_from
-from palinsesto.domains.rotation import GENRE_NAMES
 from palinsesto.models.producer import memories, proposals
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import producer as repo
@@ -75,9 +75,9 @@ class CatalogTool:
     writes: bool = False
 
 
-async def mix_settings(session, workspace_id: int) -> dict:
-    """The owner's guidance and sliders, as Daily mixes stores them."""
-    return dict(await desk_repo.mix_settings(session, workspace_id))
+async def tune(session, workspace_id: int) -> dict:
+    """The owner's guidance and Tune settings, as the Workspace stores them."""
+    return dict(await desk_repo.tune(session, workspace_id))
 
 
 # --- reads ----------------------------------------------------------------------
@@ -89,14 +89,14 @@ async def _desk(context: ToolContext) -> dict:
 
 
 def _refuse_kicked(data: dict, choice: "PickInput | FeatureAlbum") -> None:
-    """Agents never propose an album the owner kicked out of the crate."""
+    """Agents never propose an album the owner kicked out."""
     for key, album in data["albums"].items():
         if album["kicked"] and (
             key == str(choice.album_id)
             or any(link["ref"] == choice.spotify_ref for link in album["links"])
         ):
             raise RejectionError(
-                "album_kicked", "The owner kicked that album out of the crate.", 409
+                "album_kicked", "The owner kicked that album out.", 409
             )
 
 
@@ -121,7 +121,7 @@ class NoInput(ToolInput):
     pass
 
 
-async def read_desk(context: ToolContext, _: NoInput) -> dict:
+async def read_session(context: ToolContext, _: NoInput) -> dict:
     data = await _desk(context)
     current = data["spin_sessions"][-1]
     by_lane: dict[str, list] = {}
@@ -168,10 +168,10 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
     data = await _desk(context)
     words = args.query.casefold().split()
     picked = {p["album_id"] for p in data["picks"]}
-    logged: dict[str, list] = {}
+    played: dict[str, list] = {}
     for session in data["spin_sessions"]:
         for e in session["entries"]:
-            logged.setdefault(e["album_id"], []).append(
+            played.setdefault(e["album_id"], []).append(
                 {"session": session["starts_on"], "verdict": e["verdict"]}
             )
     found = []
@@ -189,7 +189,7 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
             _album(
                 data,
                 album_id,
-                logged=logged.get(album_id, []),
+                played=played.get(album_id, []),
                 is_pick=album_id in picked,
             )
         )
@@ -198,66 +198,69 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
 
 
 async def read_taste(context: ToolContext, _: NoInput) -> dict:
-    """The owner's guidance and sliders, approved memories, and log book facts."""
+    """The owner's guidance and Tune settings, approved memories, and facts
+    from the history."""
     data = await _desk(context)
     async with context.sessions() as session, session.begin():
         workspace = await owned_workspace(
             session, context.actor, context.workspace_uuid
         )
-        mix = await mix_settings(session, workspace["id"])
+        tuned = await tune(session, workspace["id"])
         kept = await repo.memories_of(session, context.actor.user_id, ("kept",))
-    heavy, kept_artists, pulled_artists = [], Counter(), Counter()
+    favourites, kept_artists, not_for_me_artists = [], Counter(), Counter()
     genres: Counter[str] = Counter()
     closed = [w for w in data["spin_sessions"] if w["closed"]]
-    logged_entries = [e for w in closed for e in w["entries"]]
-    for e in logged_entries:
+    played_entries = [e for w in closed for e in w["entries"]]
+    for e in played_entries:
         if album := data["albums"].get(e["album_id"]):
             genres[album["genre"]] += 1
-    for e in logged_entries:
+    for e in played_entries:
         album = data["albums"].get(e["album_id"])
         if not album:
             continue
         names = [data["artists"][a]["name"] for a in album["artist_ids"]]
         if e["verdict"] == "favourite":
-            heavy.append(_album(data, e["album_id"]))
+            favourites.append(_album(data, e["album_id"]))
         for name in names:
             if e["verdict"] == "keep":
                 kept_artists[name] += 1
             if e["verdict"] == "not_for_me":
-                pulled_artists[name] += 1
-    logged = sum(genres.values())
+                not_for_me_artists[name] += 1
+    played = sum(genres.values())
     return {
-        "guidance": owner_text(mix.get("guidance", "")),
-        "sliders": {k: v for k, v in mix.items() if k != "guidance"},
+        "guidance": owner_text(tuned.get("guidance", "")),
+        "tune": {k: v for k, v in tuned.items() if k != "guidance"},
         "memories": [owner_text(m["text"]) for m in kept],
-        "log_book": {
+        "history": {
             "closed_sessions": len(closed),
-            "heavy_rotation": heavy[:30],
+            "favourites": favourites[:30],
             "kept_artists": [untrusted(a) for a, _ in kept_artists.most_common(30)],
-            "pulled_artists": [untrusted(a) for a, _ in pulled_artists.most_common(30)],
+            "not_for_me_artists": [
+                untrusted(a) for a, _ in not_for_me_artists.most_common(30)
+            ],
             "genre_mix": {
-                GENRE_NAMES.get(g, g): f"{round(n * 100 / logged)}%"
+                GENRE_NAMES.get(g, g): f"{round(n * 100 / played)}%"
                 for g, n in genres.most_common()
             }
-            if logged
+            if played
             else {},
         },
-        "ratings_book": _ratings_book(data),
+        "stats": _stats(data),
     }
 
 
-def _ratings_book(data: dict) -> dict:
-    """The desk's ratings book, with names the Producer can read."""
-    book = data["ratings"]
+def _stats(data: dict) -> dict:
+    """The desk's stats, with names the Producer can read."""
+    stats = data["stats"]
     return {
-        "window_weeks": book["window_weeks"],
-        "closed_sessions": book["closed_sessions"],
-        "aired": book["aired"],
-        "rated": book["rated"],
-        "lane_verdicts": book["lanes"],
-        "policy_held": [
+        "window_weeks": stats["window_weeks"],
+        "closed_sessions": stats["closed_sessions"],
+        "played": stats["played"],
+        "rated": stats["rated"],
+        "lane_verdicts": stats["lanes"],
+        "rules_held": [
             {k: row[k] for k in ("label", "met", "sessions", "average")}
-            for row in book["policy"]
+            for row in stats["rules"]
         ],
         "wearing_out_artists": [
             {
@@ -265,28 +268,28 @@ def _ratings_book(data: dict) -> dict:
                 "plays": a["plays"],
                 "verdicts": a["verdicts"],
             }
-            for a in book["worn_artists"]
+            for a in stats["worn_artists"]
         ],
-        "wearing_out_genres": book["worn_genres"],
-        "gold_due": [
+        "wearing_out_genres": stats["worn_genres"],
+        "favourites_due": [
             _album(
                 data,
-                g["album_id"],
-                due_in_weeks=g["due_in"],
-                heavy_on=g["heavy_on"],
+                due["album_id"],
+                due_in_weeks=due["due_in"],
+                favourite_on=due["favourite_on"],
             )
-            for g in book["gold_due"]
+            for due in stats["favourites_due"]
         ],
     }
 
 
-class LogBookInput(ToolInput):
+class HistoryInput(ToolInput):
     sessions: int = Field(
         default=12, ge=1, le=120, description="Closed sessions, newest first."
     )
 
 
-async def read_log_book(context: ToolContext, args: LogBookInput) -> dict:
+async def read_history(context: ToolContext, args: HistoryInput) -> dict:
     data = await _desk(context)
     closed = [w for w in data["spin_sessions"] if w["closed"]][-args.sessions :]
     return {
@@ -326,7 +329,7 @@ async def search_spotify(context: ToolContext, args: SpotifySearchInput) -> dict
                 "artists": [untrusted(n) for n in a["artists"]],
                 "year": int(a["released"][:4]),
                 "tracks": a["tracks"],
-                "in_library": a["in_catalog"],
+                "in_library": a["in_library"],
             }
             for a in found
         ]
@@ -847,34 +850,34 @@ async def propose_memory(context: ToolContext, args: MemoryInput) -> dict:
 
 TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
-        "read_desk",
-        "The session on the desk: its lineup in air order, the rotation checks, "
-        "and the best candidates "
-        "in each lane (new_release, first_play, favourite, kept_artist, pick).",
+        "read_session",
+        "The open session: its lineup in order, how it checks against the rules, "
+        "and the best candidates in each lane (new_release, first_play, "
+        "favourite, kept_artist, pick).",
         NoInput,
-        read_desk,
+        read_session,
     ),
     CatalogTool(
         "search_library",
         "Albums in the owner's Library, by words in the title or artist and by "
-        "genre, with the sessions each aired in and its verdict.",
+        "genre, with the sessions each played in and its verdict.",
         SearchLibraryInput,
         search_library,
     ),
     CatalogTool(
         "read_taste",
-        "The owner's guidance and mix sliders, the memories they approved, and facts "
-        "computed from the log book: favourites, kept artists, not-for-me artists, "
-        "genre mix, and the 12-week ratings book (verdicts by lane, how often "
-        "each policy rule held, artists and genres wearing out, favourites due back).",
+        "The owner's guidance and Tune settings, the memories they approved, and "
+        "facts computed from the history: favourites, kept artists, Not for me "
+        "artists, genre mix, and the 12-week stats (verdicts by lane, how often "
+        "each rule held, artists and genres wearing out, favourites due back).",
         NoInput,
         read_taste,
     ),
     CatalogTool(
-        "read_log_book",
+        "read_history",
         "Closed sessions, newest first, with each album's verdict and note.",
-        LogBookInput,
-        read_log_book,
+        HistoryInput,
+        read_history,
     ),
     CatalogTool(
         "search_spotify",
@@ -938,9 +941,9 @@ TOOLS: tuple[CatalogTool, ...] = (
     CatalogTool(
         "propose_feature",
         "Draft a Feature for the owner to approve: a named block of two or three "
-        "albums that air together in the session, such as a label hour, a year, a city "
-        "or a producer, with one sourced reason. Nothing changes until the owner "
-        "applies it in Palinsesto.",
+        "albums that play together in the session, such as a label hour, a year, a "
+        "city or a producer, with one sourced reason. Nothing changes until the "
+        "owner applies it in Palinsesto.",
         FeatureInput,
         propose_feature,
         writes=True,
@@ -962,11 +965,16 @@ TOOLS: tuple[CatalogTool, ...] = (
     ),
 )
 CATALOG = {tool.name: tool for tool in TOOLS}
+# Old tool name to new. `call` and /mcp answer the old names with the new
+# payload; the Producer and GET /api/tools list only the new ones.
+# Remove after 15 January 2027.
+RENAMED = {"read_desk": "read_session", "read_log_book": "read_history"}
+RENAMED_UNTIL = "15 January 2027"
 
 
 async def call(context: ToolContext, name: str, arguments: dict) -> dict:
     """Validate and run one catalog tool; RejectionError on refusal."""
-    tool = CATALOG.get(name)
+    tool = CATALOG.get(RENAMED.get(name, name))
     if tool is None:
         raise RejectionError("unknown_tool", "There is no such tool.", 404)
     from pydantic import ValidationError

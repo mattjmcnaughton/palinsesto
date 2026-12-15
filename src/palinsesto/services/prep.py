@@ -1,17 +1,17 @@
-"""The Monday prep sheet: the Producer prepares the week overnight.
+"""Monday's Prep: the Producer prepares the week overnight.
 
 A background job (kind PREP_KIND) on the in-process runner, in four phases,
 each advanced one bounded step at a time:
 
 1. artists: link Library artists to MusicBrainz, ARTIST_LINKS_PER_STEP a step,
    by exact name and a confident score. Links stay, so later weeks skip this.
-2. scan: the Currents scan. One MusicBrainz search for every album by
-   ARTISTS_PER_SEARCH linked artists gives new releases in the currents
+2. scan: the new release scan. One MusicBrainz search for every album by
+   ARTISTS_PER_SEARCH linked artists gives new releases in the new release
    window (albums not in the Library) and the first-release dates of Library
    albums, which anniversaries need because Spotify dates many albums by a
    reissue.
 3. match: find up to MATCHES new releases on Spotify, so they can be Picks.
-4. draft: Gold coming off cooldown and anniversaries from the desk, then one
+4. draft: Favourites coming off cooldown and anniversaries from the desk, then one
    model call (agents/prep.py, no tools, no web search) on the owner's own
    OpenRouter key that chooses 3 to 5 Picks with sourced reasons. They are
    ordinary pending propose_pick Proposals; the owner applies them.
@@ -32,12 +32,12 @@ import structlog
 from sqlalchemy import and_, exists, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
 from palinsesto.integrations.musicbrainz import ARTISTS_PER_SEARCH
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.producer import model_keys, prep_sheets, proposals
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import jobs
@@ -115,7 +115,7 @@ class Prep:
     # --- starting runs ------------------------------------------------------------
 
     async def _queue(self, session, workspace, user_id: int, now: datetime, *, reset):
-        """Queue a run and its sheet for this week; returns (run uuid, created)."""
+        """Queue a run and its Prep for this week; returns (run uuid, created)."""
         monday = monday_of_now(workspace["time_zone"], now)
         run, created = await jobs.start(
             session,
@@ -147,7 +147,7 @@ class Prep:
         return run, created
 
     async def start(self, actor, workspace_uuid: UUID) -> None:
-        """Prepare this week now, from the drawer; replaces this week's sheet."""
+        """Prepare this week now, from the drawer; replaces this week's Prep."""
         browser_only(actor)
         async with self.sessions() as session, session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
@@ -352,11 +352,11 @@ class Prep:
         for artist_id, album_uuid, title in held:
             library.setdefault(artist_id, []).append((album_uuid, title))
         monday = sheet["starts_on"]
-        window = desk_service.policy_of(workspace.policy).current_window_days
+        window = desk_service.rules_of(workspace.policy).new_release_window_days
         since = (monday - timedelta(days=window)).isoformat()
         until = (monday + timedelta(days=6)).isoformat()
         dates: dict[str, str] = {}
-        currents: list[dict] = []
+        new_releases: list[dict] = []
         for group in groups:
             if group.secondary_types or not group.first_release:
                 continue
@@ -375,7 +375,7 @@ class Prep:
             elif (
                 len(group.first_release) == 10 and since <= group.first_release <= until
             ):
-                currents.append(
+                new_releases.append(
                     {
                         "mbid": group.mbid,
                         "title": group.title,
@@ -389,9 +389,11 @@ class Prep:
                 .where(prep_sheets.c.id == sheet["id"])
                 .with_for_update()
             )
+            # `currents` and `gold` are the keys prep_sheet.content was first
+            # written with; sheet_view gives them their names.
             seen = {c["mbid"] for c in content.get("currents", [])}
             content["currents"] = content.get("currents", []) + [
-                c for c in currents if c["mbid"] not in seen
+                c for c in new_releases if c["mbid"] not in seen
             ]
             content["first_release"] = {**content.get("first_release", {}), **dates}
             content["scanned_artists"] = content.get("scanned_artists", 0) + len(batch)
@@ -401,14 +403,14 @@ class Prep:
                 .values(content=content)
             )
         return Step(
-            {"artists_scanned": len(batch), "currents": len(currents)},
+            {"artists_scanned": len(batch), "currents": len(new_releases)},
             False,
             {"phase": "scan", "after": batch[-1].id, "busy": 0},
         )
 
     async def _match(self, run: JobRun, sheet, cursor: dict) -> Step:
         content = dict(sheet["content"])
-        currents = sorted(
+        new_releases = sorted(
             content.get("currents", []), key=lambda c: c["first_release"], reverse=True
         )
         try:
@@ -416,36 +418,36 @@ class Prep:
         except RejectionError:
             api = None
         if api:
-            for current in currents[:MATCHES]:
-                query = f"{current['artists'][0] if current['artists'] else ''} "
-                query += plain_title(current["title"])
+            for release in new_releases[:MATCHES]:
+                query = f"{release['artists'][0] if release['artists'] else ''} "
+                query += plain_title(release["title"])
                 try:
                     found = await api.search_albums(query.strip())
                 except SpotifyError:
                     break
-                names = {n.casefold() for n in current["artists"]}
+                names = {n.casefold() for n in release["artists"]}
                 hit = next(
                     (
                         a
                         for a in found
-                        if same_title(a.title, current["title"])
+                        if same_title(a.title, release["title"])
                         and names & {n.casefold() for _, n in a.artists}
                     ),
                     None,
                 )
                 if hit:
-                    current["spotify_ref"] = hit.ref
-                    current["image_url"] = hit.image_url
-        # A release already in the Library is the engine's Currents lane.
+                    release["spotify_ref"] = hit.ref
+                    release["image_url"] = hit.image_url
+        # A release already in the Library is the engine's New releases lane.
         async with self.sessions() as session, session.begin():
             kept = []
-            for current in currents:
-                ref = current.get("spotify_ref")
+            for release in new_releases:
+                ref = release.get("spotify_ref")
                 if ref and await desk_repo.linked(
                     session, run.workspace_id, "spotify", ref
                 ):
                     continue
-                kept.append(current)
+                kept.append(release)
             content["currents"] = kept
             await session.execute(
                 update(prep_sheets)
@@ -473,7 +475,7 @@ class Prep:
                 .one()
             )
             data = await desk_service.load(session, run.workspace_id)
-            mix = await desk_repo.mix_settings(session, run.workspace_id)
+            tune = await desk_repo.tune(session, run.workspace_id)
             key = await model_key_service.key_for(
                 session, workspace["owner_id"], self.config
             )
@@ -485,30 +487,30 @@ class Prep:
                 )
             )
             taken = {str(i.get("album_id") or i.get("spotify_ref")) for (i,) in pending}
-        policy = desk_service.policy_of(workspace["policy"])
-        view = desk_service.view(data, policy)
-        desk = desk_service.domain(data, policy)
+        rules = desk_service.rules_of(workspace["policy"])
+        view = desk_service.view(data, rules)
+        desk = desk_service.domain(data, rules)
         current = desk.current
         taken |= {p["album_id"] for p in data["picks"]}
         history = r.history(desk)
-        pulled = {
+        not_for_me = {
             a for a, m in history.artist_verdict.items() if m.verdict == "not_for_me"
         }
-        pulled_names = {data["artists"][a]["name"].casefold() for a in pulled}
+        not_for_me_names = {data["artists"][a]["name"].casefold() for a in not_for_me}
 
-        gold: list[dict[str, Any]] = []
+        favourites: list[dict[str, Any]] = []
         for c in view["candidates"]:
             if c["lane"] != "favourite":
                 continue
             off = r.weeks_between(history.album_last[c["album_id"]].session, current)
-            gold.append(
+            favourites.append(
                 {
                     "album_id": c["album_id"],
                     "reason": c["reason"],
-                    "back_this_week": off == policy.gold_cooldown_weeks,
+                    "back_this_week": off == rules.favourite_cooldown_weeks,
                 }
             )
-        gold.sort(key=lambda g: not g["back_this_week"])
+        favourites.sort(key=lambda f: not f["back_this_week"])
         anniversaries: list[dict[str, Any]] = []
         for album_id, first in content.get("first_release", {}).items():
             hit = anniversary(first, sheet["starts_on"])
@@ -523,10 +525,10 @@ class Prep:
                     }
                 )
         anniversaries.sort(key=lambda a: a["day"])
-        currents = [
+        new_releases = [
             c
             for c in content.get("currents", [])
-            if not pulled_names & {n.casefold() for n in c["artists"]}
+            if not not_for_me_names & {n.casefold() for n in c["artists"]}
         ]
 
         def clean(text: str) -> str:
@@ -546,7 +548,7 @@ class Prep:
             }
 
         options: list[dict] = []
-        for c in [c for c in currents if c.get("spotify_ref")][:OPTIONS_PER_LANE]:
+        for c in [c for c in new_releases if c.get("spotify_ref")][:OPTIONS_PER_LANE]:
             options.append(
                 {
                     "spotify_ref": c["spotify_ref"],
@@ -559,8 +561,8 @@ class Prep:
                     "not in the Library yet.",
                 }
             )
-        for g in gold[:OPTIONS_PER_LANE]:
-            options.append(library_option(g["album_id"], "Favourite: " + g["reason"]))
+        for f in favourites[:OPTIONS_PER_LANE]:
+            options.append(library_option(f["album_id"], "Favourite: " + f["reason"]))
         for a in anniversaries[:OPTIONS_PER_LANE]:
             options.append(
                 library_option(
@@ -583,15 +585,15 @@ class Prep:
         options = list(unique.values())
 
         facts = [
-            f"{len(currents)} new releases by Library artists in the window.",
-            f"{len(gold)} Favourites are past the cooldown, "
-            f"{sum(g['back_this_week'] for g in gold)} of them back this week.",
+            f"{len(new_releases)} new releases by Library artists in the window.",
+            f"{len(favourites)} Favourites are past the cooldown, "
+            f"{sum(f['back_this_week'] for f in favourites)} of them back this week.",
             f"{len(anniversaries)} Library albums have an anniversary this week.",
         ]
         prompt = render_prep(
             r.week_number(sheet["starts_on"]),
             current_brief(data),
-            mix.get("guidance", ""),
+            tune.get("guidance", ""),
             [
                 clean(f"{', '.join(o['artists'])}, {o['title']} ({o['year']}). ")
                 + clean(o["source"])
@@ -644,8 +646,8 @@ class Prep:
         drafted = await self._propose(run.workspace_id, picks)
         content.update(
             {
-                "currents": currents,
-                "gold": gold,
+                "currents": new_releases,
+                "gold": favourites,
                 "anniversaries": anniversaries,
                 "picks": drafted,
                 "note": note,
@@ -719,7 +721,7 @@ class Prep:
     # --- reads --------------------------------------------------------------------
 
     async def read(self, session, actor, workspace_uuid: UUID) -> dict:
-        """The latest prep sheet and run, for the Producer drawer."""
+        """The latest Prep and its run, for the Producer drawer."""
         browser_only(actor)
         async with session.begin():
             workspace = await owned_workspace(session, actor, workspace_uuid)
@@ -786,8 +788,9 @@ def sheet_view(sheet, run, states: dict) -> dict | None:
             {**p, "state": states.get(UUID(p["proposal_id"]), "dismissed")}
             for p in content.get("picks", [])
         ],
-        "currents": content.get("currents", []),
-        "gold": content.get("gold", []),
+        # Stored under the keys the column was first written with.
+        "new_releases": content.get("currents", []),
+        "favourites": content.get("gold", []),
         "anniversaries": content.get("anniversaries", []),
         "scanned_artists": content.get("scanned_artists", 0),
         "model": sheet["model"],

@@ -5,7 +5,7 @@ Notifications hour: the days are a bit mask (Monday is bit 0), the time is
 local to the Workspace's time zone, and the first check at or after that
 time runs it, once per local date. A date is never made up later: a missed
 day stays missed. A schedule saved after today's time starts on its next day,
-so saving one at noon never builds a mix on the spot.
+so saving one at noon never builds a session on the spot.
 """
 
 from collections.abc import Iterable

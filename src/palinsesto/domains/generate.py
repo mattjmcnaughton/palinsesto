@@ -1,9 +1,9 @@
-"""Generate: fill the session on the desk from the Library with Tune's sliders.
+"""Generate: fill the open session from the Library with the Tune settings.
 
 The Generate button and the New session schedule both run it. Pure: it reads the desk
 data (`repositories/desk.load`'s shape) and takes its randomness from the
-caller. A Neutral verdict says nothing about an artist, so it neither pulls
-nor un-pulls one.
+caller. A Neutral verdict says nothing about an artist, so it neither marks
+one Not for me nor clears that mark.
 """
 
 import random as _random
@@ -12,7 +12,7 @@ from datetime import date, timedelta
 MAX_ALBUMS = 100
 
 
-# Albums aired in sessions this many days before don't come back yet.
+# Albums played in sessions this many days before don't come back yet.
 FRESH_DAYS = 6
 
 
@@ -27,8 +27,8 @@ def _preference(pool: list[dict], setting: int, measure):
 
 
 def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
-    """(familiar, pulled): artists in any session, and those whose latest
-    verdict is Pulled."""
+    """(familiar, not for me): artists in any session, and those whose latest
+    verdict is Not for me."""
     familiar: set[str] = set()
     albums = data["albums"]
     verdicts: list[tuple[str, str, str | None]] = []
@@ -38,25 +38,23 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
             for e in session["entries"]
         ]
     verdicts.sort(key=lambda v: v[0])
-    pulled: set[str] = set()
+    not_for_me: set[str] = set()
     for _, album_id, verdict in verdicts:
         for artist in albums.get(album_id, {}).get("artist_ids", ()):
             familiar.add(artist)
             if verdict == "not_for_me":
-                pulled.add(artist)
+                not_for_me.add(artist)
             elif verdict and verdict != "neutral":
-                pulled.discard(artist)
-    return familiar, pulled
+                not_for_me.discard(artist)
+    return familiar, not_for_me
 
 
-def auto_fill(
-    data: dict, settings: dict, rng: _random.Random | None = None
-) -> list[str]:
-    """Album IDs for the session on the desk: its current albums, then Up next
+def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[str]:
+    """Album IDs for the open session: its current albums, then Up next
     (`data["up_next"]`, in order), then fresh ones until it reaches
     `settings["hours"]`. Never repeats an album from a session in the
-    FRESH_DAYS before it, an artist within the session, a pulled artist, or a
-    kicked album."""
+    FRESH_DAYS before it, an artist within the session, a Not for me artist,
+    or a kicked album."""
     rng = rng or _random.Random()
     albums = data["albums"]
     current = data["spin_sessions"][-1]
@@ -89,14 +87,14 @@ def auto_fill(
     track_score = _preference(
         pool, settings["track_length"], lambda a: a["seconds"] / max(1, a["tracks"])
     )
-    sliders = (
+    leanings = (
         discovery,
         era,
         variety,
         settings["album_length"],
         settings["track_length"],
     )
-    chance = 1 - max(abs(v - 50) / 50 for v in sliders)
+    chance = 1 - max(abs(v - 50) / 50 for v in leanings)
     ranked = []
     for a in pool:
         noise = rng.random()

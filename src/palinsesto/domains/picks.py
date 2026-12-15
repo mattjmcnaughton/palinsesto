@@ -1,7 +1,7 @@
 """The Picks lane: albums the owner approved from the Producer. Pure.
 
-A Pick is a candidate until the album airs in a session on or after the day
-it was picked; airing from before the Pick doesn't count. It has no
+A Pick is a candidate until the album plays in a session on or after the day
+it was picked; a play from before the Pick doesn't count. It has no
 minimum, and it wins over any other lane the engine would give the album,
 because the owner put it there on purpose. Its reason is the sourced sentence
 the owner approved, such as "#12 on Pitchfork's 2020 list."
@@ -10,8 +10,8 @@ the owner approved, such as "#12 on Pitchfork's 2020 list."
 from dataclasses import dataclass
 from datetime import date
 
-from palinsesto.domains import rotation
-from palinsesto.domains.rotation import Candidate, Desk, Entry
+from palinsesto.domains import candidates as r
+from palinsesto.domains.candidates import Candidate, Desk, Entry
 
 LANE = "pick"
 
@@ -24,7 +24,7 @@ class Pick:
 
 
 def live(desk: Desk, picks: list[Pick]) -> list[Pick]:
-    """Picks whose album is in the catalog, not kicked out, and not logged in a
+    """Picks whose album is in the Library, not kicked out, and not played in a
     closed session on or after the day it was picked."""
 
     def spent(pick: Pick) -> bool:
@@ -52,12 +52,12 @@ def candidates(desk: Desk, picks: list[Pick]) -> list[Candidate]:
         Candidate(p.album_id, LANE, p.reason, len(current) - i)
         for i, p in enumerate(current)
     ]
-    return lane + [c for c in rotation.candidates(desk) if c.album_id not in picked]
+    return lane + [c for c in r.candidates(desk) if c.album_id not in picked]
 
 
 def entry_for(desk: Desk, picks: list[Pick], album_id: str) -> Entry:
-    """The log entry for adding an album; a Pick keeps its lane and reason."""
+    """The lineup entry for adding an album; a Pick keeps its lane and reason."""
     pick = next((p for p in live(desk, picks) if p.album_id == album_id), None)
     if pick:
         return Entry(album_id, LANE, pick.reason)
-    return rotation.entry_for(desk, album_id)
+    return r.entry_for(desk, album_id)

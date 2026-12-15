@@ -1,4 +1,4 @@
-"""Features stay whole on the log."""
+"""Features stay whole on the lineup."""
 
 from palinsesto.domains import features as f
 

@@ -2,10 +2,10 @@
 
 from palinsesto.models import (  # noqa: F401
     accounts,
-    catalog,
     connections,
     discovery,
     jobs,
+    library,
     producer,
     schedules,
     spin_sessions,

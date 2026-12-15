@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import delete, func, insert, select, update
 
-from palinsesto.models.catalog import albums
+from palinsesto.models.library import albums
 from palinsesto.models.producer import (
     conversations,
     memories,

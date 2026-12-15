@@ -1,8 +1,8 @@
-"""Trails from Heavy rotation: which albums start a trail, and the year trail."""
+"""Trails from Favourites: which albums start a trail, and the year trail."""
 
 from datetime import date, timedelta
 
-from palinsesto.domains import rotation as r
+from palinsesto.domains import candidates as r
 from palinsesto.domains import trails as t
 
 MONDAY = date(2026, 11, 16)
@@ -21,7 +21,7 @@ def desk(albums, past=()):
         artists={"a": "A", "b": "B", "c": "C"},
         albums={a.id: a for a in albums},
         sessions=(*past, r.SpinSession("now", MONDAY, (), False)),
-        policy=r.Policy(),
+        rules=r.Rules(),
     )
 
 
@@ -31,9 +31,9 @@ def test_the_latest_verdict_decides():
         past=[
             week("w8", 8, [r.Entry("old", "favourite", "", "favourite")]),
             week("w6", 6, [r.Entry("cooled", "favourite", "", "favourite")]),
-            # Logged again without a verdict: still Heavy.
+            # Played again without a verdict: still Favourite.
             week("w4", 4, [r.Entry("old", "favourite", "", None)]),
-            # A later Keep replaces Heavy.
+            # A later Keep replaces Favourite.
             week("w2", 2, [r.Entry("cooled", "favourite", "", "keep")]),
             r.SpinSession(
                 "fri",
@@ -43,20 +43,20 @@ def test_the_latest_verdict_decides():
             ),
         ],
     )
-    found = t.heavy(d)
+    found = t.favourites(d)
     # Most recently marked first, dated by its session.
-    assert [h.album_id for h in found] == ["daily", "old"]
+    assert [f.album_id for f in found] == ["daily", "old"]
     assert found[0].on == "Fri 13 Nov"
 
 
-def test_the_year_trail_skips_logged_pulled_and_own_albums():
+def test_the_year_trail_skips_played_not_for_me_and_own_albums():
     start = album("start", "a")
     d = desk(
         [
             start,
             album("same_artist", "a"),
             album("not_for_me", "b"),
-            album("logged", "c"),
+            album("played", "c"),
             album("other_year", "c", year=2002),
             album("other_genre", "c", genre="folk"),
             album("zfits", "c"),
@@ -64,18 +64,18 @@ def test_the_year_trail_skips_logged_pulled_and_own_albums():
         past=[
             week("w3", 3, [r.Entry("start", "favourite", "", "favourite")]),
             week("w2", 2, [r.Entry("not_for_me", "first_play", "", "not_for_me")]),
-            week("w1", 1, [r.Entry("logged", "first_play", "", None)]),
+            week("w1", 1, [r.Entry("played", "first_play", "", None)]),
         ],
     )
-    heavy = t.heavy(d)[0]
-    assert t.same_year(d, heavy, set()) == "zfits"
-    assert t.same_year(d, heavy, {"zfits"}) is None
+    marked = t.favourites(d)[0]
+    assert t.same_year(d, marked, set()) == "zfits"
+    assert t.same_year(d, marked, {"zfits"}) is None
 
 
 def test_reasons_fit_the_pick_limit():
-    heavy = t.Heavy("x", "Mon 5 Oct", MONDAY)
-    reason = t.label_reason("L" * 400, 2020, "Title", 2020, heavy)
+    start = t.Favourite("x", "Mon 5 Oct", MONDAY)
+    reason = t.label_reason("L" * 400, 2020, "Title", 2020, start)
     assert len(reason) <= t.REASON_MAX and reason.endswith("…")
-    assert t.player_reason("Ann", "drums (drum set)", "T", heavy) == (
+    assert t.player_reason("Ann", "drums (drum set)", "T", start) == (
         "Led by Ann, who played drums on T, which you marked Favourite on Mon 5 Oct."
     )

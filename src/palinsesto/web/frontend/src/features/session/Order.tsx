@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { type Check, type SequenceDraft, artistNames, genreColor, genreName } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import "./flow.css";
+import "./order.css";
 
-/** Flow checks, the opener and closer pins, and Sequence, for the open
+/** Order checks, the opener and closer pins, and Sequence, for the open
  *  session's lineup. `apply` saves an order with its pins. */
-export function AirOrder({
+export function Order({
   order,
   opener,
   closer,
@@ -51,11 +51,11 @@ export function AirOrder({
   };
   if (!order.length) return null;
   return (
-    <div className="air-order">
-      <h3>Air order</h3>
+    <div className="order">
+      <h3>Order</h3>
       {checks.map((c) => (
         <div key={c.id} className={`pol${c.ok ? "" : " miss"}`}>
-          <span className={`lamp ${c.ok ? "on" : "air"}`} />
+          <span className={`lamp ${c.ok ? "on" : "err"}`} />
           <span>{c.label}</span>
           <span className="v">{c.value}</span>
         </div>
@@ -83,7 +83,7 @@ export function AirOrder({
         type="button"
         className="btn sequence"
         disabled={busy || order.length < 2 || order.length > 40}
-        title="Draft an air order"
+        title="Draft an order"
         onClick={sequence}
       >
         {drafting ? "Sequencing" : "Sequence"}
@@ -112,7 +112,7 @@ export function AirOrder({
                     {s.energy != null && (
                       <span className="energy" role="img" aria-label={`Energy ${s.energy} of 5`}>
                         {Array.from({ length: 5 }, (_, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: fixed meter segments
+                          // biome-ignore lint/suspicious/noArrayIndexKey: fixed energy segments
                           <b key={i} className={i < (s.energy ?? 0) ? "on" : ""} />
                         ))}
                       </span>

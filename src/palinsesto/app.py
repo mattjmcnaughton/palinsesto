@@ -30,7 +30,7 @@ from palinsesto.services.jobs import JobRunner
 from palinsesto.services.prep import PREP_KIND
 from palinsesto.services.refine import KIND as REFINE_KIND
 from palinsesto.services.refine import refine_for
-from palinsesto.services.schedules import MIX_KIND, SEND_KIND
+from palinsesto.services.schedules import GENERATE_KIND, SEND_KIND
 from palinsesto.services.sources import TAG_KIND, tag_step
 from palinsesto.services.spotify import SYNC_KIND, sync_step
 from palinsesto.services.trails import KIND as TRAILS_KIND
@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
             getattr(app.state, "sources_busy_pause", 20.0),
         ),
         PREP_KIND: producer.prep_for(app).step_handler(),
-        MIX_KIND: schedules.schedules_for(app).mix_step(),
+        GENERATE_KIND: schedules.schedules_for(app).generate_step(),
         SEND_KIND: schedules.schedules_for(app).send_step(),
         DISCOVER_KIND: discover.discover_for(app).step_handler(),
         REFINE_KIND: refine_for(app).step_handler(),
@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
-    # Starts due schedules and Monday's prep sheet; the runner does the work.
+    # Starts due schedules and Monday's Prep; the runner does the work.
     schedule = asyncio.create_task(
         schedules.schedules_for(app).every_minute(runner.wake)
     )
@@ -80,7 +80,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="palinsesto",
         description=(
-            "A radio programmer's desk for planning a weekly mix of whole albums."
+            "Plans sessions of whole albums and sends each to Spotify as a playlist."
         ),
         version="0.1.0",
         lifespan=lifespan,
@@ -90,7 +90,7 @@ def create_app() -> FastAPI:
     app.state.oidc_provider = OIDCProvider(settings)
     app.state.wake_jobs = None
 
-    # The desk response carries the whole catalog and log book (about 600 KB
+    # The desk response carries the whole Library and history (about 600 KB
     # after three years) on every read and write; gzip cuts it about sixfold, and
     # the script threefold. It holds no secret: the CSRF token travels only in
     # the small session response, below the minimum size.

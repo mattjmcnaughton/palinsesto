@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from palinsesto.models.producer import model_keys
 from palinsesto.services import model_keys as model_key_service
+from palinsesto.services.tools import RENAMED
 from tests.integration.test_desk_api import CREDENTIALS, run
 
 
@@ -59,8 +60,8 @@ def test_the_producer_proposes_and_only_the_owner_applies():
         assert ("tool", {"name": "propose_pick", "status": "done"}) in events
         [card] = [data for name, data in events if name == "proposal"]
         assert card["state"] == "pending"
-        assert card["reason"] == "From your Library. Never logged."
-        # Drafting changed nothing on the desk.
+        assert card["reason"] == "From your Library. Never played."
+        # Drafting changed nothing.
         assert picks(await h.call("GET", "/desk")) == {}
 
         # The card survives a reload with the reply.
@@ -70,18 +71,18 @@ def test_the_producer_proposes_and_only_the_owner_applies():
 
         desk = await h.call("POST", f"/producer/proposals/{card['id']}/apply")
         album = card["album_id"]
-        assert picks(desk) == {album: "From your Library. Never logged."}
-        # A Pick keeps its lane and sourced reason on the log.
+        assert picks(desk) == {album: "From your Library. Never played."}
+        # A Pick keeps its lane and sourced reason on the lineup.
         desk = await h.call("POST", "/spin-session/entries", json={"album_id": album})
         entry = desk["spin_sessions"][-1]["entries"][-1]
         assert (entry["lane"], entry["reason"]) == (
             "pick",
-            "From your Library. Never logged.",
+            "From your Library. Never played.",
         )
         # Applying twice is refused; the pane no longer lists it.
         await h.call("POST", f"/producer/proposals/{card['id']}/apply", status=409)
         assert (await h.call("GET", "/producer"))["proposals"] == []
-        # Picks have no weekly minimum: no check counts them.
+        # Picks have no minimum: no check counts them.
         assert all("pick" not in c["label"].lower() for c in desk["checks"])
 
     run(scenario)
@@ -100,7 +101,7 @@ def test_memories_are_kept_only_after_approval():
         kept = await h.call("POST", f"/producer/memories/{memory['id']}/keep")
         assert kept["state"] == "kept"
         await h.call("POST", f"/producer/memories/{memory['id']}/keep", status=409)
-        # Read back through the catalog: approved memories are the owner's text.
+        # Read back through the tool catalog: approved memories are the owner's text.
         taste = json.loads(
             next(
                 d["text"]
@@ -109,14 +110,17 @@ def test_memories_are_kept_only_after_approval():
             )
         )
         assert taste["memories"] == [{"owner_text": "I love 70s dub"}]
-        assert taste["ratings_book"]["window_weeks"] == 12
+        assert taste["stats"]["window_weeks"] == 12
+        assert {"tune", "history", "stats"} <= set(taste)
+        assert {"favourites", "not_for_me_artists"} <= set(taste["history"])
+        assert {"played", "rules_held", "favourites_due"} <= set(taste["stats"])
         forgotten = await h.call("POST", f"/producer/memories/{memory['id']}/dismiss")
         assert forgotten["state"] == "dismissed"
 
     run(scenario)
 
 
-def test_api_keys_reach_the_catalog_over_rest_and_mcp_but_never_apply():
+def test_api_keys_reach_the_tool_catalog_over_rest_and_mcp_but_never_apply():
     async def scenario(h):
         await ready(h)
         made = await h.call_root(
@@ -136,7 +140,7 @@ def test_api_keys_reach_the_catalog_over_rest_and_mcp_but_never_apply():
         async with agent, h.app.state.mcp.serving():
             tools = (await agent.get("/api/tools")).json()["tools"]
             names = {t["name"] for t in tools}
-            assert {"read_desk", "propose_pick", "propose_memory"} <= names
+            assert {"read_session", "propose_pick", "propose_memory"} <= names
             assert not any("key" in n or "apply" in n for n in names)
 
             found = await agent.post(
@@ -165,7 +169,8 @@ def test_api_keys_reach_the_catalog_over_rest_and_mcp_but_never_apply():
             assert listing.status_code == 200, listing.text
             assert listing.headers["cache-control"] == "no-store"
             mcp_tools = {t["name"] for t in listing.json()["result"]["tools"]}
-            assert mcp_tools == names
+            # MCP also lists the renamed tools' old names (see the test below).
+            assert mcp_tools == names | set(RENAMED)
             called = await agent.post(
                 "/mcp",
                 headers=mcp_headers,
@@ -203,6 +208,52 @@ def test_api_keys_reach_the_catalog_over_rest_and_mcp_but_never_apply():
                 json={"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
             )
             assert revoked.status_code == 401
+
+    run(scenario)
+
+
+def test_renamed_tools_answer_under_their_old_names():
+    async def scenario(h):
+        await ready(h)
+        made = await h.call_root(
+            "POST", "/api/api-keys", status=201, json={"name": "Old agent"}
+        )
+        agent = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=h.app),
+            base_url=h.oidc.origin,
+            headers={"Authorization": f"Bearer {made['token']}"},
+        )
+        async with agent, h.app.state.mcp.serving():
+            tools = (await agent.get("/api/tools")).json()["tools"]
+            names = {t["name"] for t in tools}
+            assert {"read_session", "read_history"} <= names
+            assert not {"read_desk", "read_log_book"} & names
+
+            for old, new in RENAMED.items():
+                answer = await agent.post(f"/api/tools/{old}", json={})
+                assert answer.status_code == 200, answer.text
+                renamed = await agent.post(f"/api/tools/{new}", json={})
+                assert answer.json() == renamed.json()
+            session = (await agent.post("/api/tools/read_desk", json={})).json()
+            assert {"lineup", "checks", "candidates"} <= set(session)
+
+            mcp_headers = {"Accept": "application/json, text/event-stream"}
+
+            async def mcp(method, params=None):
+                body = {"jsonrpc": "2.0", "id": 1, "method": method}
+                reply = await agent.post(
+                    "/mcp", headers=mcp_headers, json={**body, "params": params or {}}
+                )
+                assert reply.status_code == 200, reply.text
+                return reply.json()["result"]
+
+            listed = {t["name"]: t for t in (await mcp("tools/list"))["tools"]}
+            for old, new in RENAMED.items():
+                assert new in listed[old]["description"]
+                assert "15 January 2027" in listed[old]["description"]
+                assert listed[old]["inputSchema"] == listed[new]["inputSchema"]
+            called = await mcp("tools/call", {"name": "read_desk", "arguments": {}})
+            assert called["structuredContent"] == session
 
     run(scenario)
 
@@ -293,13 +344,13 @@ def test_the_sessions_brief_reaches_the_producer_and_stays_with_it():
             "PUT", "/spin-session/brief", json={"brief": "x" * 201}, status=422
         )
 
-        events = await say(h, "[tool read_desk {}]")
+        events = await say(h, "[tool read_session {}]")
         [reply] = [d["text"] for name, d in events if name == "delta"]
         assert json.loads(reply)["brief"] == {
             "owner_text": "long drives, nothing after 1990"
         }
 
-        # Closing the session keeps its brief in the log book; the next starts blank.
+        # Closing the session keeps its brief in the history; the next starts blank.
         album = desk["candidates"][0]["album_id"]
         await h.call("POST", "/spin-session/entries", json={"album_id": album})
         desk = await h.call("POST", "/spin-session/next")
@@ -310,7 +361,7 @@ def test_the_sessions_brief_reaches_the_producer_and_stays_with_it():
     run(scenario)
 
 
-def test_the_monday_prep_sheet_scans_drafts_and_only_proposes():
+def test_monday_prep_scans_drafts_and_only_proposes():
     async def scenario(h):
         from datetime import UTC, date, datetime, timedelta
 
@@ -347,9 +398,10 @@ def test_the_monday_prep_sheet_scans_drafts_and_only_proposes():
 
         assert sheet["state"] == "ready", sheet
         assert sheet["starts_on"] == monday.isoformat()
-        [current] = sheet["currents"]
-        assert current["title"] == "Harbour Lights"
-        assert current["spotify_ref"] == new["uri"]
+        [release] = sheet["new_releases"]
+        assert release["title"] == "Harbour Lights"
+        assert release["spotify_ref"] == new["uri"]
+        assert "favourites" in sheet and not {"currents", "gold"} & set(sheet)
         assert [a["album_id"] for a in sheet["anniversaries"]] == [lamps["id"]]
         assert sheet["anniversaries"][0]["years"] == 10
         assert sheet["anniversaries"][0]["day"] == wednesday.isoformat()
@@ -359,13 +411,13 @@ def test_the_monday_prep_sheet_scans_drafts_and_only_proposes():
         assert all(p["state"] == "pending" for p in sheet["picks"])
         assert sheet["cost_usd"] is None and sheet["error"] is None
 
-        # Drafted Picks are ordinary Proposals: nothing on the desk until applied.
+        # Drafted Picks are ordinary Proposals: nothing changes until applied.
         assert picks(await h.call("GET", "/desk")) == {}
         pending = (await h.call("GET", "/producer"))["proposals"]
         assert {p["id"] for p in pending} == {p["proposal_id"] for p in sheet["picks"]}
         first = sheet["picks"][0]["proposal_id"]
         desk = await h.call("POST", f"/producer/proposals/{first}/apply")
-        assert "From the prep sheet, option 1." in picks(desk).values()
+        assert "From Prep, option 1." in picks(desk).values()
         sheet = (await h.call("GET", "/producer/prep"))["sheet"]
         assert sheet["picks"][0]["state"] == "applied"
 
@@ -375,7 +427,7 @@ def test_the_monday_prep_sheet_scans_drafts_and_only_proposes():
         again = (await h.call("GET", "/producer/prep"))["sheet"]
         assert again["state"] == "ready" and again["picks"] == []
         # Applying imported Harbour Lights, so it is a Library album now.
-        assert again["currents"] == []
+        assert again["new_releases"] == []
 
         # The scheduler queues Monday's prep only for an owner with a model key,
         # once a week, from 3 a.m. in the Workspace's time zone. Other tests'

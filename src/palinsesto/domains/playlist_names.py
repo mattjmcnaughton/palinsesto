@@ -9,7 +9,7 @@ playlist is named for its day.
 import re
 from datetime import date
 
-from palinsesto.domains.rotation import MONTHS
+from palinsesto.domains.candidates import MONTHS
 
 DEFAULT = "Palinsesto, dddd DD MMM YYYY"
 # Templates from before spin sessions, when weeks and days had their own. Library

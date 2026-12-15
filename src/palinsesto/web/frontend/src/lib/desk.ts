@@ -1,6 +1,6 @@
 // The desk as the API returns it, and the formatting the screens share.
-// The candidate engine and the rotation rules run on the server
-// (palinsesto/domains/rotation.py); the browser only displays their results.
+// The candidate engine and the rules run on the server
+// (palinsesto/domains/candidates.py); the browser only displays their results.
 import type { PlaylistNames } from "./playlistNames";
 import type { Proposal } from "./producer";
 
@@ -34,7 +34,7 @@ export interface Album {
   image_url: string | null;
   note: string;
   links: ServiceLink[];
-  /** Kicked out of the crate since `on`, until `until` (null: for good); null when in. */
+  /** Kicked out since `on`, until `until` (null: for good); null when in. */
   kicked: { on: string; until: string | null } | null;
 }
 export interface Entry {
@@ -43,7 +43,7 @@ export interface Entry {
   reason: string;
   verdict: Verdict | null;
   note: string;
-  /** A Feature's title: adjacent entries with the same one air as a block. */
+  /** A Feature's title: adjacent entries with the same one stay together. */
   feature?: string | null;
 }
 export interface Sent {
@@ -57,7 +57,7 @@ export interface Sent {
 /** A spin session: one lineup that goes out as one playlist. */
 export interface SpinSession {
   id: string;
-  /** The day it airs. */
+  /** Its day. */
   starts_on: string;
   /** Such as "Week 50" for a copied week; "" names it by its day. */
   name: string;
@@ -85,7 +85,7 @@ export interface Check {
   ok: boolean;
   value: string;
 }
-/** One album in a drafted air order, with how it follows the one before. */
+/** One album in a drafted order, with how it follows the one before. */
 export interface Step {
   album_id: string;
   segue: string | null;
@@ -95,28 +95,29 @@ export interface Step {
 /** What Sequence returns: a draft the owner applies or discards. */
 export interface SequenceDraft {
   source: "producer" | "rules";
-  /** Why the rules drafted it instead of the Producer. */
+  /** Set when it was drafted without the Producer. */
   note: string | null;
   steps: Step[];
   opener: string;
   closer: string;
-  flow: Check[];
+  order_checks: Check[];
 }
 export interface RefineChange {
   album_id: string;
   change: "added" | "removed" | "moved";
   why: string | null;
 }
-export interface Policy {
+/** The limits a lineup is checked against. */
+export interface Rules {
   min_hours: number;
   max_hours: number;
-  min_currents: number;
+  min_new_releases: number;
   min_first_plays: number;
-  min_gold: number;
+  min_favourites: number;
   max_genre_share: number;
   no_repeat_artist: boolean;
-  gold_cooldown_weeks: number;
-  current_window_days: number;
+  favourite_cooldown_weeks: number;
+  new_release_window_days: number;
 }
 export type SpotifyErrorCode =
   | "invalid_client"
@@ -174,9 +175,10 @@ export type SyncRun = JobRun<
 >;
 /** The latest MusicBrainz genre tagging of Unsorted albums. */
 export type TagRun = JobRun<"checked" | "matched" | "sorted">;
-/** The latest Trails from Heavy rotation: Heavy albums followed, Picks drafted. */
+/** The latest run of Trails: Favourites followed, Picks proposed. */
 export type TrailRun = JobRun<"followed" | "drafted">;
-export interface MixSettings {
+/** The sliders and guidance that steer Generate and the Producer. */
+export interface Tune {
   guidance: string;
   discovery: number;
   era: number;
@@ -193,29 +195,29 @@ export interface Tally {
   not_for_me: number;
   unrated: number;
 }
-/** The last twelve weeks of verdicts (palinsesto/domains/ratings.py). */
-export interface RatingsBook {
+/** The last twelve weeks of verdicts (palinsesto/domains/stats.py). */
+export interface Stats {
   window_weeks: number;
   starts_on: string;
   closed_sessions: number;
-  aired: number;
+  played: number;
   rated: number;
   lanes: (Tally & { lane: Lane })[];
-  policy: { id: string; label: string; met: number; sessions: number; average: number | null }[];
+  rules: { id: string; label: string; met: number; sessions: number; average: number | null }[];
   worn_artists: { id: string; name: string; plays: number; verdicts: Verdict[] }[];
   worn_genres: { genre: GenreId; name: string; before: number; after: number }[];
-  gold_due: { album_id: string; heavy_on: string; off: number; due_in: number }[];
+  favourites_due: { album_id: string; favourite_on: string; off: number; due_in: number }[];
 }
 export interface Desk {
-  mix_settings: MixSettings;
+  tune: Tune;
   /** Name templates for sent playlists (lib/playlistNames.ts). */
   playlist_names: PlaylistNames;
   artists: Record<string, Artist>;
   /** Oldest added first. */
   albums: Record<string, Album>;
-  /** Oldest first; the last one is on the desk. */
+  /** Oldest first; the last one is open. */
   spin_sessions: SpinSession[];
-  policy: Policy;
+  rules: Rules;
   open_spin_session_id: string;
   candidates: Candidate[];
   /** Albums the owner approved from the Producer, newest first. */
@@ -223,14 +225,14 @@ export interface Desk {
   /** Up next, oldest first: albums for the next lineup Generate builds. */
   up_next: string[];
   checks: Check[];
-  /** Flow checks for the session on the desk. */
-  flow: Check[];
-  ratings: RatingsBook;
+  /** The order rules, checked against the open session. */
+  order_checks: Check[];
+  stats: Stats;
   spotify: SpotifyStatus;
   sync: SyncRun | null;
   tagging: TagRun | null;
   trails: TrailRun | null;
-  /** Drafted Picks waiting for the owner, from Trails or any agent, newest first. */
+  /** Proposals waiting for the owner, from Trails or any agent, newest first. */
   proposals: Proposal[];
 }
 
@@ -268,58 +270,51 @@ export const genresOf = (genres: Iterable<GenreId>) => {
   return [...GENRES.map((g) => g.id).filter((g) => used.has(g)), ...rest];
 };
 
-export const LANES: { id: Candidate["lane"]; name: string; code: string; desc: string }[] = [
+export const LANES: { id: Candidate["lane"]; name: string; desc: string }[] = [
   {
     id: "new_release",
     name: "New releases",
-    code: "NEW",
     desc: "New albums by your artists",
   },
   {
     id: "first_play",
     name: "First plays",
-    code: "1ST",
     desc: "Artists never played",
   },
   {
     id: "favourite",
     name: "Favourites",
-    code: "FAV",
     desc: "Favourites, back again",
   },
   {
     id: "kept_artist",
     name: "Kept artists",
-    code: "KPT",
     desc: "More from artists you kept",
   },
   {
     id: "pick",
     name: "Picks",
-    code: "PCK",
     desc: "Approved Producer finds",
   },
 ];
-export const laneCode = (l: Lane) =>
-  l === "manual" ? "MAN" : (LANES.find((x) => x.id === l)?.code ?? l);
 export const laneName = (l: Lane) =>
   l === "manual" ? "Manual" : (LANES.find((x) => x.id === l)?.name ?? l);
 
-/** One aired album on the aircheck. */
-export interface AirItem extends Entry {
+/** One played album to rate. */
+export interface RateItem extends Entry {
   /** PATCH path under the workspace for its verdict and note. */
   path: string;
 }
-export interface Aircheck {
+export interface ToRate {
   /** Newest first. */
-  sessions: { session: SpinSession; items: AirItem[] }[];
+  sessions: { session: SpinSession; items: RateItem[] }[];
   unrated: number;
   total: number;
 }
 
-/** What aired and wants a verdict: the sessions closed in the seven days
+/** What was played and wants a verdict: the sessions closed in the seven days
  *  before today, and always the latest closed one. */
-export function aircheck(d: Desk, today: string): Aircheck {
+export function toRate(d: Desk, today: string): ToRate {
   const closed = d.spin_sessions.filter((s) => s.closed);
   const latest = closed[closed.length - 1];
   const from = addDays(today, -7);
@@ -362,7 +357,7 @@ export const syncing = (d: Desk) => active(d.sync);
 export const tagging = (d: Desk) => active(d.tagging);
 export const following = (d: Desk) => active(d.trails);
 
-/** The session on the desk: the open one, always last. */
+/** The open session, always last. */
 export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length - 1];
 export const sessionSeconds = (d: Desk, s: SpinSession) =>
   s.entries.reduce((t, e) => t + (d.albums[e.album_id]?.seconds ?? 0), 0);
@@ -406,7 +401,7 @@ const PALETTE: [string, string][] = [
   ["#d96c4f", "#f3e3c3"],
 ];
 const MOTIFS: Art["motif"][] = ["disc", "bars", "grid", "arc", "split", "dot"];
-/** A generated sleeve for an album with no artwork. */
+/** A generated cover for an album with no artwork. */
 export function artFor(seed: string): Art {
   const h = hash(seed);
   const [c1, c2] = PALETTE[h % PALETTE.length];

@@ -1,7 +1,7 @@
 """The Producer's Monday prep: one model call that drafts the week's Picks.
 
 The prep job (services/prep.py) gathers the facts first: new releases from the
-Currents scan, Gold coming off cooldown, anniversaries and the engine's other
+new release scan, Favourites coming off cooldown, anniversaries and the engine's other
 candidates. It hands them to this agent as one prompt, numbered as options.
 The agent picks 3 to 5 options and writes each a sourced reason, plus a short
 note for the owner. It has no tools and no web search, so a prep costs one
@@ -19,14 +19,14 @@ from pydantic_ai import Agent
 from palinsesto.agents.producer import BLOCK_TAG
 
 PREP_PROMPT = """\
-You are the Producer of Palinsesto, a radio programmer's desk where the owner \
-plans one weekly mix of whole albums. It is Monday morning: prepare the week.
+You are the Producer of Palinsesto. Palinsesto plans sessions of whole albums \
+and sends each to Spotify as a playlist. It is Monday morning: prepare the week.
 
 Choose three to five albums from the numbered options for the owner to \
 consider as Picks this week, and write one sentence for each that names its \
 source and why it fits, such as "New on MusicBrainz this month, by Marisol \
 Vane, whom you kept in week 38." Ground the fit in the facts given. Prefer a \
-mix of lanes. Follow the brief and the guidance when they are set. Never pick \
+spread of lanes. Follow the brief and the guidance when they are set. Never pick \
 an option twice, and only use option numbers that are listed.
 
 Then write a note for the owner of at most three short sentences: what the \

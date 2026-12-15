@@ -30,7 +30,7 @@ from palinsesto.integrations.musicbrainz import MusicBrainz, ReleaseGroup
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.wikidata import Wikidata
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.catalog import album_artists, albums, artists, service_links
+from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.repositories import jobs
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services.access import RejectionError, owned_workspace

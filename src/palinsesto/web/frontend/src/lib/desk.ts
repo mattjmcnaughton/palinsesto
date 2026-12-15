@@ -212,6 +212,8 @@ export interface Desk {
   tune: Tune;
   /** Name templates for sent playlists (lib/playlistNames.ts). */
   playlist_names: PlaylistNames;
+  /** Albums waiting on Discover for Interested or Not for me. */
+  discover_waiting: number;
   artists: Record<string, Artist>;
   /** Oldest added first. */
   albums: Record<string, Album>;

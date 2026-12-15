@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 # finalizes and sends it); the others queue their job. Its stored kind is
 # still "daily_mix", from before spin sessions.
 NEW_SESSION = "daily_mix"
-KINDS = (NEW_SESSION, "library_sync", "genre_tagging")
+KINDS = (NEW_SESSION, "discover", "library_sync", "genre_tagging")
 
 
 def mask(days: Iterable[int]) -> int:

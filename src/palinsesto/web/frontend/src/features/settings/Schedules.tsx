@@ -3,7 +3,7 @@ import { useState } from "react";
 import { fetchJson } from "../../lib/api";
 import { useStore } from "../../lib/store";
 
-export type ScheduleKind = "daily_mix" | "library_sync" | "genre_tagging";
+export type ScheduleKind = "daily_mix" | "discover" | "library_sync" | "genre_tagging";
 export interface Schedule {
   kind: ScheduleKind;
   enabled: boolean;
@@ -30,6 +30,7 @@ export interface Schedules {
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TITLES: Record<ScheduleKind, string> = {
   daily_mix: "New session",
+  discover: "Discover",
   library_sync: "Library sync",
   genre_tagging: "Genre tagging",
 };

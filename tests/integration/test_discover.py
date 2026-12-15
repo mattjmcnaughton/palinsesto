@@ -7,6 +7,7 @@ Juniper Static has an old album and a new one.
 """
 
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import event, insert, select, update
 
@@ -14,6 +15,7 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.library import album_artists, albums, artists
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
+from palinsesto.routers.schedules import schedules_for
 from tests.fakes import music_sources
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
@@ -108,6 +110,52 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         assert {"service": "spotify", "ref": ref, "matched_by": "search"} in album[
             "links"
         ]
+
+    run(scenario)
+
+
+def test_the_discover_schedule_starts_a_batch_and_the_desk_counts_it():
+    async def scenario(h):
+        await favourite_session(h)
+        recent = (date.today() - timedelta(days=30)).isoformat()
+        h.sources.released["Night Ferry"] = recent
+        scheduler = schedules_for(h.app)
+        listed = await h.call("GET", "/schedules")
+        default = next(s for s in listed["schedules"] if s["kind"] == "discover")
+        assert (default["enabled"], default["days"], default["time"]) == (
+            False,
+            [3],
+            "20:00",
+        )
+        # A Thursday at least a week ahead, 8:05 p.m. in New York.
+        today = datetime.now(UTC).date()
+        thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
+        due = datetime(thursday.year, thursday.month, thursday.day, 20, 5)
+        due = due.replace(tzinfo=ZoneInfo("America/New_York"))
+        try:
+            await h.call(
+                "PUT",
+                "/schedules/discover",
+                json={"enabled": True, "days": [3], "time": "20:00"},
+            )
+            assert await scheduler.tick(due - timedelta(minutes=10)) == 0
+            assert await scheduler.tick(due) == 1
+            assert await scheduler.tick(due + timedelta(minutes=5)) == 0
+            desk = await h.run_jobs()
+            found = await h.call("GET", "/discover")
+            assert found["run"]["state"] == "succeeded", found["run"]
+            assert desk["discover_waiting"] == len(found["waiting"]) > 0
+            # Not for me leaves the count one lower; the cards still waiting stay.
+            card = found["waiting"][0]
+            await h.call("POST", f"/discover/{card['id']}", json={"decision": "passed"})
+            desk = await h.call("GET", "/desk")
+            assert desk["discover_waiting"] == len(found["waiting"]) - 1
+        finally:
+            await h.call(
+                "PUT",
+                "/schedules/discover",
+                json={"enabled": False, "days": [3], "time": "20:00"},
+            )
 
     run(scenario)
 

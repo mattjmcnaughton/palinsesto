@@ -26,7 +26,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
-| GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today |
+| GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today. `discover_waiting` counts the albums waiting on Discover |
 | GET | `/jobs` | | `{sync, tagging, trails}`: the desk's latest job runs alone, in the same shape. The browser reads it every few seconds while one is queued or running, then reads the desk once it ends |
 | PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. |
 | PUT | `/spin-session/lineup` | `{album_ids, opener?, closer?}` | Save the open session's lineup: up to 100 distinct Library albums in order. Leave out both pins to keep the stored ones (dropped when their album leaves); a pin outside the order, or one album as both, answers 422 `invalid_slots`. 409 `finalized` once finalized; Refine applies through it. |
@@ -101,7 +101,7 @@ Also under `/api/workspaces/{workspace_id}`, browser sessions only.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/schedules` | `{time_zone, schedules}`: one entry per kind (`daily_mix` for New session, `library_sync`, `genre_tagging`) with `enabled`, `days` (Monday 0 to Sunday 6), `time` (`HH:MM`, local; Generate for New session), `next_run` (ISO, or null when off), `send_time` and `next_send` (New session's Send, or null) and `last` (`on`, `outcome` queued, started, generated, sent, kept, skipped or failed, a safe `error` code, and counts in `detail`). A kind never saved is off |
+| GET | `/schedules` | `{time_zone, schedules}`: one entry per kind (`daily_mix` for New session, `discover`, `library_sync`, `genre_tagging`) with `enabled`, `days` (Monday 0 to Sunday 6), `time` (`HH:MM`, local; Generate for New session), `next_run` (ISO, or null when off), `send_time` and `next_send` (New session's Send, or null) and `last` (`on`, `outcome` queued, started, generated, sent, kept, skipped or failed, a safe `error` code, and counts in `detail`). A kind never saved is off |
 | PUT | `/schedules/{kind}` | `{enabled, days, time, send_time?}` (`send_time` for New session only, `HH:MM` or null); returns the same shape as GET. 422 `invalid_schedule` when enabled with no days. A time already past today starts on the next scheduled day |
 
 ## Producer

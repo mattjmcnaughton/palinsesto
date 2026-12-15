@@ -7,7 +7,7 @@ due date with one conditional update on `schedule.last_run_on`, so a date runs
 at most once, across overlapping checks and processes. A date missed while
 the app was down is not made up.
 
-- library_sync and genre_tagging queue their existing job, as the owner's
+- discover, library_sync and genre_tagging queue their existing job, as the owner's
   button does, with the Workspace owner as the run's user and no credential.
 - the New session schedule (kind "daily_mix") has two times on its days. At
   `at` it queues GENERATE_KIND, one step: open that day's session
@@ -42,6 +42,7 @@ from palinsesto.services import desk as desk_service
 from palinsesto.services import model_keys
 from palinsesto.services import sequence as sequencing
 from palinsesto.services.access import RejectionError, owned_workspace
+from palinsesto.services.discover import KIND as DISCOVER_KIND
 from palinsesto.services.guided import fill as guided_fill
 from palinsesto.services.jobs import Step, StepError
 from palinsesto.services.prep import PREP_HOUR
@@ -64,9 +65,11 @@ RETRY_AFTER = 60
 MAX_NAP = 3600
 NEVER = datetime.max.replace(tzinfo=UTC)
 MONDAY = cadence.mask([0])
-# What a new schedule shows before the owner saves one: off.
+# What a new schedule shows before the owner saves one: off. Discover's batch
+# lands Thursday evening, ready for Friday.
 DEFAULTS = {
     cadence.NEW_SESSION: (cadence.mask([0, 2, 4]), time(6)),
+    "discover": (cadence.mask([3]), time(20)),
     "library_sync": (cadence.mask(range(7)), time(4)),
     "genre_tagging": (cadence.mask(range(7)), time(5)),
 }
@@ -74,6 +77,7 @@ JOB_OF = {
     "library_sync": SYNC_KIND,
     "genre_tagging": TAG_KIND,
     cadence.NEW_SESSION: GENERATE_KIND,
+    "discover": DISCOVER_KIND,
 }
 NEEDS_SPOTIFY = ("library_sync",)
 

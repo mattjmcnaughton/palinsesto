@@ -73,6 +73,7 @@ def test_a_scheduled_session_is_generated_then_sent_once():
         assert listed["time_zone"] == "America/New_York"
         assert [(s["kind"], s["enabled"]) for s in listed["schedules"]] == [
             ("daily_mix", False),
+            ("discover", False),
             ("library_sync", False),
             ("genre_tagging", False),
         ]

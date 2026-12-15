@@ -150,8 +150,13 @@ export function DiscoverView() {
       decision === "interested"
         ? await act("POST", `/discover/${card.id}`, { decision })
         : !!(await call("POST", `/discover/${card.id}`, { decision }));
-    if (ok) setLast({ card, decision });
-    else {
+    if (ok) {
+      setLast({ card, decision });
+      client.setQueryData<Discover>(
+        key,
+        (d) => d && { ...d, waiting: d.waiting.filter((c) => c.id !== card.id) },
+      );
+    } else {
       mark(card.id, false);
       void client.invalidateQueries({ queryKey: key });
     }

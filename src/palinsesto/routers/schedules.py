@@ -40,7 +40,7 @@ async def read(workspace_id: UUID, request: Request, session: Session, token: To
 @router.put(prefix + "/{kind}")
 async def save(
     workspace_id: UUID,
-    kind: Literal["daily_mix", "library_sync", "genre_tagging"],
+    kind: Literal["daily_mix", "discover", "library_sync", "genre_tagging"],
     body: ScheduleInput,
     request: Request,
     session: Session,

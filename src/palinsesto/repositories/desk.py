@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
+from palinsesto.models.discovery import discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 
@@ -25,19 +26,30 @@ async def rows(session, query):
     return (await session.execute(query)).mappings().all()
 
 
-async def settings(session, workspace_id: int) -> tuple[dict, dict, str]:
-    """The Workspace's Tune settings, playlist names and time zone, in one read."""
-    tuned, rules, stored, time_zone = (
+async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int]:
+    """The Workspace's Tune settings, playlist names, time zone and how many
+    Discover albums wait, in one read."""
+    waiting = (
+        select(func.count())
+        .select_from(discoveries)
+        .where(
+            discoveries.c.workspace_id == workspace_id,
+            discoveries.c.state == "waiting",
+        )
+        .scalar_subquery()
+    )
+    tuned, rules, stored, time_zone, discover_waiting = (
         await session.execute(
             select(
                 workspaces.c.mix_settings,
                 workspaces.c.policy,
                 workspaces.c.playlist_names,
                 workspaces.c.time_zone,
+                waiting,
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return tune_of(tuned, rules), stored, time_zone
+    return tune_of(tuned, rules), stored, time_zone, discover_waiting
 
 
 async def tune(session, workspace_id: int) -> dict:
@@ -84,7 +96,7 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
-    tuned, named, time_zone = await settings(session, workspace_id)
+    tuned, named, time_zone, discover_waiting = await settings(session, workspace_id)
     today = today_in(time_zone, datetime.now(UTC))
     links = await rows(
         session,
@@ -187,6 +199,7 @@ async def load(session, workspace_id: int) -> dict:
         },
         "tune": tuned,
         "playlist_names": named,
+        "discover_waiting": discover_waiting,
         "spin_sessions": [
             session_of(w, entries_by_session.get(w["id"], []), album_uuid)
             for w in session_rows

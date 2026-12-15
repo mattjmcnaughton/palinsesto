@@ -1,9 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
 import { toRate } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { DiscoverView } from "../discover/DiscoverView";
+import { type Discover, DiscoverView } from "../discover/DiscoverView";
 import { HistoryView } from "../history/HistoryView";
 import { LibraryView } from "../library/LibraryView";
 import { ProducerPanel } from "../producer/ProducerPanel";
@@ -28,10 +29,13 @@ export function Shell({
   albumId,
   timeZone,
 }: { screen: Screen; albumId?: string; timeZone: string }) {
-  const { desk, toast, dismiss } = useStore();
+  const { desk, workspaceId, toast, dismiss } = useStore();
   const connected = desk.spotify.state === "connected";
   const today = new Date().toLocaleDateString("sv-SE", { timeZone });
   const unrated = toRate(desk, today).unrated;
+  // Discover's own read, once that screen has loaded it, is fresher than the desk's.
+  const discover = useQuery<Discover>({ queryKey: ["discover", workspaceId], enabled: false });
+  const waiting = discover.data?.waiting.length ?? desk.discover_waiting;
 
   useEffect(() => {
     if (!toast) return;
@@ -87,6 +91,9 @@ export function Shell({
               {label}
               {s === "history" && unrated > 0 && (
                 <b title={`${unrated} ${unrated === 1 ? "album" : "albums"} to rate`}>{unrated}</b>
+              )}
+              {s === "discover" && waiting > 0 && (
+                <b title={`${waiting} ${waiting === 1 ? "album" : "albums"} waiting`}>{waiting}</b>
               )}
             </a>
           ))}

@@ -46,6 +46,16 @@ export const SCHEDULES: Schedules = {
       },
     },
     {
+      kind: "discover",
+      enabled: true,
+      days: [3],
+      time: "20:00",
+      next_run: "2026-12-17T20:00:00-05:00",
+      send_time: null,
+      next_send: null,
+      last: { on: "2026-12-10", outcome: "started", error: null, detail: {} },
+    },
+    {
       kind: "library_sync",
       enabled: false,
       days: [0, 1, 2, 3, 4, 5, 6],
@@ -69,7 +79,8 @@ export const SCHEDULES: Schedules = {
 };
 
 export const WORKSPACE = "7f0c2a52-0000-4000-8000-000000000001";
-export const demoDesk = fixture as unknown as Desk;
+/** The fixture, with the three albums `discover` below shows waiting on Discover. */
+export const demoDesk: Desk = { ...(fixture as unknown as Desk), discover_waiting: 3 };
 export const session = {
   user: { id: "7f0c2a52-0000-4000-8000-000000000002" },
   workspace: { id: WORKSPACE, name: "My library", time_zone: "America/New_York" },

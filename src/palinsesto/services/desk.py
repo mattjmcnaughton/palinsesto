@@ -479,7 +479,7 @@ async def deliver(session, workspace, send) -> int:
         for e in entries
     ]
     day, name = on_desk["starts_on"], on_desk["name"]
-    tune, stored, _ = await repo.settings(session, workspace["id"])
+    tune, stored, *_ = await repo.settings(session, workspace["id"])
     cover = await asyncio.to_thread(session_cover, day, slots, tune["hours"], name)
     # Sessions sent before playlist_ref existed keep theirs only in `sent`.
     previous = on_desk["playlist_ref"] or (on_desk["sent"] or {}).get("playlist_ref")

@@ -358,7 +358,9 @@ class Discover:
         ref = None
         if not blocked():
             try:
-                api = await self.spotify().workspace_api(workspace["id"])
+                api = await self.spotify().workspace_api(
+                    workspace["id"], background=True
+                )
                 ref = await _on_spotify(api, row["title"], row["artists"])
             except (RejectionError, SpotifyError):
                 pass
@@ -475,7 +477,9 @@ class Discover:
         linked = 0
         if waiting:
             try:
-                api = await self.spotify().workspace_api(run.workspace_id)
+                api = await self.spotify().workspace_api(
+                    run.workspace_id, background=True
+                )
             except RejectionError:
                 waiting = []
             for album_id, title, credited in waiting:

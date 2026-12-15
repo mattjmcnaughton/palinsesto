@@ -6,10 +6,11 @@ database knows. ListenBrainz hears Juniper Static alongside Marisol Vane;
 Juniper Static has an old album and a new one.
 """
 
-import time
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from palinsesto.integrations import spotify as spotify_client
+from sqlalchemy import update
+
+from palinsesto.models.connections import connections
 from tests.fakes import spotify_server as spotify
 from tests.integration.test_desk_api import CREDENTIALS, run
 from tests.integration.test_trails import favourite_session
@@ -228,8 +229,14 @@ def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
             if c["title"] == "Night Ferry"
         )
 
-        # Spotify asked everyone to wait: Interested asks Spotify nothing.
-        spotify_client.GATE.blocked_until = time.monotonic() + 3600
+        # Spotify asked everyone to wait, before a deploy: the stored wait
+        # holds, and Interested asks Spotify nothing.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections).values(
+                    blocked_until=datetime.now(UTC) + timedelta(hours=1)
+                )
+            )
         h.spotify.calls.clear()
         desk = await h.call(
             "POST", f"/discover/{ferry['id']}", json={"decision": "interested"}
@@ -239,7 +246,7 @@ def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
         assert [link["service"] for link in album["links"]] == ["musicbrainz"]
 
         # Once the wait is over, the next library sync links it.
-        spotify_client.GATE.reset(gap=0)
+        await h.unblock_spotify()
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         assert desk["sync"]["counts"]["interested_linked"] == 1, desk["sync"]

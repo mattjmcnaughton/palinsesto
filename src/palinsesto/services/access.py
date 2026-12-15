@@ -20,8 +20,16 @@ from palinsesto.models.producer import api_keys
 
 
 class RejectionError(Exception):
-    def __init__(self, code: str, message: str, status: int = 409):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status: int = 409,
+        retry_after: float | None = None,
+    ):
         self.code, self.message, self.status = code, message, status
+        # Seconds until trying again makes sense, such as Spotify's Retry-After.
+        self.retry_after = retry_after
         super().__init__(message)
 
 

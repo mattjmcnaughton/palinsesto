@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from palinsesto.app import create_app
 from palinsesto.config import Settings
 from palinsesto.db import get_session
+from palinsesto.domains import spotify_budget as budget
 from palinsesto.integrations import spotify as spotify_client
 from palinsesto.integrations.spotify import SCOPES
 from palinsesto.models.accounts import workspaces
@@ -163,6 +164,17 @@ class Harness:
         back = await self.browser.get(consent.headers["location"])
         assert back.status_code == 303 and back.headers["location"] == "/#/settings"
         return back
+
+    def my_connection(self):
+        """This test's Workspace's Spotify connection; the database keeps others."""
+        mine = select(workspaces.c.id).where(workspaces.c.uuid == self.workspace)
+        return connections.c.workspace_id == mine.scalar_subquery()
+
+    async def unblock_spotify(self):
+        """Forget Spotify's Retry-After, in memory and on the connection."""
+        spotify_client.GATE.reset(gap=0)
+        async with self.sessions() as db, db.begin():
+            await db.execute(update(connections).values(blocked_until=None))
 
     async def run_jobs(self):
         """Advance queued job runs until none is left, as the lifespan runner would."""
@@ -743,7 +755,11 @@ def test_cancelling_a_sync_keeps_what_it_imported():
         await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
         await h.connect_spotify()
         await h.call("POST", "/spotify/sync", status=202)
-        handlers = {SYNC_KIND: sync_step(connection_for(h.app), 0)}
+        handlers = {
+            SYNC_KIND: sync_step(
+                connection_for(h.app), 0, sources_for(h.app).musicbrainz
+            )
+        }
         runner = JobRunner(h.config, h.sessions, handlers)
         await runner.tick()
         await runner.registry.join()
@@ -808,7 +824,11 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         # queued but not claimable until then, so it holds no lease meanwhile.
         await h.call("POST", "/spotify/sync", status=202)
         h.spotify.rate_limited, h.spotify.retry_after = 1, "83214"
-        handlers = {SYNC_KIND: sync_step(connection_for(h.app), 0)}
+        handlers = {
+            SYNC_KIND: sync_step(
+                connection_for(h.app), 0, sources_for(h.app).musicbrainz
+            )
+        }
         runner = JobRunner(h.config, h.sessions, handlers)
         await runner.tick()
         await runner.registry.join()
@@ -823,7 +843,7 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         assert refused["detail"]["code"] == "spotify_rate_limited"
         assert not h.spotify.calls
         await h.call("DELETE", "/spotify/sync")
-        spotify_client.GATE.reset(gap=0)
+        await h.unblock_spotify()
 
         # Eight in a row stop it with a code Settings explains.
         h.spotify.retry_after = "0"
@@ -838,7 +858,7 @@ def test_a_rate_limited_sync_waits_out_retry_after(monkeypatch):
         await h.call("POST", "/spotify/sync", status=202)
         h.spotify.rate_limited, h.spotify.retry_after = 1, "999999"
         desk = await h.run_jobs()
-        spotify_client.GATE.reset(gap=0)
+        await h.unblock_spotify()
         assert desk["sync"]["state"] == "failed"
         assert "rate_limited" not in desk["sync"]["counts"]
         # A rate limit is not the owner's to fix: the connection stays usable.
@@ -942,5 +962,47 @@ def test_playlist_albums_come_from_musicbrainz_first():
         assert desk["sync"]["counts"]["imported"] == 0
         assert len(desk["albums"]) == 3
         assert desk["albums"][night["id"]]["kicked"]["until"] is None
+
+    run(scenario)
+
+
+def test_background_jobs_leave_the_owner_a_share_of_the_daily_budget():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        # Background jobs have spent their share of today's requests.
+        hour = datetime.now(UTC).strftime("%Y-%m-%dT%H")
+        share = budget.limit(background=True)
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(connections).where(h.my_connection()).values(spent={hour: share})
+            )
+
+        # A sync parks until requests free up, without asking Spotify.
+        h.spotify.calls.clear()
+        await h.call("POST", "/spotify/sync", status=202)
+        handlers = {
+            SYNC_KIND: sync_step(
+                connection_for(h.app), 0, sources_for(h.app).musicbrainz
+            )
+        }
+        runner = JobRunner(h.config, h.sessions, handlers)
+        await runner.tick()
+        await runner.registry.join()
+        sync = (await h.call("GET", "/desk"))["sync"]
+        assert sync["state"] == "queued", sync
+        assert datetime.fromisoformat(sync["not_before"]) > datetime.now(UTC)
+        assert not h.spotify.calls
+
+        # The owner's own request still fits, and is counted.
+        await h.call("POST", "/spotify/search", json={"q": "brass"})
+        async with h.sessions() as db:
+            spent = await db.scalar(
+                select(connections.c.spent).where(h.my_connection())
+            )
+        assert budget.used(spent, datetime.now(UTC)) == share + 1
+        await h.call("DELETE", "/spotify/sync")
 
     run(scenario)

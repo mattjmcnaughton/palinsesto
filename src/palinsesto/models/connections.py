@@ -36,6 +36,10 @@ connections = table(
     Column("synced_at", DateTime(timezone=True)),
     # Library sync reads saved albums added after this; null means read them all.
     Column("saved_through", DateTime(timezone=True)),
+    # Spotify's last Retry-After: no Web API call goes out before it.
+    Column("blocked_until", DateTime(timezone=True)),
+    # Web API requests per hour, for the daily budget (domains/spotify_budget).
+    Column("spent", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     created_at(),
     one_of("service", ("spotify",)),
     one_of("state", CONNECTION_STATES),

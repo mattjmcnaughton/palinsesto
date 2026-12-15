@@ -52,6 +52,7 @@ ERRORS = {
     "token_revoked": "Spotify access was revoked or expired (refresh tokens last "
     "six months). Click Connect Spotify to sign in again.",
     "rate_limited": "Spotify's request limit was reached. Try again in a few minutes.",
+    "budget_spent": "Palinsesto has used today's Spotify allowance. Try again later.",
     "unavailable": "Spotify could not be reached. Nothing changed.",
 }
 
@@ -285,8 +286,12 @@ class SpotifyApi:
         base_url: str = "https://api.spotify.com/v1",
         transport: httpx.AsyncBaseTransport | None = None,
         pace: float = 0,
+        meter=None,
     ):
         self._token = access_token
+        # Counts each request against the Workspace's daily budget and stores
+        # Spotify's Retry-After (services/spotify.Meter); None only at Connect.
+        self._meter = meter
         self._base = base_url.rstrip("/")
         self._transport = transport
         # At least this many seconds between requests; library sync sets it.
@@ -301,9 +306,15 @@ class SpotifyApi:
             if blocked > 0:
                 # Spotify already said to wait; don't spend another request.
                 raise SpotifyError("rate_limited", 429, blocked)
+            if self._meter:
+                await self._meter.charge()
             await asyncio.sleep(max(0.0, GATE.ready_at - time.monotonic()))
             try:
                 return await self._send(method, operation, path, **kwargs)
+            except SpotifyError as error:
+                if error.code == "rate_limited" and self._meter:
+                    await self._meter.block(error.retry_after)
+                raise
             finally:
                 GATE.ready_at = time.monotonic() + GATE.gap
 

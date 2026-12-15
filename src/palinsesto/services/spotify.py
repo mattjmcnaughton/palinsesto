@@ -19,6 +19,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from palinsesto.domains import spotify_budget as budget
 from palinsesto.domains.playlist_names import every_template, name_pattern
 from palinsesto.integrations.musicbrainz import (
     LinkedRelease,
@@ -28,6 +29,7 @@ from palinsesto.integrations.musicbrainz import (
 )
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import (
+    DEFAULT_BLOCK,
     ERRORS,
     SCOPES,
     RemoteAlbum,
@@ -75,10 +77,12 @@ TRACK_PAGES_PER_STEP = 10
 ALBUMS_PER_STEP = 20
 # Playlist albums come from MusicBrainz, matched by their Spotify link and
 # paced at one request a second; MB_ALBUMS_PER_STEP keeps a step short. Only
-# albums MusicBrainz cannot match fall back to Spotify album lookups, at most
-# SPOTIFY_ALBUMS_PER_RUN per sync; the rest carry over to the next sync.
+# albums MusicBrainz cannot match fall back to Spotify album lookups: at most
+# SPOTIFY_ALBUMS_PER_RUN per sync, and never more than half of what is left of
+# the background share of the daily budget (domains/spotify_budget), so prep,
+# Trails and Discover keep room. The rest carry over to the next sync.
 MB_ALBUMS_PER_STEP = 3
-SPOTIFY_ALBUMS_PER_RUN = 25
+SPOTIFY_ALBUMS_PER_RUN = 100
 # Interested albums from Discover a sync links to Spotify, inside that budget.
 INTERESTED_PER_RUN = 8
 # Seconds between Spotify requests during a sync. Production was throttled
@@ -140,8 +144,74 @@ def redirect_uri(origin: str) -> str:
 
 
 def rejection(error: SpotifyError) -> RejectionError:
-    status = {"rate_limited": 429, "unavailable": 502}.get(error.code, 409)
-    return RejectionError(f"spotify_{error.code}", ERRORS[error.code], status)
+    status = {"rate_limited": 429, "budget_spent": 429, "unavailable": 502}.get(
+        error.code, 409
+    )
+    return RejectionError(
+        f"spotify_{error.code}", ERRORS[error.code], status, error.retry_after
+    )
+
+
+class Meter:
+    """Charges each Web API request to the Workspace's budget and stores
+    Spotify's Retry-After, both on its connection row, so every process and
+    every release after a deploy sees them."""
+
+    def __init__(self, sessions, workspace_id: int, background: bool):
+        self.sessions, self.workspace_id = sessions, workspace_id
+        self.background = background
+
+    def _row(self):
+        return select(
+            connections.c.id, connections.c.blocked_until, connections.c.spent
+        ).where(
+            connections.c.workspace_id == self.workspace_id,
+            connections.c.service == "spotify",
+        )
+
+    async def charge(self) -> None:
+        """Count one request, or refuse it while blocked or over budget."""
+        now = datetime.now(UTC)
+        async with self.sessions() as session, session.begin():
+            row = (await session.execute(self._row().with_for_update())).first()
+            if row is None:
+                return
+            if row.blocked_until and row.blocked_until > now:
+                wait = (row.blocked_until - now).total_seconds()
+                raise SpotifyError("rate_limited", 429, wait)
+            cap = budget.limit(self.background)
+            wait = budget.frees_in(row.spent, now, cap)
+            if wait:
+                log.warning("spotify_budget_spent", background=self.background)
+                raise SpotifyError("budget_spent", 429, wait)
+            await session.execute(
+                update(connections)
+                .where(connections.c.id == row.id)
+                .values(spent=budget.charged(row.spent, now))
+            )
+
+    async def block(self, seconds: float | None) -> None:
+        until = datetime.now(UTC) + timedelta(
+            seconds=DEFAULT_BLOCK if seconds is None else seconds
+        )
+        async with self.sessions() as session, session.begin():
+            await session.execute(
+                update(connections)
+                .where(
+                    connections.c.workspace_id == self.workspace_id,
+                    connections.c.service == "spotify",
+                )
+                .values(blocked_until=until)
+            )
+
+    async def left(self) -> int:
+        """Requests this caller may still make in the current 24 hours."""
+        async with self.sessions() as session:
+            row = (await session.execute(self._row())).first()
+        if row is None:
+            return 0
+        spent = budget.used(row.spent, datetime.now(UTC))
+        return max(0, budget.limit(self.background) - spent)
 
 
 async def connection_of(session, workspace_id, *, lock=False):
@@ -191,12 +261,13 @@ class SpotifyConnection:
             transport=self.endpoints.transport,
         )
 
-    def api(self, access_token, pace: float = 0) -> SpotifyApi:
+    def api(self, access_token, pace: float = 0, meter=None) -> SpotifyApi:
         return SpotifyApi(
             access_token,
             base_url=self.endpoints.api_url,
             transport=self.endpoints.transport,
             pace=pace,
+            meter=meter,
         )
 
     @property
@@ -350,10 +421,14 @@ class SpotifyConnection:
             workspace = await owned_workspace(session, actor, workspace_uuid)
         return workspace, await self.workspace_api(workspace["id"])
 
-    async def workspace_api(self, workspace_id: int, pace: float = 0) -> SpotifyApi:
+    async def workspace_api(
+        self, workspace_id: int, pace: float = 0, *, background: bool = False
+    ) -> SpotifyApi:
         """A fresh access token for a connected Workspace; rotates the refresh token.
 
-        Takes no actor: job steps call it for the Workspace that queued them.
+        Takes no actor: job steps call it for the Workspace that queued them,
+        with background=True so they leave the owner's reserve of the budget.
+        While Spotify's stored Retry-After lasts it refuses before any call.
         """
         key = self.settings.connection_secret_key
         async with self.sessions() as session, session.begin():
@@ -365,6 +440,9 @@ class SpotifyConnection:
                 ERRORS.get(code, "Click Connect Spotify in Settings first."),
                 409,
             )
+        if row["blocked_until"] and row["blocked_until"] > datetime.now(UTC):
+            wait = (row["blocked_until"] - datetime.now(UTC)).total_seconds()
+            raise rejection(SpotifyError("rate_limited", 429, wait))
         secret = unseal(key, row["secret"])
         try:
             tokens = await self.accounts(
@@ -384,7 +462,12 @@ class SpotifyConnection:
                         )
                     )
                 )
-        return self.api(tokens.access_token, pace)
+        meter = Meter(self.sessions, workspace_id, background)
+        return self.api(tokens.access_token, pace, meter)
+
+    async def budget_left(self, workspace_id: int) -> int:
+        """Requests background jobs may still make in the current 24 hours."""
+        return await Meter(self.sessions, workspace_id, True).left()
 
     async def _call(self, workspace, call):
         try:
@@ -619,7 +702,9 @@ def sync_step(
             cached = apis.get(run.workspace_id)
             if cached and time.monotonic() - cached[1] < TOKEN_REUSE:
                 return cached[0]
-            api = await connection.workspace_api(run.workspace_id, pace)
+            api = await connection.workspace_api(
+                run.workspace_id, pace, background=True
+            )
             apis[run.workspace_id] = (api, time.monotonic())
             return api
 
@@ -629,11 +714,14 @@ def sync_step(
             phase = PHASES[cursor["phase"]]
             return await phase(connection, spotify, run, cursor)
         except RejectionError as error:
-            code, wait = error.code, None
+            code, wait = error.code, error.retry_after
         except SpotifyError as error:
             await record_failure(connection.sessions, run.workspace_id, error)
             code, wait = f"spotify_{error.code}", error.retry_after
         wait = RATE_LIMIT_PAUSE if wait is None else wait
+        # Out of today's budget is not an error: park until requests free up.
+        if code == "spotify_budget_spent":
+            code, waits = "spotify_rate_limited", 0
         if (
             code != "spotify_rate_limited"
             or waits + 1 >= RATE_LIMIT_WAITS
@@ -934,7 +1022,11 @@ async def albums_phase(
         counts |= {"one_track": one_track, "pending_albums": len(pending)}
         cursor = {**cursor, "pending": pending}
     pending, unmatched = cursor["pending"], list(cursor.get("unmatched", []))
-    left = int(cursor.get("spotify_left", SPOTIFY_ALBUMS_PER_RUN))
+    if "spotify_left" in cursor:
+        left = int(cursor["spotify_left"])
+    else:
+        room = await connection.budget_left(run.workspace_id)
+        left = min(SPOTIFY_ALBUMS_PER_RUN, room // 2)
     if pending and musicbrainz is None:
         unmatched += pending
         pending = []

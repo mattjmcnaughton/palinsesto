@@ -414,7 +414,7 @@ class Prep:
             content.get("currents", []), key=lambda c: c["first_release"], reverse=True
         )
         try:
-            api = await self.spotify().workspace_api(run.workspace_id)
+            api = await self.spotify().workspace_api(run.workspace_id, background=True)
         except RejectionError:
             api = None
         if api:

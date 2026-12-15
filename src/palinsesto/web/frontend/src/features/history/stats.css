@@ -37,18 +37,22 @@
 .stats-key i {
   display: block;
 }
-/* One ramp: amber at five stars, paler down to two, muted at one. */
+/* One ramp: amber at five stars, fading to muted at one. In dark mode it
+   fades toward --muted, since --surface there sits next to unrated's --rule. */
+.stats-pane {
+  --fade: light-dark(var(--surface), var(--muted));
+}
 .stats-pane .s5 {
   background: var(--warn);
 }
 .stats-pane .s4 {
-  background: color-mix(in srgb, var(--warn) 68%, var(--surface));
+  background: color-mix(in srgb, var(--warn) 68%, var(--fade));
 }
 .stats-pane .s3 {
-  background: color-mix(in srgb, var(--warn) 42%, var(--surface));
+  background: color-mix(in srgb, var(--warn) 42%, var(--fade));
 }
 .stats-pane .s2 {
-  background: color-mix(in srgb, var(--warn) 22%, var(--surface));
+  background: color-mix(in srgb, var(--warn) 22%, var(--fade));
 }
 .stats-pane .s1 {
   background: var(--muted);

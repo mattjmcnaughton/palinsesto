@@ -147,6 +147,21 @@ export function Refine({
           ))}
         </ol>
       )}
+      {changed && draft && (
+        <div className="draft-acts">
+          <span className="hint">
+            {draft.album_ids.length} albums · {fmtHM(draft.seconds ?? 0)}
+          </span>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => apply(draft.album_ids, draft.opener, draft.closer)}
+          >
+            Apply
+          </button>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -171,21 +186,6 @@ export function Refine({
           </button>
         )}
       </form>
-      {changed && draft && (
-        <div className="draft-acts">
-          <span className="hint">
-            {draft.album_ids.length} albums · {fmtHM(draft.seconds ?? 0)}
-          </span>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() => apply(draft.album_ids, draft.opener, draft.closer)}
-          >
-            Use this lineup
-          </button>
-        </div>
-      )}
     </div>
   );
 }

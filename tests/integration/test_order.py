@@ -276,13 +276,14 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             refs, other, _ = sent_to(messages)
             sent.append(other)
             refs_sent.append(refs)
-            lineup = [refs["Brass Weather"], refs["Saltmarsh"], refs["Paper Harbour"]]
-            notes = [
-                {"ref": refs["Tidal Lamps"], "why": "Jazz,  as asked."},
+            lineup = [
+                {"ref": refs["Brass Weather"]},
                 {"ref": refs["Saltmarsh"], "why": "Folk to replace it."},
+                {"ref": refs["Paper Harbour"]},
             ]
+            removed = [{"ref": refs["Tidal Lamps"], "why": "Jazz,  as asked."}]
             tool = info.output_tools[0].name
-            args = {"reply": "Less  jazz.", "lineup": lineup, "notes": notes}
+            args = {"reply": "Less  jazz.", "lineup": lineup, "removed": removed}
             # OpenRouter reports what a request cost, which arrives as a Decimal.
             usage = RequestUsage(input_tokens=900, cost=Decimal("0.0012"))
             return ModelResponse(parts=[ToolCallPart(tool, args)], usage=usage)
@@ -358,7 +359,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         # A reply that doesn't hold up fails safely, and the talk goes on.
         def unknown(messages, info):
             tool = info.output_tools[0].name
-            args = {"reply": "", "lineup": ["L1", "C99"]}
+            args = {"reply": "", "lineup": []}
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         h.app.state.refine_model = FunctionModel(unknown)
@@ -386,7 +387,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             refs, _, _ = sent_to(messages)
             lineup = [refs["Paper Harbour"], refs["Brass Weather"], refs["Saltmarsh"]]
             tool = info.output_tools[0].name
-            args = {"reply": "Folk first.", "lineup": lineup}
+            args = {"reply": "Folk first.", "lineup": [{"ref": x} for x in lineup]}
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         unpinned = {"album_ids": new, "opener": None, "closer": None}
@@ -412,7 +413,8 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
                 (r for r in refs.values() if r.startswith("L")), key=lambda r: r[1:]
             )
             tool = info.output_tools[0].name
-            args = {"reply": "Turned.", "lineup": lineup[-1:] + lineup[:-1]}
+            turned = lineup[-1:] + lineup[:-1]
+            args = {"reply": "Turned.", "lineup": [{"ref": x} for x in turned]}
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
         h.app.state.refine_model = FunctionModel(rotate)

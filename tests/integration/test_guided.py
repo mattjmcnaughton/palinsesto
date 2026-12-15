@@ -112,3 +112,90 @@ def test_generate_follows_the_guidance_and_finds_what_the_library_lacks():
         assert entry["reason"] == "Afrobeat late."
 
     run(scenario)
+
+
+def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style():
+    """Matt's request: a worship album to start the day and more of a style
+    the Library lacks. The Producer answers in names, the revision opens with
+    the worship album pinned, and the album it names from outside the
+    Library is confirmed and added; one nobody knows is said to be missing."""
+
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        h.spotify.saved = [
+            h.spotify.by_title(row[0])["id"]
+            for row in CATALOG
+            if row[0] != "Night Ferry"
+        ]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        worship = ids["Paper Harbour"]
+        await h.call(
+            "PATCH", f"/albums/{worship}", json={"genre": "praise-and-worship"}
+        )
+        chosen = [ids["Brass Weather"], ids["Tidal Lamps"], worship]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": chosen})
+
+        def producer(messages, info):
+            text = next(
+                p.content
+                for m in messages
+                for p in getattr(m, "parts", ())
+                if isinstance(p, UserPromptPart)
+            )
+            lines = [json.loads(x) for x in text.splitlines() if x.startswith("{")]
+            rows = {r["title"]: r["ref"] for r in lines}
+            lineup = [
+                {"ref": rows["Paper Harbour"], "why": "Worship to start the day."},
+                {"ref": rows["Brass Weather"]},
+                {"ref": rows["Tidal Lamps"]},
+                {"artist": "Calder Moss", "title": "Night Ferry", "why": "Warm."},
+                {"artist": "Ivo Lantern", "title": "Glass Choir", "why": "Bright."},
+            ]
+            body = {
+                "reply": f"{rows['Paper Harbour']} opens the day now, and I added"
+                " some tropical house.",
+                "lineup": lineup,
+                "opener": True,
+            }
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        h.app.state.refine_model = FunctionModel(producer)
+        message = (
+            "We need to start the day w/ a worship album. I want more tropical house."
+        )
+        await h.call(
+            "POST", "/spin-session/refine", json={"message": message}, status=202
+        )
+        await h.run_jobs()
+        reply = (await h.call("GET", "/spin-session/refine"))["turns"][-1]
+        assert reply["state"] == "done", reply
+        assert reply["text"].startswith("Paper Harbour opens the day now")
+        assert "I couldn't find Glass Choir by Ivo Lantern." in reply["text"]
+        desk = await h.call("GET", "/desk")
+        found = {a["title"]: a["id"] for a in desk["albums"].values()}["Night Ferry"]
+        assert reply["album_ids"] == [
+            worship,
+            ids["Brass Weather"],
+            ids["Tidal Lamps"],
+            found,
+        ]
+        assert reply["opener"] == worship
+        assert {"album_id": found, "change": "added", "why": "Warm."} in reply[
+            "changes"
+        ]
+        # Applying it, as the button does, puts it in the lineup.
+        desk = await h.call(
+            "PUT",
+            "/spin-session/lineup",
+            json={k: reply[k] for k in ("album_ids", "opener", "closer")},
+        )
+        current = desk["spin_sessions"][-1]
+        assert [e["album_id"] for e in current["entries"]] == reply["album_ids"]
+        assert current["opener"] == worship
+
+    run(scenario)

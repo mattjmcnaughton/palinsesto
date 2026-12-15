@@ -67,7 +67,7 @@ export const Refined: Story = {
   parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk() }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Use this lineup")).toBeInTheDocument();
+    await expect(await canvas.findByText("Apply")).toBeInTheDocument();
     const [, why] = canvas.getAllByRole("button", { name: /^Why / });
     await userEvent.click(why);
     await expect(await canvas.findByText("Here's my answer.")).toBeInTheDocument();

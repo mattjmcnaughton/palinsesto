@@ -205,7 +205,7 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   expect(await screen.findByText("Swapped the closer.", {}, { timeout: 4000 })).toBeTruthy();
 
   // Using the revision drops the closer with its album; Undo brings both back.
-  fireEvent.click(await screen.findByRole("button", { name: "Use this lineup" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
   await waitFor(() => expect(server.lineup().album_ids).toContain(OTHER));
   expect(server.lineup().closer).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Undo last edit" }));
@@ -213,10 +213,10 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
 
   // The revision grew from this lineup, pins and all, so it is offered again;
   // moving a pin makes it another lineup.
-  expect(await screen.findByRole("button", { name: "Use this lineup" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Apply" })).toBeTruthy();
   fireEvent.change(pins()[0], { target: { value: "" } });
   await waitFor(() => expect(server.lineup().opener).toBeNull());
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Use this lineup" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
 
   // Undo answers only for the lineup its edit left: Generate moves past it.
   fireEvent.click(screen.getByRole("button", { name: `Remove ${title(LINEUP[1])}` }));

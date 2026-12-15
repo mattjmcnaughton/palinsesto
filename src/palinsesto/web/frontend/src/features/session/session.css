@@ -68,9 +68,26 @@ main.spin {
 .totals span {
   white-space: nowrap;
 }
+/* Each figure after the first carries its bullet, so a wrapped line never ends
+   on one; the 15px the row hangs left hides the bullet starting a line. */
+.totals {
+  margin-left: -15px;
+  clip-path: inset(0 0 0 15px);
+}
+.totals > :first-child,
+.totals > .sent-tag {
+  margin-left: 15px;
+}
 .totals b {
+  display: none;
+}
+.totals > span:not(:first-child, .sent-tag)::before {
+  content: "";
+  display: inline-block;
   width: 4px;
   height: 4px;
+  margin-right: 11px;
+  vertical-align: middle;
   background: currentColor;
   border-radius: 50%;
 }

@@ -889,6 +889,10 @@ main.v-settings {
   :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
     font-size: 16px !important;
   }
+  /* Slim fields inside a row are still a finger tall. */
+  :is(.note-in, .disc-ask input) {
+    min-height: 40px;
+  }
   /* Small text links get a finger-sized hit area without moving anything. */
   button.link {
     padding-block: 12px;

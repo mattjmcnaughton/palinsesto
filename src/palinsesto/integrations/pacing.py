@@ -64,12 +64,14 @@ async def polite_get(
     accept: str = "application/json",
     timeout: float = 20,
 ) -> httpx.Response:
-    """GET under the service's pacer; retries 429 and 503 after Retry-After.
+    """GET under the service's pacer; retries 429 and 5xx after Retry-After,
+    and a dropped connection or timeout after the interval.
 
     Returns any other response for the caller to read. Raises SourceError
     `busy` when the service keeps refusing, `unavailable` when unreachable.
     """
     headers = {"User-Agent": user_agent, "Accept": accept}
+    code = "busy"
     for _ in range(ATTEMPTS):
         async with pacer.lock:
             wait = pacer.ready_at - time.monotonic()
@@ -81,6 +83,13 @@ async def polite_get(
                     transport=transport, timeout=timeout, follow_redirects=True
                 ) as client:
                     response = await client.get(url, params=params, headers=headers)
+            except httpx.TransportError:
+                # A reset, refused connection or timeout is often a passing
+                # blip: the same paced retry as a 5xx.
+                pacer.ready_at = time.monotonic() + interval
+                log.warning("source_request_dropped", service=service, op=operation)
+                code = "unavailable"
+                continue
             except httpx.HTTPError:
                 pacer.ready_at = time.monotonic() + interval
                 log.warning("source_request_failed", service=service, op=operation)
@@ -88,6 +97,7 @@ async def polite_get(
             # 429 and 503 are the rate limit; a passing 500, 502 or 504 gets the
             # same paced retry instead of failing a long job outright.
             refused = response.status_code in (429, 500, 502, 503, 504)
+            code = "busy"
             pause = max(interval, retry_after(response)) if refused else interval
             pacer.ready_at = time.monotonic() + min(pause, MAX_WAIT)
             log.info(
@@ -101,7 +111,7 @@ async def polite_get(
             return response
         if retry_after(response) > MAX_WAIT:
             break
-    raise SourceError(service, "busy")
+    raise SourceError(service, code)
 
 
 def json_of(service: str, response: httpx.Response):

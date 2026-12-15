@@ -60,6 +60,25 @@ def test_a_passing_server_error_is_retried():
     assert result.status_code == 200 and len(seen) == 2
 
 
+def test_a_dropped_connection_is_retried_after_the_interval():
+    def drop(request):
+        raise httpx.ConnectError("reset", request=request)
+
+    answers = iter([drop, drop, lambda r: httpx.Response(200, json={})])
+    [result], seen = run(Pacer(), lambda r: next(answers)(r), 1, 0.2)
+    assert result.status_code == 200 and len(seen) == 3
+    assert all(b - a >= 0.19 for a, b in zip(seen, seen[1:], strict=False))
+
+
+def test_a_connection_that_keeps_dropping_is_unavailable():
+    def drop(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    [result], seen = run(Pacer(), drop, 1, 0.0)
+    assert isinstance(result, SourceError) and result.code == "unavailable"
+    assert len(seen) == 4
+
+
 @pytest.mark.parametrize("status", [400, 404])
 def test_other_answers_return_once(status):
     [result], seen = run(Pacer(), lambda r: httpx.Response(status), 1, 0.0)

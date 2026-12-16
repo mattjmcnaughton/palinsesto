@@ -1,21 +1,16 @@
 import { SlidersHorizontal, X } from "lucide-react";
 import { useRef, useState } from "react";
+import type { Rules, Tune as TuneSettings } from "../../lib/desk";
 import { useStore } from "../../lib/store";
+import { LIMITS, SLIDERS, sliderWords } from "../../lib/tune";
 import "./tune.css";
 
-const controls = [
-  ["discovery", "Discovery", "Familiar", "Experimental"],
-  ["era", "Release date", "Older", "Newer"],
-  ["variety", "Genre variety", "Focused", "Eclectic"],
-  ["album_length", "Album length", "Short", "Long"],
-  ["track_length", "Avg. track length", "Short", "Long"],
-  ["hours", "Target length", "1 hour", "12 hours"],
-] as const;
-
+/** Tune: the sliders, the limits and the guidance, saved together. */
 export function Tune() {
   const { desk, act, busy } = useStore();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState(desk.tune);
+  const [draft, setDraft] = useState<TuneSettings>(desk.tune);
+  const [rules, setRules] = useState<Rules>(desk.rules);
   const [error, setError] = useState("");
   return (
     <>
@@ -26,6 +21,7 @@ export function Tune() {
         aria-label="Tune"
         onClick={() => {
           setDraft(desk.tune);
+          setRules(desk.rules);
           setError("");
           dialog.current?.showModal();
         }}
@@ -37,7 +33,12 @@ export function Tune() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await act("PUT", "/tune", draft, "Tune saved.")) dialog.current?.close();
+            if (rules.min_hours >= rules.max_hours) {
+              setError("The minimum length must be shorter than the maximum.");
+              return;
+            }
+            if (await act("PUT", "/tune", { ...draft, rules }, "Tune saved."))
+              dialog.current?.close();
             else setError("Could not save. Try again.");
           }}
         >
@@ -48,14 +49,10 @@ export function Tune() {
             </button>
           </div>
           <div className="sliders">
-            {controls.map(([key, title, left, right]) => {
+            {SLIDERS.map(([key, title, left, right]) => {
               const hours = key === "hours";
               const value = draft[key];
-              const description = hours
-                ? `${value} h`
-                : value === 50
-                  ? "Balanced"
-                  : `${value < 50 ? left : right} ${Math.abs(value - 50) * 2}%`;
+              const description = sliderWords(key, value);
               return (
                 <label key={key} className="slider">
                   <strong>
@@ -79,6 +76,39 @@ export function Tune() {
                 </label>
               );
             })}
+          </div>
+          <h3 className="guide-heading">Limits</h3>
+          <div className="fields limits">
+            {LIMITS.map(([key, label, unit, min, max]) => {
+              const pct = key === "max_genre_share";
+              return (
+                <label key={key} className="field">
+                  <span className="fl">{label}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={min}
+                    max={max}
+                    step={pct ? 5 : 1}
+                    value={pct ? Math.round(rules[key] * 100) : rules[key]}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (!Number.isFinite(v) || v < min || v > max) return;
+                      setRules({ ...rules, [key]: pct ? v / 100 : v });
+                    }}
+                  />
+                  <span className="fh">{unit}</span>
+                </label>
+              );
+            })}
+            <label className="field check">
+              <input
+                type="checkbox"
+                checked={rules.no_repeat_artist}
+                onChange={(e) => setRules({ ...rules, no_repeat_artist: e.target.checked })}
+              />
+              <span className="fl">No artist twice in one session</span>
+            </label>
           </div>
           <div className="guide-heading">
             <label htmlFor="guidance">Guidance</label>

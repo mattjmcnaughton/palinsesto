@@ -28,9 +28,9 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today. `discover_waiting` counts the albums waiting on Discover |
 | GET | `/jobs` | | `{sync, tagging, trails}`: the desk's latest job runs alone, in the same shape. The browser reads it every few seconds while one is queued or running, then reads the desk once it ends |
-| PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. |
+| PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours, rules?}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. With `rules` (every key of `rules`), Tune's limits are saved in the same write. |
 | PUT | `/spin-session/lineup` | `{album_ids, opener?, closer?}` | Save the open session's lineup: up to 100 distinct Library albums in order. Leave out both pins to keep the stored ones (dropped when their album leaves); a pin outside the order, or one album as both, answers 422 `invalid_slots`. 409 `finalized` once finalized; Refine applies through it. |
-| POST | `/spin-session/generate` | | Fill the lineup from Tune with the rules, keeping albums already on it. With guidance or a brief and a model key, one Maestro request plans it in play order and may add albums from outside the Library (confirmed on MusicBrainz, linked to Spotify); otherwise no model call |
+| POST | `/spin-session/generate` | | Fill the lineup from Tune within its limits, keeping albums already on it. With guidance or a brief and a model key, one Maestro request plans it in play order and may add albums from outside the Library (confirmed on MusicBrainz, linked to Spotify); otherwise no model call |
 | PUT | `/spin-session/finalize` | `{final}` | Lock the lineup for Send (`true`) or reopen it (`false`) |
 | POST | `/spin-session/entries` | `{album_id}` | Add to the open session, with the engine's lane and reason |
 | DELETE | `/spin-session/entries/{album_id}` | | Remove from the open session |
@@ -49,7 +49,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out |
 | DELETE | `/albums/{album_id}/kick` | | Bring a kicked album back |
 | DELETE | `/albums/{album_id}/links/{service}` | | Remove a service link |
-| PUT | `/rules` | every key of `rules` | Replace the rules (422 `invalid_rules` if minimum ≥ maximum) |
+| PUT | `/rules` | every key of `rules` | Replace Tune's limits alone (422 `invalid_rules` if minimum ≥ maximum) |
 | PUT | `/playlist-names` | `{session}` | The name template for sent playlists; it needs a date token such as `YYYY` or `DD` (422 otherwise). Older `weekly` and `daily` templates are kept for library sync. The desk returns them as `playlist_names` |
 | PUT | `/public-profile` | `{on, handle, name, sections}` | The public profile at `/p/{handle}`. `sections` is any of `session`, `five_stars`, `most_played`; `on` needs a `handle` of 2 to 30 lowercase letters, digits or hyphens (422 otherwise), and another Workspace's handle answers 409 `handle_taken`. The desk returns it as `public_profile` |
 | DELETE | `/picks/{album_id}` | | Remove a Pick |
@@ -120,7 +120,7 @@ Under `/api/workspaces/{workspace_id}/maestro`, browser sessions only. A turn wi
 | GET | `/usage` | Spend this month and the key's limit |
 | GET, DELETE | `/conversation` | The current conversation (kept 30 days), or clear it |
 | POST | `/messages` | `{text}`: a streamed turn (SSE events `delta`, `tool`, `proposal`, `memory`, `done`, `error`) |
-| POST | `/proposals/{id}/apply`, `/proposals/{id}/dismiss` | Apply a Proposal (returns the desk) or dismiss it |
+| POST | `/proposals/{id}/apply`, `/proposals/{id}/dismiss`, `/proposals/{id}/undo` | Apply a Proposal (returns the desk) or dismiss it. Undo puts back what an applied Tune change set, unless the owner changed that part since, and proposes it again (returns the desk; 409 for anything else) |
 | POST | `/memories/{id}/keep`, `/memories/{id}/dismiss` | Keep or dismiss a Memory |
 | GET | `/prep` | `{sheet, run, prep_hour}`: the latest Monday Prep (`state` preparing, ready or failed; `note`, `picks` with their Proposal state, `new_releases`, `favourites`, `anniversaries`, `cost_usd`, `error`) and its job run |
 | POST | `/prep` | Prepare this week now (202); replaces this week's Prep. Drafted Picks are pending Proposals |

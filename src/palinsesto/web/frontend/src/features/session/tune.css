@@ -85,6 +85,10 @@
   padding-top: 18px;
   font-weight: 750;
 }
+.controls h3.guide-heading {
+  font-size: 16px;
+  margin: 20px 0 12px;
+}
 .guide-heading a {
   font-weight: 600;
   color: var(--accent);
@@ -137,6 +141,18 @@
   .slider input {
     height: 32px;
     margin: 0;
+  }
+  .controls .limits {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .controls .limits .field.check {
+    grid-column: auto;
+    min-height: 44px;
+  }
+  .controls .limits input[type="number"] {
+    height: 44px;
+    font-size: 16px;
   }
   .controls textarea {
     font-size: 16px;

@@ -136,6 +136,12 @@ async def apply(workspace_id: UUID, proposal_id: UUID, request: Request, token: 
     )
 
 
+@router.post(prefix + "/proposals/{proposal_id}/undo")
+async def undo(workspace_id: UUID, proposal_id: UUID, request: Request, token: Token):
+    """Undo an applied Tune proposal; returns the new desk."""
+    return await maestro.undo(sessions_of(request), token, workspace_id, proposal_id)
+
+
 @router.post(prefix + "/proposals/{proposal_id}/dismiss")
 async def dismiss(
     workspace_id: UUID, proposal_id: UUID, session: Session, token: Token

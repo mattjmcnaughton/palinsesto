@@ -100,7 +100,7 @@ export function Stats({ desk }: { desk: Desk }) {
       </div>
 
       <h3>
-        Rules<span>sessions met</span>
+        Limits<span>sessions met</span>
       </h3>
       {b.rules.map((p) => (
         <div key={p.id} className="ra stats-rule">

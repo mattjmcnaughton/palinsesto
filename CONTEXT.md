@@ -9,7 +9,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | Term | Meaning | Avoid |
 | --- | --- | --- |
 | User | A signed-in identity (Auth0 issuer and subject). An operator provisions each User and its Workspace (`palinsesto.bootstrap`); sign-in never creates one. | |
-| Workspace | The single-owner boundary for everything musical: the Library, sessions, rules, the service connection and its background jobs. `workspace.owner_id` is its only member for now. | |
+| Workspace | The single-owner boundary for everything musical: the Library, sessions, Tune, the service connection and its background jobs. `workspace.owner_id` is its only member for now. | |
 | Owner | The User a Workspace belongs to. Only the owner changes anything; agents propose. | listener, programmer |
 
 ### Library
@@ -31,8 +31,8 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | Entry | An album in a session's lineup, with its lane, reason, and later its stars or Missed and a note. | log entry |
 | Played | An album has been played once it was in a session that closed, unless the owner marked it Missed there. Nothing measures listening. | aired, logged, on the log |
 | Generate, Refine, Finalize, Send | The four steps of a session, in order. | auto-fill, burn, mixtape |
-| Tune | The sliders (discovery, release date, genre variety, album length, track length, target length) and the guidance text that steer Generate and the Maestro. | mix settings, mix controls, faders |
-| Generate | Fill the open session's lineup from Tune within the rules, keeping albums already in it and skipping albums played in the 6 days before, kicked out or by a blocked artist. When the owner wrote guidance or a brief and has a model key, the Maestro plans the lineup in play order to follow them, such as the album that starts the day, and pins that album as the opener; a genre or style the Library lacks comes in as real albums it names, each confirmed on MusicBrainz, which adds it to the Library and the lineup; its Spotify link follows when Spotify answers, by the next library sync or Send at the latest. Otherwise no model call. | auto-fill, surprise me |
+| Tune | The owner's standing setup for every session, in one dialog on the Session screen, in three parts. The **sliders** (discovery, release date, genre variety, album length, track length, target length) steer what Generate and the Maestro pick. The **limits** are what each lineup must meet. The **guidance** is the owner's standing instructions to every agent, Markdown they can download as AGENTS.md. An agent changes Tune only by proposing a Tune change; the owner applies it in the chat and can undo it. | mix settings, mix controls, faders, Rules (on screen) |
+| Generate | Fill the open session's lineup from Tune within its limits, keeping albums already in it and skipping albums played in the 6 days before, kicked out or by a blocked artist. When the owner wrote guidance or a brief and has a model key, the Maestro plans the lineup in play order to follow them, such as the album that starts the day, and pins that album as the opener; a genre or style the Library lacks comes in as real albums it names, each confirmed on MusicBrainz, which adds it to the Library and the lineup; its Spotify link follows when Spotify answers, by the next library sync or Send at the latest. Otherwise no model call. | auto-fill, surprise me |
 | Refine | A conversation with the Maestro about the open session's lineup, beside it in place of the Library panel. The owner says what to change, such as "less jazz, more energy after lunch", or asks why an album is there (each row's Why?); the Maestro answers in a few sentences, revising the lineup when asked and listing each album added, removed or moved with why. It talks in album names and keeps to Tune unless the owner asks otherwise. For a style the Library lacks it names real albums, which are confirmed on MusicBrainz and added to the Library and the revision, linked to Spotify later, as for Generate. The conversation is kept with its session. Nothing changes until the owner applies the revised lineup, and Undo puts it back. It needs a model key. | |
 | Finalize | Lock the lineup for sending. **Reopen** unlocks it to refine again. A finalized lineup refuses edits (409 `finalized`). | burn |
 | Send | Finalize the open session if it isn't yet, and create or replace its private Spotify playlist with every track of each album in order. The session is **sent** while its lineup still matches what was sent; after a change, **Send again** replaces the playlist. A Send that fails partway leaves the session unsent, and the next Send fills the same playlist. | on air, update the playlist |
@@ -40,8 +40,8 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | Playlist name | What Send calls a playlist, from the owner's one template: free text with date tokens such as `YYYY-MM-DD-mix`, dated by the session's day. Sending again renames it. Send records the name it gave; a session is called by that name once sent, and by the name Send would give it before (or when it was sent before names were recorded). Library sync skips Palinsesto's own playlists by their recorded IDs, and any playlist whose name fits a template. | |
 | Start next session | Close the open session into History and open the next one, dated by the next day of the New session schedule (today without one). | |
 | Brief | One line of mood the owner writes for a session, such as "long drives, nothing after 1990". Generate, Sequence and the Maestro read it beside Tune: the guidance describes the owner's taste, a brief the session's mood. It stays with its session; the next session starts blank. | |
-| Rules | The limits each lineup is checked against: minimum and maximum hours, minimum New releases, First plays and five-star albums, the largest genre share, no artist twice, the five-star cooldown and the new release window. | rotation policy, policy |
-| Checks | The rules evaluated against the open session's lineup, each met or not, shown under it. | meter bridge, lamps |
+| Limits | The part of Tune each lineup is checked against: minimum and maximum hours, minimum New releases, First plays and five-star albums, the largest genre share, no artist twice, the five-star cooldown and the new release window. | rotation policy, policy |
+| Checks | The limits evaluated against the open session's lineup, each met or not, shown under it. | meter bridge, lamps |
 | Order | The order a lineup plays in. The **order checks** judge it: no more than two albums of one genre in a row, the opener plays first and the closer plays last. Unsorted never counts toward a run and breaks one. | air order, flow, flow checks |
 | Opener, closer | The album the owner pins to play first, and the one to play last. A pin is dropped when its album leaves the lineup. | |
 | Sequence | Drafts an order with one line of reasoning per step. The Maestro drafts it in one short request, placing albums where the guidance and brief ask, and estimates each album's energy from 1 to 5. Without a model key, or when its draft drops an album or moves a pin, the rules draft it instead. A Feature moves as one unit with its albums in order. Nothing changes until the owner uses the draft. | |
@@ -67,7 +67,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | History | The screen of closed sessions with their stars and notes. It has three parts: To rate, Past sessions and Stats. Its header link counts the albums still to rate. | log book, aircheck, ratings book |
 | To rate | Every album in the sessions closed in the seven days before today, and always the latest closed one, each with five stars, Missed and a note, and the artist's Favourite and Block keys, grouped by session. A session stays there until the owner leaves the screen, so rating its last album doesn't move it. | aircheck |
 | Past sessions | Every other closed session, newest first, each opening to its albums with their stars and notes. | log book |
-| Stats | The report on the 12 weeks before the open session, Missed albums aside: how many rated First plays got four or five stars, stars by lane, how many closed sessions met each rule, what is wearing out (an artist played 3 or more times whose latest stars fell below earlier ones; a genre whose share of four and five stars fell 20 points or more between the two halves), and five-star albums due back within 4 weeks. Beside it, **Artists** lists the favourite and blocked artists. The Maestro reads Stats through `read_taste`. | ratings book, standing |
+| Stats | The report on the 12 weeks before the open session, Missed albums aside: how many rated First plays got four or five stars, stars by lane, how many closed sessions met each limit, what is wearing out (an artist played 3 or more times whose latest stars fell below earlier ones; a genre whose share of four and five stars fell 20 points or more between the two halves), and five-star albums due back within 4 weeks. Beside it, **Artists** lists the favourite and blocked artists. The Maestro reads Stats through `read_taste`. | ratings book, standing |
 | Public profile | A page anyone can open at `/p/<address>`, off until the owner turns it on in Settings. It shows only the sections the owner picks: **Latest session** (the last sent session's albums, day, length and clock), **Five stars** (albums given five stars in the last 8 weeks) and **Most played** (genres and artists by albums played over 4 weeks, 12 weeks or all time, Missed aside), with album covers. Notes, briefs, reasons, lanes, other stars, marks, kicked albums, the open session, Proposals and service links never appear on it. It is a copy written while Palinsesto is already busy, so visitors never wake the database. | public page, share page |
 
 ### Maestro
@@ -75,7 +75,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | Term | Meaning | Avoid |
 | --- | --- | --- |
 | Maestro | The built-in agent beside every screen, the owner's album companion. It reads the session, the Library, History, MusicBrainz and Spotify search, and writes Proposals and Memories. It never changes anything itself. | Producer |
-| Proposal | A change written by the Maestro, an outside agent or Trails: a Pick (a Library album or a Spotify ref, with a reason), a Feature, or a genre for an album. It is **proposed** until the owner applies or dismisses it in the browser; proposed Picks also wait under "Proposed" in the Picks lane. | drafted Pick, waiting for you, pending (on screen) |
+| Proposal | A change written by the Maestro, an outside agent or Trails: a Pick (a Library album or a Spotify ref, with a reason), a Feature, a genre for an album, or a Tune change (sliders, limits or guidance). It is **proposed** until the owner applies or dismisses it in the browser, and an applied Tune change can be undone; proposed Picks also wait under "Proposed" in the Picks lane. | drafted Pick, waiting for you, pending (on screen) |
 | Pick | An album the owner approved from a Proposal. It sits in the Picks lane, ahead of the engine's lane for that album, until the album is played in a session closed on or after the pick day. | |
 | Feature | A named block of two or three albums in a lineup that play together, with a theme: a label, a year, a city, a record producer. Its albums carry the same title and stay next to each other whenever the lineup is reordered or sequenced; taking it down to one album ends the Feature. It arrives as a Proposal and joins the lineup when the owner applies it. | |
 | Trail | A path from an album whose latest rating is five stars to another album through one fact: the same **label** within a year either side, a **player** on it leading their own album, a **similar** artist from ListenBrainz, or another Library album from the same **year** and genre. | |
@@ -103,7 +103,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 
 One session from start to finish, in these words. The albums and artists are synthetic.
 
-> The owner opens the **Session** screen and presses **Generate**. The **lineup** fills from **Tune** within the **rules**: *Harbour Lights* comes in on the **New releases** lane and *Paper Harbour* on **Five stars**, with the **reason** "Five stars on Mon 19 Oct. Last played 7 weeks ago." The **checks** under the lineup show one rule not met, so the owner adds an album from the **Library** panel and **kicks out** another for a month. In **Refine** the owner asks the **Maestro** for less jazz and uses the revised lineup, then presses **Sequence** to draft the **order**, pins an **opener**, **Finalizes** and **Sends**. Spotify now holds a private **playlist**, and the session is **sent**.
+> The owner opens the **Session** screen and presses **Generate**. The **lineup** fills from **Tune** within its **limits**: *Harbour Lights* comes in on the **New releases** lane and *Paper Harbour* on **Five stars**, with the **reason** "Five stars on Mon 19 Oct. Last played 7 weeks ago." The **checks** under the lineup show one rule not met, so the owner adds an album from the **Library** panel and **kicks out** another for a month. In **Refine** the owner asks the **Maestro** for less jazz and uses the revised lineup, then presses **Sequence** to draft the **order**, pins an **opener**, **Finalizes** and **Sends**. Spotify now holds a private **playlist**, and the session is **sent**.
 >
 > **Start next session** closes it. Its albums are now **played** and wait under **To rate** in **History**. The owner gives *Harbour Lights* **five stars**, marks one album **Missed** and **blocks** another album's artist. **Stats** counts the stars; the missed album goes **Up next**, after the cooldown *Harbour Lights* returns on the Five stars lane, and no lane offers the blocked artist again. The owner then follows **Trails** from five-star albums, which leaves a **proposed** **Pick** under the Picks lane to apply or dismiss.
 
@@ -114,12 +114,14 @@ The same word names a thing in every layer. Where a layer differs, this is why:
 | Session | Its playlist name, such as "2026-12-16-weekly"; the Session screen | `spin_sessions`, `/spin-session/…` | `SpinSession`, `features/session/` | `read_session` |
 | Lineup | Lineup | `PUT /spin-session/lineup`, `entries` | `entries` on a `SpinSession` | `lineup` in `read_session` |
 | Library | Library | `albums`, `artists`, `in_library` | `models/library.py`, `features/library/` | `search_library` |
-| Rules | Settings, Rules | `rules`, `PUT /rules`, `checks` | `Rules` in `domains/candidates.py` | |
+| Limits | Tune, Limits | `rules` in the desk and in `PUT /tune`, `PUT /rules`, `checks` | `Rules` in `domains/candidates.py` | limits in `read_taste`'s `tune`; `propose_tune` |
 | Order | Order | `order_checks`, `POST /sequence` | `domains/order.py`, `Order.tsx` | |
-| Tune | Tune | `tune`, `PUT /tune` | `Tune.tsx`, `tune_of` | `tune` and `guidance` in `read_taste` |
+| Tune | Tune | `tune` and `rules`, `PUT /tune` | `Tune.tsx`, `tune_of`, `standing_tune` | `tune` and `guidance` in `read_taste`; `propose_tune` |
 | History | History: To rate, Past sessions, Stats | closed `spin_sessions`, `stats` | `features/history/`, `domains/stats.py` | `read_history`, `history` and `stats` in `read_taste` |
 | Stars, Missed | 1 to 5 stars, Missed | `stars`, `missed` on an entry | `FIVE_STARS`, `Entry.stars` | `stars`, `missed` in `read_history`; `five_star_albums` in `read_taste` |
 | Favourite, Blocked | Heart and block keys by an artist | `mark` on an artist, `PUT /artists/{id}/mark` | `MARKS`, `Desk.marks` | `favourite_artists`, `blocked_artists` in `read_taste` |
+
+The limits are `rules` in the API and the code, which named them before they joined Tune; no screen says Rules.
 
 "Session" is `spin_session` in the API and the code because a bare "session" there is the browser sign-in or the database handle.
 
@@ -130,14 +132,14 @@ These names are in the database and stay, so no data moves. Code translates them
 | Stored | Means |
 | --- | --- |
 | Table `spin_session`, paths `/spin-session…` | Session |
-| Column `workspace.policy`, with keys `min_currents`, `min_gold`, `gold_cooldown_weeks`, `current_window_days` | Rules (`min_new_releases`, `min_favourites`, `favourite_cooldown_weeks`, `new_release_window_days`) |
+| Column `workspace.policy`, with keys `min_currents`, `min_gold`, `gold_cooldown_weeks`, `current_window_days` | Limits (`min_new_releases`, `min_favourites`, `favourite_cooldown_weeks`, `new_release_window_days`) |
 | Column `workspace.mix_settings` | Tune |
 | Table `prep_sheet`, job kind `prep_sheet` | Prep |
 | Schedule kind `daily_mix`, job kind `scheduled_mix` | New session schedule |
 | Discovery state `passed` | Not for me on Discover |
 | Proposal state `pending` | Proposed |
 | Lane values `favourite`, `kept_artist` | Five stars, Favourite artists |
-| Rules keys `min_favourites`, `favourite_cooldown_weeks` | Minimum five-star albums, five-star cooldown |
+| Rules keys `min_favourites`, `favourite_cooldown_weeks` | Minimum five-star albums, five-star cooldown; agents name them `min_five_star_albums` and `five_star_cooldown_weeks` |
 | Tables `producer_conversation`, `producer_message`; role and proposal interface value `producer` (also in the API); error code `producer_unavailable`; settings `PRODUCER_MODEL`, `PRODUCER_WEB_TOOLS`, `PRODUCER_DAILY_MESSAGES`, `PRODUCER_REPLY_TIMEOUT` | Maestro |
 | Column `spin_entry.verdict` (`favourite`, `keep`, `neutral`, `not_for_me`) | A rating from before stars, read as 5, 4, 3 or 1 stars and as the artist's mark; cleared when the album is rated again |
 

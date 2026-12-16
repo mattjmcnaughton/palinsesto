@@ -266,6 +266,47 @@ export const conversation: Message[] = [
   },
 ];
 
+/** A wish to keep for every session: the Maestro proposes a Tune change. */
+export const tuneConversation: Message[] = [
+  {
+    role: "owner",
+    content: "Remember I always want a worship opener, and keep sessions under six hours.",
+    cards: [],
+  },
+  {
+    role: "producer",
+    content: "I drafted that as a Tune change. Apply it and every session starts that way.",
+    cards: [
+      {
+        kind: "proposal",
+        id: "7f0c2a52-0000-4000-8000-0000000000t1",
+        tool: "propose_tune",
+        state: "pending",
+        interface: "producer",
+        error: null,
+        created_at: "2026-12-16T09:00:00+00:00",
+        album_id: null,
+        spotify_ref: null,
+        title: "Tune",
+        artists: [],
+        year: null,
+        genre: null,
+        image_url: null,
+        reason: "A worship opener, and shorter sessions",
+        changes: [
+          { key: "max_hours", from: 8, to: 6 },
+          { key: "discovery", from: 50, to: 30 },
+          {
+            key: "guidance",
+            from: "# Workdays\n- Start with an instrumental album.",
+            to: "# Workdays\n- Start with an instrumental album.\n- Open every session with a worship album.",
+          },
+        ],
+      },
+    ],
+  },
+];
+
 const API_KEYS = [
   {
     id: "7f0c2a52-0000-4000-8000-0000000000k1",

@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { App } from "../../routes/__root";
 import { expect, userEvent, within } from "storybook/test";
+import { App } from "../../routes/__root";
 import { variants, withQueries } from "../mocks/DeskDecorator";
 import {
   conversation,
+  maestro,
   mockApi,
   prepReady,
-  maestro,
+  tuneConversation,
   withLineup,
   withOpenSession,
 } from "../mocks/api";
@@ -51,6 +52,24 @@ export const AddedToPicksPhone: Story = {
     await expect(await canvas.findByText(/is in Picks\./)).toBeInTheDocument();
   },
 };
+/** A standing wish drafted as a Tune change, applied, then Undo offered. */
+export const TuneChange: Story = {
+  parameters: { msw: mockApi({ conversation: tuneConversation }) },
+  play: open,
+};
+const tune = variants(TuneChange);
+export const TuneChangeDark: Story = tune.dark;
+export const TuneChangePhone: Story = tune.phone;
+export const TuneChangeApplied: Story = {
+  ...TuneChange,
+  play: async (context) => {
+    await open(context);
+    const canvas = within(context.canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Apply" }));
+    await expect(await canvas.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+  },
+};
+
 /** The session's brief at the top, which the Maestro reads each turn. */
 export const WithBrief: Story = {
   parameters: {

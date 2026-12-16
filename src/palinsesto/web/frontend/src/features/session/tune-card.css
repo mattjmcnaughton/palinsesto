@@ -1,0 +1,86 @@
+/* A Tune change an agent proposed, in the Maestro pane or in Refine. */
+.tune-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.tune-card[data-state="dismissed"] {
+  border-left-color: var(--rule);
+  color: var(--muted);
+}
+.tune-card-h,
+.tune-card li:not(.guidance),
+.tune-card-acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.tune-card-h span,
+.tune-card p,
+.tune-card-acts > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tune-card p {
+  margin: 0;
+}
+.tune-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tune-card li strong {
+  color: var(--accent);
+}
+.tune-card .guidance {
+  display: grid;
+  gap: 4px;
+}
+.tune-card q {
+  quotes: none;
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--well);
+  border-radius: 8px;
+  font: 13px / 1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+.tune-card q[data-change="removed"] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.tune-card q b {
+  color: var(--accent);
+}
+.tune-card-acts {
+  justify-content: flex-start;
+}
+/* The Maestro drawer resets its buttons; the card keeps the shared .btn. */
+.tune-card .tune-card-acts .btn {
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 650;
+}
+.tune-card .tune-card-acts .btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+@media (pointer: coarse) {
+  .tune-card .tune-card-acts .btn {
+    min-height: 44px;
+  }
+}

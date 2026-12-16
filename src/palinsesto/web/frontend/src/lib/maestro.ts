@@ -3,7 +3,7 @@ import { ApiError, csrfToken } from "./api";
 
 export interface Proposal {
   id: string;
-  tool: "propose_pick" | "propose_feature" | "propose_genre";
+  tool: "propose_pick" | "propose_feature" | "propose_genre" | "propose_tune";
   state: "pending" | "applied" | "dismissed";
   interface: "producer" | "mcp" | "api" | "trails";
   error: string | null;
@@ -20,6 +20,13 @@ export interface Proposal {
   trail?: "label" | "player" | "similar" | "year" | null;
   /** A Feature's albums; its `title` is the Feature's name. */
   albums?: FeatureAlbum[] | null;
+  /** A Tune change: each part it sets, from and to. */
+  changes?: TuneChange[] | null;
+}
+export interface TuneChange {
+  key: string;
+  from: string | number | boolean;
+  to: string | number | boolean;
 }
 export interface FeatureAlbum {
   album_id: string | null;
@@ -70,6 +77,7 @@ export const TOOL_LABELS: Record<string, string> = {
   propose_pick: "Proposing a Pick",
   propose_feature: "Proposing a Feature",
   propose_genre: "Proposing a genre",
+  propose_tune: "Proposing a Tune change",
   propose_memory: "Proposing a memory",
 };
 

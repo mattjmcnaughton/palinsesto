@@ -15,6 +15,7 @@ import {
 } from "../../lib/maestro";
 import { useStore } from "../../lib/store";
 import { SessionBrief } from "../session/SessionBrief";
+import { TuneCard } from "../session/TuneCard";
 import { Markdown } from "./Markdown";
 import "./maestro.css";
 
@@ -266,7 +267,15 @@ function useSettle(base: string) {
   };
 }
 
-function ProposalCard({ proposal: p, base }: { proposal: Proposal; base: string }) {
+function ProposalCard({ proposal, base }: { proposal: Proposal; base: string }) {
+  return proposal.tool === "propose_tune" ? (
+    <TuneCard proposal={proposal} />
+  ) : (
+    <AlbumCard proposal={proposal} base={base} />
+  );
+}
+
+function AlbumCard({ proposal: p, base }: { proposal: Proposal; base: string }) {
   const { apply, post } = useSettle(base);
   const [state, setState] = useState(p.state);
   const [busy, setBusy] = useState(false);

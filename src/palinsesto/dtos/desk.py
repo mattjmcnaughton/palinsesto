@@ -69,6 +69,18 @@ class RefineInput(BaseModel):
         return value
 
 
+class RulesInput(BaseModel):
+    min_hours: int = Field(ge=1, le=12)
+    max_hours: int = Field(ge=2, le=16)
+    min_new_releases: int = Field(ge=0, le=10)
+    min_first_plays: int = Field(ge=0, le=10)
+    min_favourites: int = Field(ge=0, le=10)
+    max_genre_share: float = Field(ge=0.1, le=1)
+    no_repeat_artist: bool
+    favourite_cooldown_weeks: int = Field(ge=1, le=52)
+    new_release_window_days: int = Field(ge=7, le=90)
+
+
 class TuneInput(BaseModel):
     guidance: str = Field(max_length=8000)
     discovery: int = Field(ge=0, le=100)
@@ -77,6 +89,8 @@ class TuneInput(BaseModel):
     album_length: int = Field(ge=0, le=100)
     track_length: int = Field(ge=0, le=100)
     hours: int = Field(ge=1, le=12)
+    # Tune's limits; left out, they stay as they are.
+    rules: RulesInput | None = None
 
 
 class PlaylistNamesInput(BaseModel):
@@ -175,18 +189,6 @@ class AlbumInput(BaseModel):
 class KickInput(BaseModel):
     # How long the album stays kicked out; None is for good.
     weeks: int | None = Field(default=None, ge=1, le=104)
-
-
-class RulesInput(BaseModel):
-    min_hours: int = Field(ge=1, le=12)
-    max_hours: int = Field(ge=2, le=16)
-    min_new_releases: int = Field(ge=0, le=10)
-    min_first_plays: int = Field(ge=0, le=10)
-    min_favourites: int = Field(ge=0, le=10)
-    max_genre_share: float = Field(ge=0.1, le=1)
-    no_repeat_artist: bool
-    favourite_cooldown_weeks: int = Field(ge=1, le=52)
-    new_release_window_days: int = Field(ge=7, le=90)
 
 
 class CredentialsInput(BaseModel):

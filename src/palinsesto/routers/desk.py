@@ -51,8 +51,10 @@ async def read_jobs(workspace_id: UUID, session: Session, token: Token):
 
 @router.put("/tune")
 async def tune(workspace_id: UUID, body: TuneInput, session: Session, token: Token):
+    settings = body.model_dump(exclude={"rules"})
+    rules = None if body.rules is None else Rules(**body.rules.model_dump())
     return await desk.write(
-        session, token, workspace_id, desk.save_tune(body.model_dump())
+        session, token, workspace_id, desk.save_tune(settings, rules)
     )
 
 

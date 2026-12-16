@@ -23,7 +23,13 @@ from palinsesto.services.access import (
 )
 from palinsesto.services.desk import proposal_view
 from palinsesto.services.openrouter import provider_label
-from palinsesto.services.tools import FeatureInput, GenreInput, PickInput
+from palinsesto.services.tools import (
+    FeatureInput,
+    GenreInput,
+    PickInput,
+    TuneChange,
+    tune_display,
+)
 
 # Conversations are kept this long after their last turn.
 RETENTION_DAYS = 30
@@ -165,6 +171,8 @@ async def apply(
     elif row["tool"] == "propose_genre":
         genre = GenreInput.model_validate(row["input"])
         apply_change = desk.album_genre(genre.album_id, genre.genre)
+    elif row["tool"] == "propose_tune":
+        apply_change = _apply_tune(TuneChange.model_validate(row["input"]), row)
     else:
         raise RejectionError("unknown_tool", "This proposal can't be applied.", 422)
 
@@ -172,6 +180,58 @@ async def apply(
         pending = await _pending(session, workspace["id"], proposal_uuid)
         await apply_change(session, workspace)
         await _settle(session, pending, "applied")
+
+    async with sessions() as session:
+        return await desk.write(session, actor, workspace_uuid, change)
+
+
+def _apply_tune(change: TuneChange, row):
+    """Set Tune as proposed, read against Tune as it is now, and keep on the
+    card what it set, so Undo can put it back."""
+
+    async def apply_change(session, workspace):
+        current = await desk.standing_tune(session, workspace["id"])
+        shown = tune_display(current, change)
+        await desk.save_standing_tune(
+            session,
+            workspace["id"],
+            {**current, **{c["key"]: c["to"] for c in shown["changes"]}},
+        )
+        await session.execute(
+            update(proposals)
+            .where(proposals.c.id == row["id"])
+            .values(display={**row["display"], "changes": shown["changes"]})
+        )
+
+    return apply_change
+
+
+async def undo(sessions, actor, workspace_uuid: UUID, proposal_uuid: UUID) -> dict:
+    """Undo an applied Tune proposal: each part it set goes back, unless the
+    owner changed that part since. The proposal is proposed again."""
+    browser_only(actor)
+
+    async def change(session, workspace):
+        row = await repo.proposal(session, workspace["id"], proposal_uuid, lock=True)
+        if row is None:
+            raise RejectionError("proposal_not_found", "No such proposal.", 404)
+        if row["tool"] != "propose_tune" or row["state"] != "applied":
+            raise RejectionError("proposal_closed", "That can't be undone.", 409)
+        current = await desk.standing_tune(session, workspace["id"])
+        restored = {
+            c["key"]: c["from"]
+            for c in row["display"].get("changes", [])
+            if current.get(c["key"]) == c["to"]
+        }
+        if restored:
+            await desk.save_standing_tune(
+                session, workspace["id"], {**current, **restored}
+            )
+        await session.execute(
+            update(proposals)
+            .where(proposals.c.id == row["id"])
+            .values(state="pending", resolved_at=None)
+        )
 
     async with sessions() as session:
         return await desk.write(session, actor, workspace_uuid, change)

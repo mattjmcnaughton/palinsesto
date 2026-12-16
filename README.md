@@ -10,7 +10,7 @@ Albums and artists are Palinsesto's own, kept in your Library. Spotify supplies 
 
 ## What it does
 
-- **Session** takes one lineup through four steps. **Generate** fills it from Tune within your rules, each album with a reason built from your own history. **Refine** changes it in conversation with the Maestro. **Finalize** locks it. **Send** makes a private Spotify playlist with every track of each album in order.
+- **Session** takes one lineup through four steps. **Generate** fills it from Tune within its limits, each album with a reason built from your own history. **Refine** changes it in conversation with the Maestro. **Finalize** locks it. **Send** makes a private Spotify playlist with every track of each album in order.
 - **Lanes** say why an album is offered: **New releases**, **First plays** (artists you've never played), **Five stars** (back after a cooldown), **Favourite artists** and **Picks** (albums you approved from a proposal).
 - **History** keeps every closed session. Give each album 1 to 5 stars or mark it Missed (it comes back in the next session), and favourite or block its artist; Stats shows how the last twelve weeks went.
 - **Library** is your own albums and artists. Each album page shows the services it's linked to.

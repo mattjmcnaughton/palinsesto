@@ -45,6 +45,21 @@ export const GeneratedPhone: Story = {
   },
 };
 
+/** Tune open: the sliders, the limits each lineup must meet, and the guidance. */
+export const TuneOpen: Story = {
+  ...Lineup,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [tune] = await canvas.findAllByRole("button", { name: "Tune" });
+    await userEvent.click(tune);
+    await expect(await canvas.findByRole("heading", { name: "Limits" })).toBeVisible();
+  },
+};
+const tuneOpen = variants(TuneOpen);
+export const TuneOpenDark: Story = tuneOpen.dark;
+export const TuneOpenPhone: Story = tuneOpen.phone;
+export const TuneOpenPhoneDark: Story = tuneOpen.phoneDark;
+
 /** The open session before Generate: Tune and Generate, or albums from the Library. */
 export const Empty: Story = {
   parameters: { msw: mockApi({ desk: withOpenSession((s) => ({ ...s, entries: [] })) }) },

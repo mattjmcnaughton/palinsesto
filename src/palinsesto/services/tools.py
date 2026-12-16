@@ -203,14 +203,14 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
 
 
 async def read_taste(context: ToolContext, _: NoInput) -> dict:
-    """The owner's guidance and Tune settings, approved memories, and facts
-    from the history."""
+    """The owner's Tune (sliders, limits and guidance), approved memories,
+    and facts from the history."""
     data = await _desk(context)
     async with context.sessions() as session, session.begin():
         workspace = await owned_workspace(
             session, context.actor, context.workspace_uuid
         )
-        tuned = await tune(session, workspace["id"])
+        tuned = await desk.standing_tune(session, workspace["id"])
         kept = await repo.memories_of(session, context.actor.user_id, ("kept",))
     genres: Counter[str] = Counter()
     closed = [w for w in data["spin_sessions"] if w["closed"]]
@@ -668,6 +668,111 @@ class GenreInput(ToolInput):
     )
 
 
+# Every part of Tune a change can set, in the order the Tune screen shows them.
+TUNE_KEYS = (*desk.SLIDERS, *desk.LIMITS, "guidance")
+GUIDANCE_LIMIT = 8000
+
+
+def _number(low: int, high: int, text: str):
+    return Field(default=None, ge=low, le=high, description=text)
+
+
+class TuneChange(ToolInput):
+    """A change to Tune: sliders, limits and the guidance. Fields left out stay."""
+
+    discovery: int | None = _number(0, 100, "0 familiar, 100 experimental; 50 even.")
+    era: int | None = _number(0, 100, "Release date: 0 older, 100 newer.")
+    variety: int | None = _number(0, 100, "Genre variety: 0 focused, 100 eclectic.")
+    album_length: int | None = _number(0, 100, "0 short albums, 100 long.")
+    track_length: int | None = _number(0, 100, "Track length: 0 short, 100 long.")
+    hours: int | None = _number(1, 12, "Target length of a session, in hours.")
+    min_hours: int | None = _number(1, 12, "Limit: shortest session, in hours.")
+    max_hours: int | None = _number(2, 16, "Limit: longest session, in hours.")
+    min_new_releases: int | None = _number(0, 10, "Limit: New releases each session.")
+    min_first_plays: int | None = _number(0, 10, "Limit: First plays each session.")
+    min_five_star_albums: int | None = _number(
+        0, 10, "Limit: five-star albums each session."
+    )
+    max_genre_share: int | None = _number(
+        10, 100, "Limit: largest genre share, percent of the session."
+    )
+    no_repeat_artist: bool | None = Field(
+        default=None, description="Limit: no artist twice in one session."
+    )
+    five_star_cooldown_weeks: int | None = _number(
+        1, 52, "Limit: weeks before a five-star album comes back."
+    )
+    new_release_window_days: int | None = _number(
+        7, 90, "Limit: days a release stays new."
+    )
+    guidance: str | None = Field(
+        default=None,
+        max_length=GUIDANCE_LIMIT,
+        description=(
+            "The whole new guidance, replacing it. Only to reword or remove a "
+            "line; keep every line the owner did not ask to change."
+        ),
+    )
+    add_to_guidance: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=300,
+        description=(
+            "One line added to the end of the guidance, such as "
+            '"- Open every session with a worship album."'
+        ),
+    )
+    reason: str = Field(
+        min_length=3,
+        max_length=200,
+        description="What the owner asked for, in a few words.",
+    )
+
+    @model_validator(mode="after")
+    def something(self):
+        if self.guidance is not None and self.add_to_guidance is not None:
+            raise ValueError("Give guidance or add_to_guidance, not both.")
+        if all(getattr(self, k) is None for k in (*TUNE_KEYS, "add_to_guidance")):
+            raise ValueError("Change at least one setting or the guidance.")
+        return self
+
+
+def tuned(current: dict, change: TuneChange) -> dict:
+    """Tune (desk.standing_tune) after the change: what it sets, and the
+    guidance replaced or with one more line."""
+    after = {**current}
+    for key in TUNE_KEYS:
+        if (value := getattr(change, key)) is not None:
+            after[key] = value.strip() if key == "guidance" else value
+    if change.add_to_guidance is not None:
+        line = change.add_to_guidance.strip()
+        before = current["guidance"].rstrip()
+        after["guidance"] = f"{before}\n{line}" if before else line
+    if len(after["guidance"]) > GUIDANCE_LIMIT:
+        raise RejectionError(
+            "guidance_too_long", "The guidance would be too long.", 422
+        )
+    if after["min_hours"] >= after["max_hours"]:
+        raise RejectionError(
+            "invalid_rules", "The minimum must be shorter than the maximum.", 422
+        )
+    return after
+
+
+def tune_display(current: dict, change: TuneChange) -> dict:
+    """What a Tune card shows: each part it changes, from and to.
+    RejectionError when it changes nothing."""
+    after = tuned(current, change)
+    changes = [
+        {"key": k, "from": current[k], "to": after[k]}
+        for k in TUNE_KEYS
+        if after[k] != current[k]
+    ]
+    if not changes:
+        raise RejectionError("tune_unchanged", "Tune is already set that way.", 409)
+    return {"title": "Tune", "artists": [], "reason": change.reason, "changes": changes}
+
+
 class MemoryInput(ToolInput):
     text: str = Field(
         min_length=3,
@@ -829,6 +934,44 @@ async def propose_genre(context: ToolContext, args: GenreInput) -> dict:
     return await _store(context, "propose_genre", args, display)
 
 
+async def propose_tune(context: ToolContext, args: TuneChange) -> dict:
+    async with context.sessions() as session, session.begin():
+        workspace = await owned_workspace(
+            session, context.actor, context.workspace_uuid
+        )
+        current = await desk.standing_tune(session, workspace["id"])
+        display = tune_display(current, args)
+    result = await _store(context, "propose_tune", args, display)
+    return {**result, "changes": display["changes"]}
+
+
+async def draft_tune(session, workspace_id: int, user_id: int, change: TuneChange):
+    """Store a Tune proposal from the Maestro in Refine, inside the caller's
+    transaction; None when it would change nothing or too many wait."""
+    try:
+        display = tune_display(await desk.standing_tune(session, workspace_id), change)
+        await _check_open(session, workspace_id, user_id)
+    except RejectionError:
+        return None
+    return (
+        (
+            await session.execute(
+                insert(proposals)
+                .values(
+                    workspace_id=workspace_id,
+                    interface="producer",
+                    tool="propose_tune",
+                    input=change.model_dump(mode="json"),
+                    display=display,
+                )
+                .returning(proposals)
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+
 async def propose_memory(context: ToolContext, args: MemoryInput) -> dict:
     async with context.sessions() as session, session.begin():
         workspace = await owned_workspace(
@@ -870,7 +1013,8 @@ TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "read_taste",
-        "The owner's guidance and Tune settings, the memories they approved, and "
+        "The owner's Tune (sliders, limits and guidance), the memories they "
+        "approved, and "
         "facts computed from the history: five-star albums, favourite artists, "
         "blocked artists, genre mix, and the 12-week stats (stars by lane, how "
         "often each rule held, artists and genres wearing out, five-star albums "
@@ -959,6 +1103,16 @@ TOOLS: tuple[CatalogTool, ...] = (
         "Propose a genre for an album in the Library. The owner applies it.",
         GenreInput,
         propose_genre,
+        writes=True,
+    ),
+    CatalogTool(
+        "propose_tune",
+        "Propose a change to Tune: its sliders and the guidance, the owner's "
+        "standing instructions for every session. Use add_to_guidance for a new "
+        "standing wish, such as 'from now on open with a worship album'. Set only "
+        "what the owner asked to change. The owner applies it and can undo it.",
+        TuneChange,
+        propose_tune,
         writes=True,
     ),
     CatalogTool(

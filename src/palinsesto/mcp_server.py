@@ -29,12 +29,12 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a \
 playlist. These tools read the open session, the Library and the owner's \
 taste, and propose changes for the person who connected you with an API key.
 
-- read_taste first when picking music: it has the owner's guidance, Tune \
-settings, approved memories, and facts from the history (five-star albums, \
+- read_taste first when picking music: it has the owner's Tune (sliders, \
+limits and guidance), approved memories, and facts from the history (five-star albums, \
 favourite artists and blocked artists).
-- propose_pick, propose_feature, propose_genre and propose_memory change \
-nothing. Each drafts a proposal the owner applies or dismisses in Palinsesto. \
-Say so; never claim you added or remembered anything.
+- propose_pick, propose_feature, propose_genre, propose_tune and \
+propose_memory change nothing. Each drafts a proposal the owner applies \
+or dismisses in Palinsesto. Say so; never claim you added or remembered anything.
 - Every Pick's reason names its source and why it fits, in one sentence.
 - Match albums from a page or list with match_albums (or search_spotify) and \
 pass the album_id or spotify_ref it returns.

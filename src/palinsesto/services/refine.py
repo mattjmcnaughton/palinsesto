@@ -43,10 +43,11 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.spin_sessions import refine_turns, spin_sessions
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
+from palinsesto.repositories import maestro as maestro_repo
 from palinsesto.repositories.jobs import JobRun
 from palinsesto.services import model_keys
 from palinsesto.services.access import RejectionError, owned_workspace
-from palinsesto.services.desk import domain, rules_of
+from palinsesto.services.desk import domain, proposal_view, rules_of
 from palinsesto.services.jobs import Step
 from palinsesto.services.maestro import browser_only
 from palinsesto.services.openrouter import (
@@ -55,6 +56,7 @@ from palinsesto.services.openrouter import (
     model_id,
     resolve_model,
 )
+from palinsesto.services.tools import TuneChange, draft_tune
 
 log = structlog.get_logger(__name__)
 
@@ -101,6 +103,12 @@ add real albums that fit, from what you know or find on the web, by artist \
 and exact album title with an empty ref, at most six. Name only albums you \
 are sure exist and are on Spotify. Never say you checked or confirmed \
 something you didn't.
+
+When they ask to change Tune or say something that should hold for every \
+session, such as "from now on open with a worship album" or "always keep it \
+under six hours", set tune: add_to_guidance for a standing wish, or the \
+setting they name, and a short reason. That only drafts a change they \
+apply; say so. Leave tune null otherwise.
 
 A pinned opener stays first and a pinned closer last unless they ask \
 otherwise. Set opener to true when they say what plays first, and closer to \
@@ -149,6 +157,8 @@ class Slot(BaseModel):
 
 class Revision(BaseModel):
     reply: str = Field(max_length=800)
+    # A standing change to Tune the owner asked for, for every session.
+    tune: TuneChange | None = None
     # Null when the turn only answers and changes nothing.
     lineup: list[Slot] | None = Field(default=None, max_length=MAX_LINEUP)
     removed: list[Note] = Field(default_factory=list)
@@ -469,6 +479,7 @@ async def revise(
         "changes": changes(ids, after, notes),
         "found": found,
         "cost_usd": cost,
+        "tune": answer.tune,
     }
 
 
@@ -500,9 +511,11 @@ def unused_revision(drafts: list[dict], lineup: dict) -> dict | None:
     return None
 
 
-def turn_view(row) -> dict:
+def turn_view(row, cards: dict | None = None) -> dict:
     draft = row["draft"] or {}
+    card = (cards or {}).get(draft.get("proposal_id"))
     return {
+        **({"proposal": card} if card else {}),
         "id": str(row["uuid"]),
         "role": row["role"],
         "text": row["text"],
@@ -590,11 +603,18 @@ class Refine:
                 return {"turns": []}, False
             turns = await self._turns(session, current["id"])
             wake = await self._restart(session, workspace, turns)
-        return self.view(turns), wake
+            return await self.view(session, workspace["id"], turns), wake
 
     @staticmethod
-    def view(turns) -> dict:
-        return {"turns": [turn_view(t) for t in turns]}
+    async def view(session, workspace_id: int, turns) -> dict:
+        """The turns, each with the Tune card it drafted, as it stands now."""
+        cards = {}
+        for t in turns:
+            if found := (t["draft"] or {}).get("proposal_id"):
+                row = await maestro_repo.proposal(session, workspace_id, UUID(found))
+                if row is not None:
+                    cards[found] = proposal_view(row)
+        return {"turns": [turn_view(t, cards) for t in turns]}
 
     async def ask(self, actor, workspace_uuid: UUID, message: str) -> dict:
         """Write the owner's turn and a pending reply, and start the run that
@@ -653,7 +673,8 @@ class Refine:
                 actor.user_id,
                 stale_after=self.config.job_stale_after,
             )
-            return self.view(await self._turns(session, current["id"]))
+            turns = await self._turns(session, current["id"])
+            return await self.view(session, workspace["id"], turns)
 
     async def clear(self, actor, workspace_uuid: UUID) -> dict:
         """Start over: the open session's conversation is deleted."""
@@ -666,7 +687,7 @@ class Refine:
                         refine_turns.c.session_id == current["id"]
                     )
                 )
-        return self.view([])
+        return {"turns": []}
 
     # --- the job ------------------------------------------------------------------
 
@@ -801,6 +822,12 @@ class Refine:
                 for a in found["album_ids"]
                 if a in data["albums"]
             )
+            change = found.pop("tune")
+            if change is not None:
+                async with self.sessions() as session, session.begin():
+                    row = await draft_tune(session, workspace_id, owner, change)
+                if row is not None:
+                    found["proposal_id"] = str(row["uuid"])
             values = {
                 "state": "done",
                 "text": found.pop("reply"),

@@ -210,6 +210,7 @@ def proposal_view(row) -> dict:
                 "reason",
                 "trail",
                 "albums",
+                "changes",
             )
         },
     }
@@ -551,15 +552,73 @@ async def deliver(session, workspace, send) -> int:
     return tracks
 
 
-def save_tune(settings: dict):
+def _check_rules(rules: r.Rules) -> None:
+    if rules.min_hours >= rules.max_hours:
+        raise RejectionError(
+            "invalid_rules", "The minimum must be shorter than the maximum.", 422
+        )
+
+
+def save_tune(settings: dict, rules: r.Rules | None = None):
+    """Save Tune: its sliders and guidance, and its limits when given."""
+
     async def change(session, workspace):
+        values: dict = {"mix_settings": settings}
+        if rules is not None:
+            _check_rules(rules)
+            values["policy"] = stored_rules(rules)
         await session.execute(
-            update(workspaces)
-            .where(workspaces.c.id == workspace["id"])
-            .values(mix_settings=settings)
+            update(workspaces).where(workspaces.c.id == workspace["id"]).values(values)
         )
 
     return change
+
+
+# Tune's limits as agents name them, each to its Rules field; the share is a
+# percent for agents and a fraction in Rules.
+LIMITS = {
+    "min_hours": "min_hours",
+    "max_hours": "max_hours",
+    "min_new_releases": "min_new_releases",
+    "min_first_plays": "min_first_plays",
+    "min_five_star_albums": "min_favourites",
+    "max_genre_share": "max_genre_share",
+    "no_repeat_artist": "no_repeat_artist",
+    "five_star_cooldown_weeks": "favourite_cooldown_weeks",
+    "new_release_window_days": "new_release_window_days",
+}
+SLIDERS = ("discovery", "era", "variety", "album_length", "track_length", "hours")
+
+
+async def standing_tune(session, workspace_id: int) -> dict:
+    """The Workspace's own Tune in one flat dict: sliders, guidance and
+    limits, as agents and Tune cards name them. A session's own sliders, if
+    any, are not in it."""
+    stored, policy = (
+        await session.execute(
+            select(workspaces.c.mix_settings, workspaces.c.policy).where(
+                workspaces.c.id == workspace_id
+            )
+        )
+    ).one()
+    rules = rules_of(policy)
+    flat = dict(repo.tune_of(stored, policy))
+    for name, field in LIMITS.items():
+        flat[name] = getattr(rules, field)
+    flat["max_genre_share"] = round(rules.max_genre_share * 100)
+    return flat
+
+
+async def save_standing_tune(session, workspace_id: int, flat: dict) -> None:
+    """Write a flat Tune from standing_tune back to its two columns."""
+    rules = r.Rules(
+        **{
+            field: flat[name] / 100 if name == "max_genre_share" else flat[name]
+            for name, field in LIMITS.items()
+        }
+    )
+    settings = {k: flat[k] for k in (*SLIDERS, "guidance")}
+    await save_tune(settings, rules)(session, {"id": workspace_id})
 
 
 def save_playlist_names(templates: dict):
@@ -1162,10 +1221,7 @@ def unlink(album_uuid: UUID, service: str):
 
 def set_rules(rules: r.Rules):
     async def change(session, workspace):
-        if rules.min_hours >= rules.max_hours:
-            raise RejectionError(
-                "invalid_rules", "The minimum must be shorter than the maximum.", 422
-            )
+        _check_rules(rules)
         await session.execute(
             update(workspaces)
             .where(workspaces.c.id == workspace["id"])

@@ -2,7 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Ref, useImperativeHandle, useState } from "react";
 import { fetchJson } from "../../lib/api";
 import { type RefineChange, artistNames, fmtHM } from "../../lib/desk";
+import type { Proposal } from "../../lib/maestro";
 import { useStore } from "../../lib/store";
+import { TuneCard } from "./TuneCard";
 import "./refine.css";
 
 const SIGN = { added: "+", removed: "−", moved: "↕" } as const;
@@ -36,6 +38,8 @@ export interface RefineTurn {
   closer?: string | null;
   changes?: RefineChange[];
   seconds?: number;
+  /** A Tune change this reply drafted, as it stands now. */
+  proposal?: Proposal;
 }
 export interface RefineConversation {
   turns: RefineTurn[];
@@ -147,6 +151,7 @@ export function Refine({
                   </ul>
                 </>
               )}
+              {t.proposal && <TuneCard key={t.proposal.state} proposal={t.proposal} />}
             </li>
           ))}
         </ol>

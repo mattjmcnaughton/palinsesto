@@ -19,6 +19,10 @@ phases, each one bounded step at a time:
    length, so Interested needs no lookup and an invented album never reaches
    a card. Each lead is checked with a few small reads: an album already
    shown or in the Library is dropped before MusicBrainz is asked about it.
+   Only an album MusicBrainz links to Spotify shows, so every card plays
+   Spotify's player; others are kept unseen so no later batch asks about them
+   again. When the leads run out short of TARGET, the batch goes back to
+   similar for new neighbours, up to ROUNDS passes in all.
 
 Interested makes the album a Library album (linked to MusicBrainz, and to
 Spotify when one search finds it) and a Pick marked Up next, with the card's
@@ -41,7 +45,7 @@ from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.discovery import discoveries
+from palinsesto.models.discovery import SHOWN, discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.maestro import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
@@ -76,6 +80,8 @@ BUSY_STEPS = 6
 REQUEST_LIMIT = 3
 GUIDANCE_CHARS = 300
 PHASES = ("link", "web", "similar", "match")
+# Passes through similar and match a batch makes to fill the queue.
+ROUNDS = 3
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
 # Albums with this many stars or more say what the owner likes.
 LIKED_STARS = 4
@@ -197,7 +203,7 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         ),
         "known_artists": {n.casefold() for x in rows for _, n in x["artists"]},
         "library_artists": library_artists,
-        "waiting": sum(1 for x in rows if x["state"] == "waiting"),
+        "waiting": sum(1 for x in rows if x["state"] == "waiting" and x["spotify_ref"]),
     }
 
 
@@ -255,7 +261,7 @@ class Discover:
                         select(discoveries)
                         .where(
                             discoveries.c.workspace_id == workspace["id"],
-                            discoveries.c.state == "waiting",
+                            SHOWN,
                         )
                         .order_by(discoveries.c.id)
                     )
@@ -636,6 +642,9 @@ class Discover:
             # A missing seed or an unreachable ListenBrainz leaves the web leads.
             log.warning("discover_similar", error=f"{error.service}_{error.code}")
         log.info("discover_similar", seeds=min(len(seeds), SEEDS), leads=len(leads))
+        # A later pass with no new neighbours would find none the next time either.
+        if cursor.get("round", 1) > 1 and not leads:
+            return Step({}, True, cursor)
         return Step(
             {},
             False,
@@ -654,17 +663,19 @@ class Discover:
         return Step({}, False, {**cursor, "busy": streak})
 
     async def _match(self, run: JobRun, cursor: dict) -> Step:
-        if not cursor["leads"]:
-            return Step({}, True, cursor)
         async with self.sessions() as session:
             waiting = await session.scalar(
                 select(func.count()).where(
-                    discoveries.c.workspace_id == run.workspace_id,
-                    discoveries.c.state == "waiting",
+                    discoveries.c.workspace_id == run.workspace_id, SHOWN
                 )
             )
         if waiting >= TARGET:
             return Step({}, True, cursor)
+        if not cursor["leads"]:
+            again = cursor.get("round", 1) + 1
+            if again > ROUNDS:
+                return Step({}, True, cursor)
+            return Step({}, False, {**cursor, "phase": "similar", "round": again})
         lead, rest = cursor["leads"][0], cursor["leads"][1:]
         try:
             row = await self._confirm(
@@ -685,6 +696,8 @@ class Discover:
                 .values(workspace_id=run.workspace_id, **row)
                 .on_conflict_do_nothing()
             )
+        if not row["spotify_ref"]:
+            return Step({"dropped": 1}, False, nxt)
         return Step({"found": done.rowcount}, False, nxt)
 
     async def _confirm(

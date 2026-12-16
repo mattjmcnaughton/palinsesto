@@ -293,7 +293,8 @@ const card = (
   genre,
   minutes: 38 + n * 3,
   image_url: null,
-  spotify_ref: null,
+  // The example album in Spotify's own embed documentation.
+  spotify_ref: "spotify:album:4aawyAB9vmqN3uQ7FjRGTy",
   reason,
   source,
   source_url,
@@ -345,14 +346,6 @@ const finding: Discover = {
     finished_at: null,
   },
   guidance: "",
-};
-/** The first album linked to Spotify, so its card shows Spotify's player.
- * The ID is the example album in Spotify's own embed documentation. */
-export const discoverWithClip: Discover = {
-  ...discover,
-  waiting: discover.waiting.map((c, i) =>
-    i ? c : { ...c, spotify_ref: "spotify:album:4aawyAB9vmqN3uQ7FjRGTy" },
-  ),
 };
 export const discoverEmpty: Discover = { waiting: [], run: null, guidance: "" };
 /** Two albums marked Interested, waiting for the next lineup. */

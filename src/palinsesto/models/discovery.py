@@ -3,7 +3,9 @@
 Each row is one MusicBrainz release group the Discover job found, with what
 the card shows and the facts Interested needs to put it in the Library without
 another lookup. Waiting until the owner decides; Interested links the Library
-album it became, Passed keeps its artist out of later batches.
+album it became, Passed keeps its artist out of later batches. An album
+MusicBrainz does not link to Spotify is kept waiting but never shown (SHOWN),
+so later batches skip it without asking MusicBrainz again.
 """
 
 from sqlalchemy import (
@@ -15,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -54,3 +57,7 @@ discoveries = table(
     one_of("via", DISCOVERY_VIA),
     UniqueConstraint("workspace_id", "mbid"),
 )
+
+# What the owner sees waiting on Discover, and what the header counts: only
+# albums whose card can play Spotify's player.
+SHOWN = and_(discoveries.c.state == "waiting", discoveries.c.spotify_ref.is_not(None))

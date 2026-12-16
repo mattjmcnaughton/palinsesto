@@ -32,7 +32,6 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
             ("Old Static", ["Juniper Static"], 100, [("ambient", 3)]),
         ]
         h.sources.released["Static Bloom"] = recent
-        h.sources.spotify_links["0DiscoverFerryClip0001"] = "Night Ferry"
 
         assert (await h.call("GET", "/discover"))["waiting"] == []
         queued = await h.call("POST", "/discover", status=202)
@@ -59,9 +58,8 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
             f"whose album you gave 5 stars on {marked}."
         )
         assert bloom["source"] == "ListenBrainz"
-        # MusicBrainz links Night Ferry to Spotify, so its card plays a clip.
-        assert ferry["spotify_ref"] == "spotify:album:0DiscoverFerryClip0001"
-        assert bloom["spotify_ref"] is None
+        # MusicBrainz links both to Spotify, so each card plays a clip.
+        assert ferry["spotify_ref"] == f"spotify:album:{spotify.sid('Night Ferry')}"
 
         # Interested: Night Ferry joins the Library and the Picks lane with the
         # card's reason, built from MusicBrainz, and goes Up next. Spotify is
@@ -426,4 +424,52 @@ def test_a_batch_reads_the_same_however_long_the_history(monkeypatch):
     # Paper Harbour has no MusicBrainz link, so only its title rules it out.
     harbour_group = f"/ws/2/release-group/{music_sources.mbid('Paper Harbour')}"
     assert (searched_again, fetched_again) == (3, [harbour_group]), found
-    assert (first, again) == (99, 83), found
+    # Two albums wait, short of 12, so each batch looks once more for
+    # ListenBrainz neighbours before it stops.
+    assert (first, again) == (119, 103), found
+
+
+def test_discover_shows_only_albums_with_a_player_and_keeps_looking(monkeypatch):
+    """An album MusicBrainz does not link to Spotify never shows or counts,
+    and the batch goes back for more neighbours to fill the queue."""
+    from palinsesto.services import discover
+
+    monkeypatch.setattr(discover, "NEIGHBOURS", 1)
+    monkeypatch.setitem(
+        music_sources.SIMILAR,
+        "Marisol Vane",
+        [("Calder Moss", 4200), ("Juniper Static", 3100), ("Wren Ashby", 2000)],
+    )
+
+    async def scenario(h):
+        await favourite_session(h)
+        recent = (date.today() - timedelta(days=30)).isoformat()
+        h.sources.released["Night Ferry"] = recent
+        h.sources.extra += [
+            ("Static Bloom", ["Juniper Static"], 100, [("ambient", 3)]),
+            ("Kettle Songs", ["Wren Ashby"], 100, [("folk", 3)]),
+        ]
+        h.sources.released |= {"Static Bloom": recent, "Kettle Songs": recent}
+        h.sources.unlinked.add("Static Bloom")
+
+        # The first pass finds Static Bloom, which has no player; the second
+        # finds Kettle Songs.
+        await h.call("POST", "/discover", status=202)
+        desk = await h.run_jobs()
+        found = await h.call("GET", "/discover")
+        assert found["run"]["state"] == "succeeded", found["run"]
+        titles = [c["title"] for c in found["waiting"]]
+        assert titles == ["Night Ferry", "Kettle Songs"]
+        assert desk["discover_waiting"] == 2
+        assert found["run"]["counts"]["found"] == 2
+
+        # The next batch skips Static Bloom without asking MusicBrainz again.
+        h.sources.paths.clear()
+        await h.call("POST", "/discover", status=202)
+        await h.run_jobs()
+        bloom = music_sources.mbid("Static Bloom")
+        assert not any(bloom in p for p in h.sources.paths)
+        again = (await h.call("GET", "/discover"))["waiting"]
+        assert [c["title"] for c in again] == titles
+
+    run(scenario)

@@ -16,7 +16,7 @@ export interface DiscoverCard {
   minutes: number;
   image_url: string | null;
   /** The Spotify album MusicBrainz links it to, played in Spotify's own player. */
-  spotify_ref: string | null;
+  spotify_ref: string;
   reason: string;
   source: string;
   source_url: string | null;
@@ -238,16 +238,14 @@ export function DiscoverView() {
               card.source
             )}
           </p>
-          {card.spotify_ref && (
-            <iframe
-              className="disc-clip"
-              title={`${card.title} on Spotify`}
-              src={`https://open.spotify.com/embed/album/${card.spotify_ref.split(":")[2]}${darkTheme() ? "?theme=0" : ""}`}
-              height="80"
-              loading="lazy"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            />
-          )}
+          <iframe
+            className="disc-clip"
+            title={`${card.title} on Spotify`}
+            src={`https://open.spotify.com/embed/album/${card.spotify_ref.split(":")[2]}${darkTheme() ? "?theme=0" : ""}`}
+            height="80"
+            loading="lazy"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          />
           <div className="disc-keys">
             <button type="button" className="btn" disabled={busy} onClick={() => decide("passed")}>
               Not for me

@@ -93,8 +93,8 @@
     color: var(--accent);
   }
 }
-/* With Spotify's player the cover gives up its height, so the buttons stay in view. */
-.disc-card:has(.disc-clip) .disc-cover {
+/* The cover gives up the player's height, so the buttons stay in view. */
+.disc-card .disc-cover {
   width: calc(100% - 94px);
   margin-inline: auto;
 }

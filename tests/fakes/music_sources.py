@@ -12,7 +12,8 @@ scan. `released` sets an album's first-release date (default 2020-01-01);
 
 Switches: `busy` answers that many MusicBrainz requests with 503 and
 Retry-After 0, as MusicBrainz does when its limit is hit. `user_agents` keeps
-the User-Agent of every request, and `paths` its path.
+the User-Agent of every request, and `paths` its path. Each release links
+Spotify's album for its title unless the title is in `unlinked`.
 """
 
 import re
@@ -22,6 +23,8 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+
+from tests.fakes.spotify_server import sid
 
 MUSICBRAINZ = "https://musicbrainz.test/ws/2"
 LISTENBRAINZ = "https://labs.listenbrainz.test"
@@ -76,6 +79,9 @@ class FakeSources:
         self.extra: list[tuple] = []
         # Spotify album ID -> the GROUPS title whose release MusicBrainz links.
         self.spotify_links: dict[str, str] = {}
+        # Titles whose releases link no Spotify album (the rest link the fake
+        # Spotify's own ID for the title).
+        self.unlinked: set[str] = set()
         self.app = Starlette(
             routes=[
                 Route("/ws/2/release-group/", self.find_groups),
@@ -174,8 +180,8 @@ class FakeSources:
             else [],
             "relations": [
                 {"url": {"resource": f"https://open.spotify.com/album/{ref}"}}
-                for ref, title in self.spotify_links.items()
-                if title == row[0]
+                for ref in [r for r, t in self.spotify_links.items() if t == row[0]]
+                or ([] if row[0] in self.unlinked else [sid(row[0])])
             ],
         }
 

@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from palinsesto.domains import profile
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
-from palinsesto.models.discovery import discoveries
+from palinsesto.models.discovery import SHOWN, discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
 
@@ -35,7 +35,7 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int, di
         .select_from(discoveries)
         .where(
             discoveries.c.workspace_id == workspace_id,
-            discoveries.c.state == "waiting",
+            SHOWN,
         )
         .scalar_subquery()
     )

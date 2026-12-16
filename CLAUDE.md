@@ -2,7 +2,7 @@
 
 Palinsesto plans sessions of whole albums and sends each to Spotify as a playlist.
 
-Read [CONTEXT.md](CONTEXT.md) before domain or product work. Use its language consistently in code, tests, docs and UI copy, never a word from its Avoid column or its retired list, and update it when a meaning changes. [docs/plan.md](docs/plan.md) records the decisions made so far and the delivery order.
+Read [CONTEXT.md](CONTEXT.md) before domain or product work. Use its language consistently in code, tests, docs and UI copy, never a word from its Avoid column or its retired list, and update it when a meaning changes. [docs/plan.md](docs/plan.md) records the decisions made so far and the delivery order. [CONSTITUTION.md](CONSTITUTION.md) holds the lasting commitments every change must keep; raise a conflict with it instead of working around it.
 
 Python web application using FastAPI, SQLAlchemy, Alembic, uv, ruff, ty and pytest. The React frontend (TanStack Router and Query, Biome, Vitest, Storybook with MSW) lives in `src/palinsesto/web/frontend/`.
 
@@ -64,6 +64,8 @@ tests/
 - **One theme:** every screen uses the tokens at the top of `web/frontend/src/index.css` (`--paper`, `--surface`, `--well`, `--ink`, `--muted`, `--rule`, `--accent`, `--ok`, `--warn`, `--error`, `--g-<genre>`, `--sans`), each a `light-dark()` pair, plus the shared `.btn`, field and `.progress` styles. Feature CSS uses tokens, never colour values, so dark mode covers it. The accent is one of four logo spines, picked in Settings and kept on the device (`data-accent`); jazz is left out because amber means waiting on Matt. The playlist cover (`domains/playlist.py`) copies the dark values.
 - **Copy:** screens use CONTEXT.md's words (`lib/vocabulary.test.ts` fails on a retired one) and never explain how the app works or show internals (model or provider names, IDs, request rates, rule explanations) or costs (spend, limits, the price of a run). Keep labels, errors, empty states that say what to do next, and what the owner needs to act, such as reconnecting Spotify. A hint that still helps is a few words.
 - Use synthetic data only in fixtures, stories and screenshots.
+- **Performance:** keep budgets as numbers in tests, not prose (`test_read_cost.py` `BUDGET`, `coldLoad.test.tsx`). A request's SQL statements stay flat as the Library and history grow, and a lineup write does not grow with the lineup. Follow running jobs through the small `GET /jobs` response, never by re-reading the desk. Measure response size compressed and interaction time on realistic synthetic data (thousands of albums, dozens of closed sessions), but never pin a machine timing in a test.
+- **Browser tests:** the main owner flows (Generate, Refine, Finalize, Send, rating in History) need browser tests in `tests/e2e`, including slow and failing responses, beside the API tests. `tests/e2e` is empty today, so add the flow's test when you change one.
 
 ## More Information
 

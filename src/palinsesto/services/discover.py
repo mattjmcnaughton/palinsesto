@@ -25,8 +25,8 @@ phases, each one bounded step at a time:
    similar for new neighbours, up to ROUNDS passes in all.
 
 Interested makes the album a Library album (linked to MusicBrainz, and to
-Spotify when one search finds it) and a Pick marked Up next, with the card's
-reason. Passed keeps its artist out of later batches,
+the Spotify album its card plays, with no Spotify request) and a Pick marked
+Up next, with the card's reason. Passed keeps its artist out of later batches,
 and the web search is told what the owner passed on. Both can be undone.
 """
 
@@ -43,7 +43,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from palinsesto.domains import candidates as r
 from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
-from palinsesto.integrations.spotify import SpotifyError, blocked
+from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.discovery import SHOWN, discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
@@ -339,30 +339,13 @@ class Discover:
                     raise settled()
                 return card(await _settle(session, row["id"], state="passed"))
 
-        # One Spotify search first, outside the write, so the album can go
-        # out on the next playlist; the link phase retries any it misses.
-        async with self.sessions() as session, session.begin():
-            workspace = await owned_workspace(session, actor, workspace_uuid)
-            row = await self._row(session, workspace["id"], discovery_uuid)
-            if row["state"] != "waiting":
-                raise settled()
-        # While Spotify's Retry-After lasts, ask nothing (not even a token);
-        # the next library sync or Discover batch links the album instead.
-        ref = None
-        if not blocked():
-            try:
-                api = await self.spotify().workspace_api(
-                    workspace["id"], automated=True
-                )
-                ref = await _on_spotify(api, row["title"], row["artists"])
-            except (RejectionError, SpotifyError):
-                pass
-
         async def change(session, workspace):
             row = await self._row(session, workspace["id"], discovery_uuid)
             if row["state"] != "waiting":
                 raise settled()
             album, created = await _album_for(session, workspace["id"], row)
+            # The card's own Spotify link, from MusicBrainz: no Spotify request.
+            ref = row["spotify_ref"]
             if created and ref:
                 await session.execute(
                     pg_insert(service_links)

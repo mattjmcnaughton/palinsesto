@@ -97,7 +97,7 @@ Also under `/api/workspaces/{workspace_id}`, browser session only. A card is `{i
 | PUT | `/discover/guidance` | `{guidance}`, up to 300 characters, whitespace collapsed; later batches follow it. Answers like `GET` |
 | POST | `/discover` | 202: queue a batch until 12 albums wait, or return the active run; answers like `GET`. One web search request (at most three Exa searches) when the owner has a model key, then ListenBrainz and MusicBrainz |
 | DELETE | `/discover` | Stop the batch; albums already found stay |
-| POST | `/discover/{id}` | `{decision: "interested" \| "passed"}`. Interested makes the album a Library album linked to MusicBrainz (and Spotify when one search finds it) and a Pick with the card's reason, puts it Up next, and returns the desk; Passed returns the card. 409 `discovery_settled` once decided |
+| POST | `/discover/{id}` | `{decision: "interested" \| "passed"}`. Interested makes the album a Library album linked to MusicBrainz and to the Spotify album its card plays, with no Spotify request, and a Pick with the card's reason, puts it Up next, and returns the desk; Passed returns the card. 409 `discovery_settled` once decided |
 | POST | `/discover/{id}/undo` | Back to waiting, and returns the desk. Undoing Interested removes its Pick, and the album when Discover made it and it is on no lineup |
 | DELETE | `/discover/up-next/{album_id}` | Take an album off Up next; it stays a Pick. Returns the desk, whose `up_next` lists the album IDs Generate places first, oldest first |
 

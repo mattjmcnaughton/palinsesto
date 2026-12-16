@@ -62,8 +62,8 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         assert ferry["spotify_ref"] == f"spotify:album:{spotify.sid('Night Ferry')}"
 
         # Interested: Night Ferry joins the Library and the Picks lane with the
-        # card's reason, built from MusicBrainz, and goes Up next. Spotify is
-        # down, so the album waits for a later batch to link it.
+        # card's reason, built from MusicBrainz, and goes Up next, linked to the
+        # Spotify album its card plays. Spotify is down, and is not asked.
         h.spotify.allowlisted = False
         desk = await h.call(
             "POST", f"/discover/{ferry['id']}", json={"decision": "interested"}
@@ -71,7 +71,10 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         h.spotify.allowlisted = True
         album = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
         assert (album["genre"], album["released"]) == ("afrobeat", recent)
-        assert [link["service"] for link in album["links"]] == ["musicbrainz"]
+        assert [link["service"] for link in album["links"]] == [
+            "musicbrainz",
+            "spotify",
+        ]
         pick = next(c for c in desk["candidates"] if c["album_id"] == album["id"])
         assert (pick["lane"], pick["reason"]) == ("pick", ferry["reason"])
         assert desk["up_next"] == [album["id"]]
@@ -96,13 +99,13 @@ def test_discover_finds_new_albums_and_marks_feed_picks_and_later_batches():
         )
         assert passed["state"] == "passed"
 
-        # The next batch links the Interested album to Spotify, and never
-        # brings back an album already shown or a passed artist.
+        # The next batch has nothing to link, and never brings back an album
+        # already shown or a passed artist.
         await h.call("POST", "/discover", status=202)
         desk = await h.run_jobs()
         again = await h.call("GET", "/discover")
         assert again["waiting"] == []
-        assert again["run"]["counts"] == {"linked": 1, "searched": 1, "dropped": 2}
+        assert again["run"]["counts"] == {"searched": 1, "dropped": 2}
         album = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
         ref = f"spotify:album:{spotify.sid('Night Ferry')}"
         assert {"service": "spotify", "ref": ref, "matched_by": "search"} in album[
@@ -243,7 +246,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
             "ListenBrainz listeners play Juniper Static alongside Ode Kettle."
         )
 
-        # Interested links Spotify at once and puts the album Up next, until
+        # Interested links Spotify from the card and puts the album Up next, until
         # it is on a lineup; taken off that lineup, it comes back.
         desk = await h.call(
             "POST",
@@ -265,7 +268,7 @@ def test_discover_follows_the_ask_and_queues_interested_albums_up_next(monkeypat
     run(scenario)
 
 
-def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
+def test_interested_links_spotify_from_the_card_without_asking_spotify():
     async def scenario(h):
         await favourite_session(h)
         h.sources.released["Night Ferry"] = (
@@ -279,8 +282,8 @@ def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
             if c["title"] == "Night Ferry"
         )
 
-        # Spotify asked everyone to wait, before a deploy: the stored wait
-        # holds, and Interested asks Spotify nothing.
+        # Spotify asked everyone to wait: Interested still links the album,
+        # from the card MusicBrainz linked, and asks Spotify nothing.
         async with h.sessions() as db, db.begin():
             await db.execute(
                 update(connections).values(
@@ -293,15 +296,7 @@ def test_interested_waits_out_a_spotify_block_and_the_next_sync_links_it():
         )
         assert not h.spotify.calls
         album = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
-        assert [link["service"] for link in album["links"]] == ["musicbrainz"]
-
-        # Once the wait is over, the next library sync links it.
-        await h.unblock_spotify()
-        await h.call("POST", "/spotify/sync", status=202)
-        desk = await h.run_jobs()
-        assert desk["sync"]["counts"]["interested_linked"] == 1, desk["sync"]
-        ref = f"spotify:album:{spotify.sid('Night Ferry')}"
-        assert ref in {x["ref"] for x in desk["albums"][album["id"]]["links"]}
+        assert ferry["spotify_ref"] in {x["ref"] for x in album["links"]}
 
     run(scenario)
 

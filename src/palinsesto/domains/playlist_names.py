@@ -107,6 +107,16 @@ def playlist_name(template: str, day: date) -> str:
     return "".join(TOKENS[t][0](day) if tok else t for t, tok in parts(template))
 
 
+def session_name(session: dict, stored: dict) -> str:
+    """What Palinsesto calls a session: the playlist name it was sent under,
+    else the one Send would give it now. Sends from before names were recorded
+    take the current template."""
+    sent = (session["sent"] or {}).get("name")
+    return sent or playlist_name(
+        session_template(stored), date.fromisoformat(session["starts_on"])
+    )
+
+
 def name_pattern(template: str) -> re.Pattern:
     """Matches every name the template gives, for any date."""
     return re.compile(

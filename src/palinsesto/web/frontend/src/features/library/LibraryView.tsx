@@ -6,7 +6,6 @@ import {
   SERVICE_NAMES,
   SERVICE_ORDER,
   artistNames,
-  dayLabel,
   fmtClock,
   fmtDur,
   genreName,
@@ -228,11 +227,11 @@ export function AlbumPage({ album: a }: { album: Album }) {
                     "POST",
                     "/spin-session/entries",
                     { album_id: a.id },
-                    `Added ${a.title} to ${sessionTitle(open)}.`,
+                    `Added ${a.title} to ${sessionTitle(desk, open)}.`,
                   )
                 }
               >
-                Add to {sessionTitle(open)}
+                Add to {sessionTitle(desk, open)}
               </button>
             )}
             {a.kicked ? (
@@ -333,7 +332,7 @@ export function AlbumPage({ album: a }: { album: Album }) {
               <div key={s.id} className="ra">
                 <span>
                   <a className="link" href={s.closed ? "#/history" : "#/"}>
-                    {s.name || dayLabel(s.starts_on)}
+                    {sessionTitle(desk, s)}
                   </a>{" "}
                   · {laneName(e.lane)}
                 </span>

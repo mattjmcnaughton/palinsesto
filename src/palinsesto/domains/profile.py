@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from palinsesto.domains.candidates import genre_name
+from palinsesto.domains.playlist_names import session_name
 
 SECTIONS = ("session", "five_stars", "most_played")
 # Lowercase letters, digits and inner hyphens, 2 to 30 characters.
@@ -137,7 +138,7 @@ def latest_session(data: dict, css, swatch) -> str:
     if not albums:
         return ""
     day = date.fromisoformat(session["starts_on"])
-    title = session["name"] or f"{day_name[day.weekday()]} session"
+    title = session_name(session, data.get("playlist_names") or {})
     seconds = sum(a["seconds"] for a in albums)
     count = f"{len(albums)} album{'' if len(albums) == 1 else 's'}"
     meta = f"{day_label(day)} · {count} · {length(seconds)}"

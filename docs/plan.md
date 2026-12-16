@@ -47,6 +47,8 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 
 - **Public profile (decided, built):** Matt approved the [proposal](https://ampcode.com/artifacts/public-profile-proposal-9d26c700-1803-4f15-9de9-f0f8feb9ec4e) on 2026-12-15: Latest session, Five stars (albums given five stars in the last 8 weeks, since Favourite became an artist mark) and Most played, at `/p/matt`, kept out of search engines and off until he turns it on. Covers show as copies Palinsesto saves beside the page, so visitors load nothing from Spotify. The page is a file written while the database is already awake (desk reads and writes, scheduled Sends, start), so visitors and crawlers never wake Neon.
 
+- **Sessions go by their playlist name (decided 2026-12-16, built):** Matt asked that the Session poster, History and every other place a session is named show the name his playlist name template gives it on Spotify, not "Wednesday session". Send records the name in `sent.name`; a sent session keeps that name, and any other takes the template's name for its day. Sessions sent before names were recorded take the current template, since their Spotify names were never kept. No data moves.
+
 ## Data sources (decided)
 
 Spotify is the Library's source and the place Matt plays from. Matt later approved more sources for discovery (the Maestro redesign notes): MusicBrainz, ListenBrainz, Wikidata and web page fetch. Last.fm is out, and Discogs stays out unless he approves its token.

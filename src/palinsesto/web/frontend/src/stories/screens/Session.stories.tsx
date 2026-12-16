@@ -12,6 +12,7 @@ import {
   withFinalized,
   withLineup,
   withOpenSession,
+  withPlaylistName,
   withSent,
   withTagging,
   withTrailPicks,
@@ -113,6 +114,21 @@ export const Sent: Story = { parameters: { msw: mockApi({ desk: withSent() }) } 
 const sent = variants(Sent);
 export const SentDark: Story = sent.dark;
 export const SentPhone: Story = sent.phone;
+/** Sent under a long playlist name, which wraps on the poster. */
+export const LongName: Story = {
+  parameters: {
+    msw: mockApi({
+      desk: withPlaylistName(
+        "YYYY-MM-DD Palinsesto, slow albums for the long drive home (dddd)",
+        withSent(),
+      ),
+    }),
+  },
+};
+const longName = variants(LongName);
+export const LongNameDark: Story = longName.dark;
+export const LongNamePhone: Story = longName.phone;
+export const LongNamePhoneDark: Story = longName.phoneDark;
 /** Reopened after Send and changed, so Send again replaces the playlist. */
 export const ChangedSinceSent: Story = {
   parameters: {

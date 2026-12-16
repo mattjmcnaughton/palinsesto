@@ -22,7 +22,7 @@ import type {
   SyncRun,
   TagRun,
 } from "../../lib/desk";
-import { openSession } from "../../lib/desk";
+import { nextPlaylistName, openSession } from "../../lib/desk";
 import type { Message, Overview, Prep } from "../../lib/maestro";
 import fixture from "./desk.json";
 
@@ -675,6 +675,7 @@ const sent = (day: string, album_ids: string[]) => ({
   at: `${day}T14:00:00+00:00`,
   service: "spotify" as const,
   playlist_ref: "spotify:playlist:4synthetic0000000000pl",
+  name: nextPlaylistName(demoDesk, { starts_on: day }),
   album_ids,
   tracks: 30,
   left_out: 0,
@@ -763,6 +764,18 @@ export function withLineup(): Desk {
 /** withLineup finalized: the playlist with Reopen and Send. */
 export const withFinalized = (): Desk =>
   withOpenSession((s) => ({ ...s, finalized: true }), withLineup());
+
+/** `desk` with the owner's playlist name template set to `template`, every
+ *  session sent under it, so each is called as its playlist is on Spotify. */
+export function withPlaylistName(template: string, desk = demoDesk): Desk {
+  const named = { ...desk, playlist_names: { session: template } };
+  return {
+    ...named,
+    spin_sessions: desk.spin_sessions.map((s) =>
+      s.sent ? { ...s, sent: { ...s.sent, name: nextPlaylistName(named, s) } } : s,
+    ),
+  };
+}
 
 /** withFinalized after Send: sent, with Start next session. */
 export const withSent = (): Desk =>

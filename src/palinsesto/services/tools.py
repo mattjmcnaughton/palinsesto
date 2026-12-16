@@ -26,6 +26,7 @@ from sqlalchemy import func, insert, select
 
 from palinsesto.domains.candidates import GENRE_NAMES
 from palinsesto.domains.genres import genre_from
+from palinsesto.domains.playlist_names import session_name
 from palinsesto.models.maestro import memories, proposals
 from palinsesto.repositories import desk as desk_repo
 from palinsesto.repositories import maestro as repo
@@ -130,7 +131,7 @@ async def read_session(context: ToolContext, _: NoInput) -> dict:
             continue
         by_lane.setdefault(c["lane"], []).append(c)
     return {
-        "session": current["name"] or current["starts_on"],
+        "session": session_name(current, data["playlist_names"]),
         "starts_on": current["starts_on"],
         "finalized": current["finalized"],
         "brief": owner_text(current["brief"]),
@@ -296,7 +297,7 @@ async def read_history(context: ToolContext, args: HistoryInput) -> dict:
     return {
         "spin_sessions": [
             {
-                "session": w["name"] or w["starts_on"],
+                "session": session_name(w, data["playlist_names"]),
                 "starts_on": w["starts_on"],
                 "entries": [
                     _album(

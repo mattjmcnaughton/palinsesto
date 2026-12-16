@@ -501,8 +501,12 @@ def test_programming_a_session_from_spotify_to_the_history():
         )
         assert desk["playlist_names"]["session"] == "YYYY MM DD Palinsesto Mix"
         assert desk["playlist_names"]["weekly"] == "YYYY-MM-DD-weekly"
-        await h.call("POST", "/spotify/send")
+        # The session keeps the name Spotify has until it is sent again.
+        assert desk["spin_sessions"][-1]["sent"]["name"] == playlist["name"]
+        assert playlist["name"] == f"Palinsesto, {day:%A %d %b %Y}"
+        desk = await h.call("POST", "/spotify/send")
         assert playlist["name"] == f"{day:%Y %m %d} Palinsesto Mix"
+        assert desk["spin_sessions"][-1]["sent"]["name"] == playlist["name"]
         # Sync never reads back a playlist Palinsesto sent, even renamed, nor
         # one any of its name templates, old or new, could have named.
         saltmarsh = [

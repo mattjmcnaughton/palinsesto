@@ -100,7 +100,7 @@ export function HistoryView({ today }: { today: string }) {
                 aria-expanded={isOpen}
                 onClick={() => setOpen(isOpen ? null : s.id)}
               >
-                <span className="w">{sessionTitle(s)}</span>
+                <span className="w">{sessionTitle(desk, s)}</span>
                 <span className="dim">{dayLabel(s.starts_on)}</span>
                 <span className="mono">{fmtClock(sessionSeconds(desk, s))}</span>
                 <span>{s.entries.length} albums</span>

@@ -9,6 +9,7 @@ from palinsesto.domains.playlist_names import (
     has_token,
     name_pattern,
     playlist_name,
+    session_name,
     session_template,
 )
 
@@ -68,3 +69,17 @@ def test_a_daily_template_carries_over_and_old_names_stay_skipped():
     names = [name_pattern(t) for t in every_template({"session": "S YYYYMMDD"})]
     for sent in ("Palinsesto, week 1 (from 4 Jan)", "S 20270104"):
         assert any(n.fullmatch(sent) for n in names)
+
+
+def test_a_session_is_called_by_its_playlist_name():
+    stored = {"session": "YYYY-MM-DD-weekly"}
+    # A copied week's own name stays out of it.
+    unsent = {"starts_on": "2027-01-04", "name": "Week 1", "sent": None}
+    assert session_name(unsent, stored) == "2027-01-04-weekly"
+    assert session_name(unsent, {}) == "Palinsesto, Monday 04 Jan 2027"
+    # Once sent, the name Spotify has, even after the template changes.
+    sent = {**unsent, "sent": {"name": "Harbour Lights Mix", "album_ids": []}}
+    assert session_name(sent, stored) == "Harbour Lights Mix"
+    # A send from before names were recorded takes the template.
+    earlier = {**unsent, "sent": {"album_ids": []}}
+    assert session_name(earlier, stored) == "2027-01-04-weekly"

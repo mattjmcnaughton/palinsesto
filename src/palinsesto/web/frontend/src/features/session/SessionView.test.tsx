@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Desk, SpinSession } from "../../lib/desk";
-import { DeskProvider } from "../../lib/store";
+import { type Desk, type SpinSession, nextPlaylistName } from "../../lib/desk";
+import { DeskProvider, useStore } from "../../lib/store";
 import { WORKSPACE, demoDesk, withOpenSession } from "../../stories/mocks/api";
 import type { RefineConversation, RefineTurn } from "./Refine";
 import { SessionView } from "./SessionView";
@@ -75,6 +75,8 @@ function fakeServer(start: Desk) {
             at: "2026-12-15T12:00:00+00:00",
             service: "spotify",
             playlist_ref: "spotify:playlist:synthetic",
+            // As the server records it: the name the template gives today.
+            name: nextPlaylistName(desk, s),
             album_ids: ids,
             tracks: 40,
             left_out: 0,
@@ -160,6 +162,11 @@ function fakeServer(start: Desk) {
   };
 }
 
+/** The toast, which the app shell shows. */
+function Toast() {
+  return <output>{useStore().toast?.msg}</output>;
+}
+
 function show(start: Desk) {
   const server = fakeServer(start);
   vi.stubGlobal("fetch", server.fetch);
@@ -167,6 +174,7 @@ function show(start: Desk) {
     <QueryClientProvider client={new QueryClient()}>
       <DeskProvider workspaceId={WORKSPACE} fallback={() => null}>
         <SessionView />
+        <Toast />
       </DeskProvider>
     </QueryClientProvider>,
   );
@@ -246,6 +254,32 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   expect(await screen.findByRole("button", { name: "Start next session" })).toBeTruthy();
   expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(2);
 }, 20000);
+
+it("calls the session by its playlist name, and once sent by the name Spotify has", async () => {
+  const day = openOf(demoDesk).starts_on;
+  const named = (template: string, desk: Desk): Desk => ({
+    ...desk,
+    playlist_names: { session: template },
+  });
+  const server = show(
+    named(
+      "YYYY-MM-DD-weekly",
+      withOpenSession((s) => ({ ...s, finalized: true, sent: null })),
+    ),
+  );
+  const heading = () => screen.getByRole("heading", { level: 1 });
+  await waitFor(() => expect(heading().textContent).toBe(`${day}-weekly`));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Send to Spotify" }));
+  expect(
+    await screen.findByText(`Sent. ${day}-weekly is a private Spotify playlist.`),
+  ).toBeTruthy();
+  cleanup();
+
+  // A template changed after Send renames the playlist only on the next Send.
+  show(named("YYYY MM DD Palinsesto Mix", server.desk()));
+  await waitFor(() => expect(heading().textContent).toBe(`${day}-weekly`));
+});
 
 it("saves an edited brief before a step clicked while it saves, once, and not after a failed save", async () => {
   const server = show(demoDesk);

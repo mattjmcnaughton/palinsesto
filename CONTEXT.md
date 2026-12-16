@@ -26,7 +26,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 
 | Term | Meaning | Avoid |
 | --- | --- | --- |
-| Session | One lineup of whole albums for one day, sent as one private playlist. Exactly one session is **open**; the owner decides how often a new one starts, by hand or with the New session schedule. A session is open, then **finalized**, then **sent**, then **closed**; closed sessions are in History. Weeks and daily mixes from before sessions were copied into sessions; a copied week keeps its name, such as "Week 50". In code it is `SpinSession`, because "session" there means the browser sign-in or the database handle. | spin session (on screen), week, weekly log, program log, daily mix, mix, on the desk |
+| Session | One lineup of whole albums for one day, sent as one private playlist. Exactly one session is **open**; the owner decides how often a new one starts, by hand or with the New session schedule. A session is open, then **finalized**, then **sent**, then **closed**; closed sessions are in History. Weeks and daily mixes from before sessions were copied into sessions; a copied week keeps its name, such as "Week 50", for its playlist description. Screens, History, the public profile and the agent tools call a session by its playlist name. In code it is `SpinSession`, because "session" there means the browser sign-in or the database handle. | spin session (on screen), week, weekly log, program log, daily mix, mix, on the desk |
 | Lineup | The open session's albums in order, each with its lane and reason. A lineup is in Palinsesto; a playlist is what Send makes on Spotify. | log, queue, mix |
 | Entry | An album in a session's lineup, with its lane, reason, and later its stars or Missed and a note. | log entry |
 | Played | An album has been played once it was in a session that closed, unless the owner marked it Missed there. Nothing measures listening. | aired, logged, on the log |
@@ -37,7 +37,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | Finalize | Lock the lineup for sending. **Reopen** unlocks it to refine again. A finalized lineup refuses edits (409 `finalized`). | burn |
 | Send | Finalize the open session if it isn't yet, and create or replace its private Spotify playlist with every track of each album in order. The session is **sent** while its lineup still matches what was sent; after a change, **Send again** replaces the playlist. A Send that fails partway leaves the session unsent, and the next Send fills the same playlist. | on air, update the playlist |
 | Playlist | What Send creates on Spotify: its name, a description telling the session (its name or day, and its brief), its length, first and last album, main genres and lanes, and the clock as its cover. Nothing inside Palinsesto is a playlist. | show sheet, week story, day story |
-| Playlist name | What Send calls a playlist, from the owner's one template: free text with date tokens such as `YYYY-MM-DD-mix`, dated by the session's day. Sending again renames it. Library sync skips Palinsesto's own playlists by their recorded IDs, and any playlist whose name fits a template. | |
+| Playlist name | What Send calls a playlist, from the owner's one template: free text with date tokens such as `YYYY-MM-DD-mix`, dated by the session's day. Sending again renames it. Send records the name it gave; a session is called by that name once sent, and by the name Send would give it before (or when it was sent before names were recorded). Library sync skips Palinsesto's own playlists by their recorded IDs, and any playlist whose name fits a template. | |
 | Start next session | Close the open session into History and open the next one, dated by the next day of the New session schedule (today without one). | |
 | Brief | One line of mood the owner writes for a session, such as "long drives, nothing after 1990". Generate, Sequence and the Maestro read it beside Tune: the guidance describes the owner's taste, a brief the session's mood. It stays with its session; the next session starts blank. | |
 | Rules | The limits each lineup is checked against: minimum and maximum hours, minimum New releases, First plays and five-star albums, the largest genre share, no artist twice, the five-star cooldown and the new release window. | rotation policy, policy |
@@ -111,7 +111,7 @@ The same word names a thing in every layer. Where a layer differs, this is why:
 
 | Term | On screen | API | Code | Agent tool |
 | --- | --- | --- | --- | --- |
-| Session | "Monday session", the Session screen | `spin_sessions`, `/spin-session/…` | `SpinSession`, `features/session/` | `read_session` |
+| Session | Its playlist name, such as "2026-12-16-weekly"; the Session screen | `spin_sessions`, `/spin-session/…` | `SpinSession`, `features/session/` | `read_session` |
 | Lineup | Lineup | `PUT /spin-session/lineup`, `entries` | `entries` on a `SpinSession` | `lineup` in `read_session` |
 | Library | Library | `albums`, `artists`, `in_library` | `models/library.py`, `features/library/` | `search_library` |
 | Rules | Settings, Rules | `rules`, `PUT /rules`, `checks` | `Rules` in `domains/candidates.py` | |

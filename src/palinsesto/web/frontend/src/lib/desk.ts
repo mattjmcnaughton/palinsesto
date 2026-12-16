@@ -1,7 +1,7 @@
 // The desk as the API returns it, and the formatting the screens share.
 // The candidate engine and the rules run on the server
 // (palinsesto/domains/candidates.py); the browser only displays their results.
-import type { PlaylistNames } from "./playlistNames";
+import { type PlaylistNames, playlistName, sessionTemplate } from "./playlistNames";
 import type { Proposal } from "./maestro";
 
 export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
@@ -59,6 +59,8 @@ export interface Sent {
   at: string;
   service: "spotify";
   playlist_ref: string;
+  /** The playlist's name on Spotify; missing on sends before it was kept. */
+  name?: string;
   album_ids: string[];
   tracks: number;
   left_out: number;
@@ -70,7 +72,8 @@ export interface SpinSession {
   id: string;
   /** Its day. */
   starts_on: string;
-  /** Such as "Week 50" for a copied week; "" names it by its day. */
+  /** Such as "Week 50" for a copied week, told in the playlist description;
+   *  screens show `sessionTitle`. */
   name: string;
   closed: boolean;
   /** Locked for sending; Reopen unlocks it. */
@@ -382,9 +385,17 @@ export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length -
 export const sessionSeconds = (d: Desk, s: SpinSession) =>
   s.entries.reduce((t, e) => t + (d.albums[e.album_id]?.seconds ?? 0), 0);
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-/** A session's title: its name, else its weekday, such as "Monday session". */
-export const sessionTitle = (s: SpinSession) =>
-  s.name || `${DAYS[new Date(`${s.starts_on}T12:00:00`).getDay()]} session`;
+/** What Send names the session's playlist now, from the owner's template. */
+export const nextPlaylistName = (
+  d: Pick<Desk, "playlist_names">,
+  s: Pick<SpinSession, "starts_on">,
+) => playlistName(sessionTemplate(d.playlist_names), s.starts_on);
+/** A session's title: the playlist name it was sent under, else the one Send
+ *  gives it, so it reads as it does on Spotify (domains/playlist_names.session_name). */
+export const sessionTitle = (
+  d: Pick<Desk, "playlist_names">,
+  s: Pick<SpinSession, "starts_on" | "sent">,
+) => s.sent?.name || nextPlaylistName(d, s);
 /** Such as "Mon 14 Dec". */
 export const dayLabel = (iso: string) =>
   `${DAYS[new Date(`${iso}T12:00:00`).getDay()].slice(0, 3)} ${shortDate(iso)}`;

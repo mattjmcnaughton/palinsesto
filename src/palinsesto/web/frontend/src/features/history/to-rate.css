@@ -40,10 +40,12 @@
 }
 .rate-group h4 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 10px;
   margin: 16px 0 10px;
-  font: 700 14.5px / 1 var(--sans);
+  font: 700 14.5px / 1.25 var(--sans);
+  overflow-wrap: anywhere;
 }
 .rate-group h4 span {
   color: var(--muted);

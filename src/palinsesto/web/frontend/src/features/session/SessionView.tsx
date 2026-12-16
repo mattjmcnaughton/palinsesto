@@ -78,7 +78,7 @@ export function SessionView() {
   const linked = queue.filter((a) => spotifyLink(a)).map((a) => a.id);
   const isSent = !!s.sent && s.sent.album_ids.join() === linked.join();
   const step = s.finalized ? (isSent ? 4 : 3) : ids.length ? 1 : 0;
-  const title = sessionTitle(s);
+  const title = sessionTitle(desk, s);
 
   // Kept on the device, so coming back lands on the conversation left open.
   const [panel, setPanel] = useState<"library" | "maestro">(() =>
@@ -167,7 +167,7 @@ export function SessionView() {
       say(
         missing.length
           ? `Sent without ${missing.join(", ")}, not on Spotify yet.`
-          : `Sent. ${title} is a private Spotify playlist.`,
+          : `Sent. ${sessionTitle(after, openSession(after))} is a private Spotify playlist.`,
       );
     }
     return ok;
@@ -292,7 +292,7 @@ export function SessionView() {
     <main className="spin">
       <section className="poster">
         <SessionArtwork sessionKey={s.starts_on} />
-        <h1>{title}</h1>
+        <h1 className={title.length > 24 ? "long" : undefined}>{title}</h1>
         <div className="totals" aria-live="polite">
           <span>{dayLabel(s.starts_on)}</span> <b />
           <span>

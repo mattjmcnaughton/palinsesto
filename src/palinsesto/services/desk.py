@@ -521,8 +521,9 @@ async def deliver(session, workspace, send) -> int:
     cover = await asyncio.to_thread(session_cover, day, slots, tune["hours"], name)
     # Sessions sent before playlist_ref existed keep theirs only in `sent`.
     previous = on_desk["playlist_ref"] or (on_desk["sent"] or {}).get("playlist_ref")
+    called = playlist_name(session_template(stored), day)
     playlist, tracks = await send(
-        playlist_name(session_template(stored), day),
+        called,
         description(day, slots, on_desk["brief"], name),
         cover,
         [linked[i]["ref"] for i in ids],
@@ -539,6 +540,7 @@ async def deliver(session, workspace, send) -> int:
                 "at": now.isoformat(),
                 "service": "spotify",
                 "playlist_ref": playlist,
+                "name": called,
                 "album_ids": [str(linked[i]["uuid"]) for i in ids],
                 "tracks": tracks,
                 "left_out": len(left_out),

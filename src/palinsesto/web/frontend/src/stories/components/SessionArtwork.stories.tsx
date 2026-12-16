@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { SessionArtwork } from "../../features/session/SessionArtwork";
-import { type SpinSession, dayLabel, sessionTitle } from "../../lib/desk";
+import { dayLabel, sessionTitle } from "../../lib/desk";
 import "../../features/session/session.css";
 
 export default { title: "Components/Session artwork" } satisfies Meta;
@@ -18,7 +18,7 @@ function Poster() {
     <main className="spin">
       <section className="poster">
         <SessionArtwork sessionKey={day} />
-        <h1>{sessionTitle({ name: "", starts_on: day } as SpinSession)}</h1>
+        <h1>{sessionTitle({ playlist_names: {} }, { starts_on: day, sent: null })}</h1>
         <div className="totals">
           <span>{dayLabel(day)}</span> <b /> <span>6 albums</span> <b /> <span>52 tracks</span>{" "}
           <b /> <span>4h 12m</span>

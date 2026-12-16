@@ -80,7 +80,7 @@ export function ToRate({ sessions }: { sessions: Waiting["sessions"] }) {
       {sessions.map(({ session, items }) => (
         <div key={session.id} className="rate-group">
           <h4>
-            {sessionTitle(session)}
+            {sessionTitle(desk, session)}
             <span>{dayLabel(session.starts_on)}</span>
           </h4>
           <div className="rate-cards">{items.map(card)}</div>

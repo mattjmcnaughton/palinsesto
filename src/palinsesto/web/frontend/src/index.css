@@ -1263,11 +1263,11 @@ footer .send {
 /* History: past sessions */
 .wk {
   display: grid;
-  grid-template-columns: 136px 96px 80px 76px 64px minmax(0, 1fr) 16px;
+  grid-template-columns: minmax(136px, 1fr) 96px 80px 76px 64px 120px 16px;
   gap: 14px;
   align-items: center;
-  height: 44px;
-  padding: 0 16px;
+  min-height: 44px;
+  padding: 7px 16px;
   width: 100%;
   background: none;
   border: 0;
@@ -1281,7 +1281,8 @@ footer .send {
   }
 }
 .wk .w {
-  font: 760 16px var(--sans);
+  font: 760 16px / 1.25 var(--sans);
+  overflow-wrap: anywhere;
 }
 .strip {
   display: flex;
@@ -1397,9 +1398,13 @@ footer .send {
   padding: 5px 16px;
   font-size: 14px;
 }
+.ra span:first-child {
+  overflow-wrap: anywhere;
+}
 .ra span:last-child {
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 .stats {
   display: grid;
@@ -1501,6 +1506,15 @@ footer .send {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+}
+/* "Add to" names the session, so a long playlist name wraps inside it. */
+.rec-acts .btn {
+  height: auto;
+  min-height: 36px;
+  padding-block: 7px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 .bay-h {
   margin: 32px 0 4px;

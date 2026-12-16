@@ -71,7 +71,10 @@ REF = re.compile(r"\b([LC])(\d{1,3})\b")
 
 INSTRUCTIONS = """\
 You talk with the owner about one session of whole albums, played in order \
-from morning to evening. Answer their latest message in one or two short, \
+from morning to evening. The lineup below is the one they see now. When \
+they changed it by hand between turns you are told what left and what came \
+in: take that as their wish, and don't bring back an album they took out \
+unless they ask. Answer their latest message in one or two short, \
 plain sentences, at most 40 words, the way a friend who knows music would: \
 say what you changed, by album title and artist. Don't open with \
 "Absolutely", "Sure" or "Got it", don't apologize more than a few words, \
@@ -133,9 +136,12 @@ TUNE = (
     ("track_length", "Average track length", "short", "long"),
 )
 GUIDANCE = 2000
-HISTORY = 8
+# Earlier turns and hand edits the prompt carries: a whole session's talk.
+HISTORY = 40
 # The stored role names each earlier turn's speaker.
 SPEAKER = {"owner": "Owner", "producer": "Maestro"}
+# A history entry for the owner's hand edits between turns.
+EDITED = "edited"
 KIND = "refine"
 # A reply interrupted by a restart is tried again this many times in all.
 ATTEMPTS = 2
@@ -193,7 +199,19 @@ def tune(settings: dict) -> list[str]:
     return lines
 
 
-def prompt(order, offered, why, artists, opener, closer, settings, history, message):
+def prompt(
+    order,
+    offered,
+    why,
+    artists,
+    opener,
+    closer,
+    settings,
+    history,
+    message,
+    brief="",
+    edited=None,
+):
     number = {a.id: i + 1 for i, a in enumerate(order)}
     pins = [
         f"Opener: L{number[opener]}." if opener else "No opener pinned.",
@@ -203,6 +221,11 @@ def prompt(order, offered, why, artists, opener, closer, settings, history, mess
         [
             "Tune:",
             *tune(settings),
+            *(
+                [f"Brief for this session: {json.dumps(brief, ensure_ascii=False)}"]
+                if brief.strip()
+                else []
+            ),
             "Lineup, one JSON object per line:",
             *(line(f"L{i + 1}", a, artists, why) for i, a in enumerate(order)),
             *pins,
@@ -210,12 +233,33 @@ def prompt(order, offered, why, artists, opener, closer, settings, history, mess
             *(line(f"C{i + 1}", a, artists, why) for i, a in enumerate(offered)),
             "Conversation so far:" if history else "No earlier turns.",
             *(
-                f"{SPEAKER[role]}: {json.dumps(text, ensure_ascii=False)}"
+                text
+                if role == EDITED
+                else f"{SPEAKER[role]}: {json.dumps(text, ensure_ascii=False)}"
                 for role, text in history[-HISTORY:]
             ),
+            *([edited] if edited else []),
             f"Owner: {json.dumps(message, ensure_ascii=False)}",
         ]
     )
+
+
+def hand_edits(last: list[str] | None, now: list[str], name) -> tuple[str | None, set]:
+    """What changed in the lineup between the Maestro's last answer and the
+    next turn, outside this conversation, in words, and the albums no longer
+    in it. Nothing when it didn't change."""
+    if last is None or last == now:
+        return None, set()
+    gone = [a for a in last if a not in now]
+    new = [a for a in now if a not in last]
+    parts = []
+    if gone:
+        parts.append("no longer in it: " + "; ".join(name(a) for a in gone))
+    if new:
+        parts.append("now in it: " + "; ".join(name(a) for a in new))
+    if not parts:
+        parts.append("reordered")
+    return f"(The owner changed the lineup by hand: {', '.join(parts)}.)", set(gone)
 
 
 def offered_for(
@@ -399,7 +443,7 @@ async def ask_model(
             usage_limits=UsageLimits(request_limit=1),
             model_settings=OpenRouterModelSettings(
                 max_tokens=3000,
-                temperature=0.3,
+                # No temperature: reasoning models ignore it.
                 # Low effort lost earlier wishes across turns.
                 openrouter_reasoning={"effort": "medium"},
             ),
@@ -441,6 +485,8 @@ async def revise(
     model_override,
     find,
     earlier=(),
+    edited=None,
+    gone=frozenset(),
 ) -> dict:
     """The Maestro's reply to one turn, and the lineup it leaves, with what
     changed. Adds outside albums it finds to the Library through `find`;
@@ -452,9 +498,21 @@ async def revise(
     order = [desk.albums[i] for i in ids]
     opener = ordering.pinned(order, base.get("opener"))
     closer = ordering.pinned(order, base.get("closer"))
-    offered, why = offered_for(desk, data, set(ids), random.Random(), earlier)
+    # Albums the owner took out by hand aren't offered back; named, they
+    # still match.
+    offered, why = offered_for(desk, data, {*ids, *gone}, random.Random(), earlier)
     text = prompt(
-        order, offered, why, desk.artists, opener, closer, settings, history, message
+        order,
+        offered,
+        why,
+        desk.artists,
+        opener,
+        closer,
+        settings,
+        history,
+        message,
+        data["spin_sessions"][-1]["brief"],
+        edited,
     )
     web = model_override is None and bool(config.producer_web_tools)
     model = model_override or resolve_model(config, key, web=web)
@@ -481,6 +539,46 @@ async def revise(
         "cost_usd": cost,
         "tune": answer.tune,
     }
+
+
+def conversation(data: dict, turns: list) -> tuple[list, str | None, set]:
+    """The earlier turns as (role, text) for the prompt, each Maestro answer
+    with what it changed, and the owner's hand edits between answers where
+    they happened. Also the hand edits before the last turn, the pending
+    reply, and every album taken out by hand that is still out. `turns`
+    ends with that reply's owner message and the reply."""
+    albums, artists = data["albums"], data["artists"]
+
+    def name(k: str) -> str:
+        a = albums.get(k)
+        if a is None:
+            return "an album"
+        credit = ", ".join(artists.get(x, {}).get("name", "") for x in a["artist_ids"])
+        return f"{a['title']} by {credit}" if credit else a["title"]
+
+    history: list[tuple[str, str]] = []
+    last = None
+    gone: set = set()
+    for j, t in enumerate(turns[:-2]):
+        draft = t["draft"] or {}
+        if t["role"] == "owner" and (base := (turns[j + 1]["draft"] or {}).get("base")):
+            note, out = hand_edits(last, base["album_ids"], name)
+            gone |= out
+            if note:
+                history.append((EDITED, note))
+        if t["state"] != "done":
+            continue
+        changed = [
+            f"{c['change']} {albums.get(c['album_id'], {}).get('title', 'an album')}:"
+            f" {c['why'] or ''}"
+            for c in draft.get("changes", [])
+        ]
+        history.append((t["role"], " ".join([t["text"], *changed])))
+        if "album_ids" in draft:
+            last = draft["album_ids"]
+    now = turns[-1]["draft"]["base"]["album_ids"]
+    edited, out = hand_edits(last, now, name)
+    return history, edited, (gone | out) - set(now)
 
 
 def lineup_of(data: dict) -> dict:
@@ -764,24 +862,7 @@ class Refine:
             data = await repo.load(session, workspace_id)
             settings = await repo.tune(session, workspace_id)
             key = await model_keys.key_for(session, owner, self.config)
-        titles = {k: a["title"] for k, a in data["albums"].items()}
-        history = [
-            (
-                t["role"],
-                " ".join(
-                    [
-                        t["text"],
-                        *(
-                            f"{c['change']} {titles.get(c['album_id'], 'an album')}:"
-                            f" {c['why'] or ''}"
-                            for c in (t["draft"] or {}).get("changes", [])
-                        ),
-                    ]
-                ),
-            )
-            for t in earlier[:-1]
-            if t["state"] == "done"
-        ]
+        history, edited, gone = conversation(data, [*earlier, {**turn, "draft": draft}])
         override = self.model_override()
 
         async def find(slots) -> list:
@@ -813,6 +894,8 @@ class Refine:
                         *d.get("album_ids", []),
                     ]
                 ],
+                edited,
+                gone,
             )
             if found.pop("found"):
                 async with self.sessions() as session:

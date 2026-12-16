@@ -465,6 +465,60 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
     run(scenario)
 
 
+def test_refine_sees_what_the_owner_took_out_by_hand():
+    """As on 16 Dec: the owner applied a revision, deleted albums by hand and
+    asked whether the Maestro saw it. It must be told, in every later turn,
+    and not be offered those albums back first."""
+
+    async def scenario(h):
+        albums = await library(h)
+        ids = {t: a["id"] for t, a in albums.items()}
+        start = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": start})
+        await h.call("PUT", "/spin-session/brief", json={"brief": "busy week"})
+        refine = "/spin-session/refine"
+        sent = []
+
+        def answer(messages, info):
+            refs, other, _ = sent_to(messages)
+            sent.append((refs, other))
+            lineup = None
+            if len(sent) == 1:
+                lineup = [{"ref": refs[t]} for t in ("Brass Weather", "Tidal Lamps")]
+                lineup.append({"ref": refs["Saltmarsh"], "why": "Folk."})
+            body = {"reply": "Done.", "lineup": lineup}
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, body)])
+
+        h.app.state.refine_model = FunctionModel(answer)
+        await h.call("POST", refine, json={"message": "swap the folk"}, status=202)
+        await h.run_jobs()
+        revised = (await h.call("GET", refine))["turns"][-1]["album_ids"]
+        # Applied, then Tidal Lamps taken out by hand.
+        kept = [a for a in revised if a != ids["Tidal Lamps"]]
+        await h.call("PUT", "/spin-session/lineup", json={"album_ids": kept})
+        for message in ("see my changes?", "I deleted some stuff"):
+            await h.call("POST", refine, json={"message": message}, status=202)
+            await h.run_jobs()
+
+        edited = "(The owner changed the lineup by hand: no longer in it: Tidal Lamps"
+        _, first = sent[0]
+        assert 'Brief for this session: "busy week"' in first
+        assert not any(x.startswith(edited) for x in first)
+        refs, second = sent[1]
+        # Right before the owner's words, and not offered back.
+        assert (
+            second[-2].startswith(edited) and second[-1] == 'Owner: "see my changes?"'
+        )
+        assert "Tidal Lamps" not in refs
+        # Still there a turn later, in its place in the conversation.
+        refs, third = sent[2]
+        assert third[-4].startswith(edited) and third[-3] == 'Owner: "see my changes?"'
+        assert third[-1] == 'Owner: "I deleted some stuff"'
+        assert "Tidal Lamps" not in refs
+
+    run(scenario)
+
+
 def test_refine_keeps_what_the_owner_names_across_turns():
     """The owner's own messages from a session that went wrong. The model
     named albums by title instead of their number, the ones it had dropped

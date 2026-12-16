@@ -99,6 +99,47 @@ export const Refined: Story = {
     await expect(await canvas.findByText("Here's my answer.")).toBeInTheDocument();
   },
 };
+/** Apply pressed: the conversation says the lineup changed and offers Undo. */
+const revised = refineTalk().turns[1];
+export const RefineApplied: Story = {
+  beforeEach: refineTab,
+  parameters: {
+    msw: mockApi({
+      desk: withLineup(),
+      refine: refineTalk(),
+      writes: {
+        "/spin-session/lineup": () =>
+          HttpResponse.json(
+            withOpenSession(
+              (s) => ({
+                ...s,
+                opener: revised.opener ?? null,
+                closer: revised.closer ?? null,
+                entries: (revised.album_ids ?? []).map(
+                  (album_id) =>
+                    s.entries.find((e) => e.album_id === album_id) ?? {
+                      ...s.entries[0],
+                      album_id,
+                      lane: "manual",
+                      reason: "",
+                    },
+                ),
+              }),
+              withLineup(),
+            ),
+          ),
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Apply" }));
+    await expect(await canvas.findByText("Lineup updated")).toBeInTheDocument();
+  },
+};
+const applied = variants(RefineApplied);
+export const RefineAppliedDark: Story = applied.dark;
+export const RefineAppliedPhone: Story = applied.phone;
 /** Back on the screen while the Maestro is still answering. */
 export const Refining: Story = {
   beforeEach: refineTab,

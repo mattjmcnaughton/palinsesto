@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { type Ref, useImperativeHandle, useState } from "react";
 import { fetchJson } from "../../lib/api";
 import { type RefineChange, artistNames, fmtHM } from "../../lib/desk";
 import type { Proposal } from "../../lib/maestro";
 import { useStore } from "../../lib/store";
+import { Markdown } from "../maestro/Markdown";
 import { TuneCard } from "./TuneCard";
 import "./refine.css";
 
@@ -98,11 +100,20 @@ export function Refine({
     refetchInterval: (q) => (q.state.data?.turns.some((t) => t.state === "pending") ? 1500 : false),
   });
   const [message, setMessage] = useState("");
+  // The lineup before the last Apply, offered back while the lineup is still
+  // the one it left.
+  const [applied, setApplied] = useState<{ before: Lineup; after: Lineup }>();
   const turns = query.data?.turns ?? [];
   const waiting = turns.some((t) => t.state === "pending");
   const draft = latestRevision(turns, lineup);
   // A reply still coming revises this draft, so it waits for that.
   const changed = draft && !waiting && !sameLineup(draft, lineup);
+  const undoable = !changed && !waiting && applied && sameLineup(applied.after, lineup);
+
+  async function applyDraft(next: Lineup) {
+    const before = lineup;
+    if (await apply(next.album_ids, next.opener, next.closer)) setApplied({ before, after: next });
+  }
 
   async function send(text: string) {
     if (!text || waiting) return;
@@ -130,7 +141,11 @@ export function Refine({
         <ol className="turns" aria-live="polite">
           {turns.map((t) => (
             <li key={t.id} data-role={t.role} data-state={t.state}>
-              <p>{t.state === "pending" ? "Thinking…" : t.text}</p>
+              {t.role === "producer" && t.state === "done" ? (
+                <Markdown text={t.text} />
+              ) : (
+                <p>{t.state === "pending" ? "Thinking…" : t.text}</p>
+              )}
               {!!shown(t.changes).length && (
                 <>
                   <h4>Changes</h4>
@@ -165,9 +180,26 @@ export function Refine({
             type="button"
             className="btn primary"
             disabled={busy}
-            onClick={() => apply(draft.album_ids, draft.opener, draft.closer)}
+            onClick={() => void applyDraft(draft)}
           >
             Apply
+          </button>
+        </div>
+      )}
+      {undoable && (
+        <div className="draft-acts applied">
+          <output>
+            <Check aria-hidden /> Lineup updated
+          </output>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              void apply(applied.before.album_ids, applied.before.opener, applied.before.closer)
+            }
+          >
+            Undo
           </button>
         </div>
       )}

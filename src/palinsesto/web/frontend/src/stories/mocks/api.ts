@@ -895,7 +895,7 @@ export function refineTalk(pending = false): RefineConversation {
     turn(
       2,
       "producer",
-      "I took one jazz album out and lifted the middle, keeping to your older-leaning Tune.",
+      `I took *${demoDesk.albums[ids[2]].title}* out and lifted the middle, keeping to your older-leaning Tune.`,
       {
         ...revision,
         changes: [

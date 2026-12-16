@@ -120,7 +120,7 @@ function fakeServer(start: Desk) {
             return {
               ...t,
               state: "done",
-              text: "Swapped the closer.",
+              text: "Swapped *the closer*.",
               album_ids: ids,
               opener: keep(t.base.opener),
               closer: keep(t.base.closer),
@@ -218,12 +218,24 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   // Why? on a row opens the Maestro and asks there.
   fireEvent.click(screen.getByRole("button", { name: `Why ${title(LINEUP[2])}?` }));
   expect(await screen.findByText(`Why is ${title(LINEUP[2])}`, { exact: false })).toBeTruthy();
-  expect(await screen.findByText("Swapped the closer.", {}, { timeout: 4000 })).toBeTruthy();
+  // The reply's Markdown renders, with no stray asterisks.
+  const closer = await screen.findByText("the closer", { selector: "em" }, { timeout: 4000 });
+  expect(closer.closest("li")?.textContent).toContain("Swapped the closer.");
 
-  // Using the revision drops the closer with its album; Undo brings both back.
+  // Using the revision drops the closer with its album and says so in the
+  // conversation; Undo there brings both back.
   fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
   await waitFor(() => expect(server.lineup().album_ids).toContain(OTHER));
   expect(server.lineup().closer).toBeNull();
+  expect(await screen.findByText("Lineup updated")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Undo last edit" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(server.lineup()).toEqual(pinned));
+  expect(screen.queryByText("Lineup updated")).toBeNull();
+
+  // Applied again, the lineup's own Undo brings it back too.
+  fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(server.lineup().album_ids).toContain(OTHER));
   fireEvent.click(await screen.findByRole("button", { name: "Undo last edit" }));
   await waitFor(() => expect(server.lineup()).toEqual(pinned));
 

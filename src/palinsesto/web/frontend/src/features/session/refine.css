@@ -127,3 +127,45 @@
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   background: var(--accent-soft);
 }
+/* A reply's Markdown: emphasis and links inside a chat bubble. */
+.refine .md {
+  display: grid;
+  gap: 6px;
+}
+.refine .md p,
+.refine .md ul,
+.refine .md ol {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.refine .md ul,
+.refine .md ol {
+  display: block;
+  padding-left: 20px;
+  list-style: revert;
+}
+.refine .md li {
+  display: list-item;
+  color: inherit;
+  font-size: inherit;
+}
+.refine .md a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.refine .md-host,
+.refine .md-image {
+  color: var(--muted);
+}
+.refine .applied output {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ok);
+}
+.refine .applied svg {
+  width: 16px;
+  height: 16px;
+}

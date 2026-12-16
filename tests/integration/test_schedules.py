@@ -218,6 +218,68 @@ def test_a_scheduled_session_is_generated_then_sent_once():
     run(scenario)
 
 
+def test_a_scheduled_session_opens_with_the_brief_and_tune_written_ahead():
+    async def scenario(h):
+        await library(h)
+        scheduler = schedules_for(h.app)
+        await h.call("PUT", "/schedules/daily_mix", json=NEW_SESSION)
+        short = {
+            "discovery": 80,
+            "era": 30,
+            "variety": 50,
+            "album_length": 50,
+            "track_length": 50,
+            "hours": 1,
+        }
+        try:
+            desk = await h.call("GET", "/desk")
+            today = desk["spin_sessions"][-1]["starts_on"]
+            usual = desk["usual_tune"]
+            assert usual["hours"] == 4 and desk["tune"] == usual
+            # Only a day after the open session's, and not too far ahead.
+            for day in (today, (TODAY + timedelta(days=61)).isoformat()):
+                refused = await h.call(
+                    "PUT", f"/upcoming-sessions/{day}", status=409, json={"brief": "x"}
+                )
+                assert refused["detail"]["code"] == "not_upcoming"
+
+            path = f"/upcoming-sessions/{on(0)}"
+            await h.call("PUT", path, json={"brief": "  slow   morning "})
+            desk = await h.call("PUT", path, json={"tune": short})
+            # Each write keeps what the other wrote.
+            assert desk["upcoming_sessions"] == [
+                {"starts_on": on(0), "brief": "slow morning", "tune": short}
+            ]
+            # One left with no brief and the Workspace's Tune is gone.
+            await h.call("PUT", f"/upcoming-sessions/{on(2)}", json={"brief": "x"})
+            desk = await h.call(
+                "PUT", f"/upcoming-sessions/{on(2)}", json={"brief": "", "tune": None}
+            )
+            assert [u["starts_on"] for u in desk["upcoming_sessions"]] == [on(0)]
+            # The open session is untouched.
+            assert desk["tune"] == usual and desk["spin_sessions"][-1]["brief"] == ""
+
+            await scheduler.tick(MONDAY_630)
+            desk = await h.run_jobs()
+            monday = desk["spin_sessions"][-1]
+            assert monday["starts_on"] == on(0)
+            assert monday["brief"] == "slow morning" and monday["tune"] == short
+            assert monday["entries"]
+            # Generate, Refine and Sequence read this Tune: the day's sliders.
+            assert desk["tune"] == {**usual, **short}
+            assert desk["usual_tune"] == usual and desk["upcoming_sessions"] == []
+
+            desk = await h.call("PUT", "/spin-session/tune", json={"tune": None})
+            assert desk["tune"] == usual and desk["spin_sessions"][-1]["tune"] is None
+        finally:
+            # Other tests share the database and tick every Workspace.
+            await h.call(
+                "PUT", "/schedules/daily_mix", json={**NEW_SESSION, "enabled": False}
+            )
+
+    run(scenario)
+
+
 def test_the_scheduler_sleeps_until_the_next_schedule_time():
     async def scenario(h):
         await h.provision()

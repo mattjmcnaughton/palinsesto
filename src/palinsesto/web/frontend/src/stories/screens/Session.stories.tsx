@@ -235,3 +235,29 @@ export const NewGenres: Story = {
     }),
   },
 };
+
+/** A past day: the session as it played, its name and whether it was sent. */
+export const PastDay: Story = {
+  args: { day: "2026-11-02" },
+  parameters: { msw: mockApi() },
+};
+const pastDay = variants(PastDay);
+export const PastDayPhone: Story = pastDay.phone;
+export const PastDayPhoneDark: Story = pastDay.phoneDark;
+/** A day ahead of the open session, with the brief written for it. */
+export const UpcomingDay: Story = {
+  args: { day: "2026-11-17" },
+  parameters: {
+    msw: mockApi({
+      desk: {
+        ...demoDesk,
+        upcoming_sessions: [
+          { starts_on: "2026-11-17", brief: "Slow morning, horns after lunch", tune: null },
+        ],
+      },
+    }),
+  },
+};
+const upcomingDay = variants(UpcomingDay);
+export const UpcomingDayPhone: Story = upcomingDay.phone;
+export const UpcomingDayPhoneDark: Story = upcomingDay.phoneDark;

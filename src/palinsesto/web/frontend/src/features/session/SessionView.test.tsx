@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type Desk, type SpinSession, nextPlaylistName } from "../../lib/desk";
+import { type Desk, type SpinSession, nextPlaylistName, sessionTitle } from "../../lib/desk";
 import { DeskProvider, useStore } from "../../lib/store";
 import { WORKSPACE, demoDesk, withOpenSession } from "../../stories/mocks/api";
 import type { RefineConversation, RefineTurn } from "./Refine";
@@ -47,6 +47,17 @@ function fakeServer(start: Desk) {
         };
 
   const answer = async (route: string, body: Record<string, unknown>) => {
+    if (route.startsWith("PUT /upcoming-sessions/")) {
+      const day = route.split("/").pop() as string;
+      const others = desk.upcoming_sessions.filter((u) => u.starts_on !== day);
+      const was = desk.upcoming_sessions.find((u) => u.starts_on === day) ?? {
+        starts_on: day,
+        brief: "",
+        tune: null,
+      };
+      desk = { ...desk, upcoming_sessions: [...others, { ...was, ...body }] };
+      return;
+    }
     switch (route) {
       case "PUT /spin-session/brief":
         return change((s) => ({ ...s, brief: String(body.brief) }));
@@ -167,13 +178,16 @@ function Toast() {
   return <output>{useStore().toast?.msg}</output>;
 }
 
-function show(start: Desk) {
+// The demo desk's open session is Monday 16 November; weeks 40 to 46 are closed.
+const TODAY = "2026-11-16";
+
+function show(start: Desk, day?: string) {
   const server = fakeServer(start);
   vi.stubGlobal("fetch", server.fetch);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DeskProvider workspaceId={WORKSPACE} fallback={() => null}>
-        <SessionView />
+        <SessionView day={day} today={TODAY} />
         <Toast />
       </DeskProvider>
     </QueryClientProvider>,
@@ -325,4 +339,64 @@ it("saves an edited brief before a step clicked while it saves, once, and not af
   ]);
   expect(openOf(server.desk()).brief).toBe("long drives");
   expect(within(document.body).getByLabelText("Brief")).toHaveProperty("value", "long drives");
+});
+
+it("shows a past day as it played, with its name and whether it was sent", async () => {
+  const past = demoDesk.spin_sessions.find((s) => s.name === "Week 45") as SpinSession;
+  const server = show(
+    {
+      ...demoDesk,
+      spin_sessions: demoDesk.spin_sessions.map((s) =>
+        s.id === past.id ? { ...s, sent: null } : s,
+      ),
+    },
+    past.starts_on,
+  );
+  const name = sessionTitle(demoDesk, past);
+  expect(await screen.findByRole("heading", { name })).toBeTruthy();
+  expect(screen.getByText("Not sent")).toBeTruthy();
+  for (const e of past.entries) expect(screen.getByText(title(e.album_id))).toBeTruthy();
+  // Nothing on a past day changes it.
+  expect(screen.queryByRole("button", { name: /Generate|Finalize|Remove/ })).toBeNull();
+  expect(screen.queryByLabelText("Brief")).toBeNull();
+  // Back to the week before, on to the week after.
+  expect(screen.getByRole("link", { name: /^Previous day/ }).getAttribute("href")).toBe(
+    "#/?day=2026-10-26",
+  );
+  expect(screen.getByRole("link", { name: /^Next day/ }).getAttribute("href")).toBe(
+    "#/?day=2026-11-09",
+  );
+  expect(server.writes).toEqual([]);
+});
+
+it("writes the brief of a day ahead without touching the open session", async () => {
+  const server = show(demoDesk, "2026-11-17");
+  const brief = await screen.findByLabelText("Brief");
+  expect(screen.getByRole("link", { name: /^Previous day/ }).getAttribute("href")).toBe("#/");
+  fireEvent.change(brief, { target: { value: " slow   morning " } });
+  fireEvent.blur(brief);
+  await waitFor(() =>
+    expect(server.desk().upcoming_sessions).toEqual([
+      { starts_on: "2026-11-17", brief: "slow morning", tune: null },
+    ]),
+  );
+  expect(server.writes).toEqual(["PUT /upcoming-sessions/2026-11-17"]);
+
+  // Its Tune: the sliders only, kept beside the brief; guidance and limits stay the Workspace's.
+  // jsdom has no modal dialogs: open it as a browser would.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Tune" }));
+  expect(screen.queryByLabelText("Guidance")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Target length"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(server.desk().upcoming_sessions[0].tune?.hours).toBe(2));
+  expect(server.desk().upcoming_sessions[0].brief).toBe("slow morning");
+  expect(server.writes).not.toContain("PUT /tune");
+  expect(server.desk().tune).toEqual(demoDesk.tune);
+  expect(openOf(server.desk()).brief).toBe(openOf(demoDesk).brief);
 });

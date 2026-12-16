@@ -778,3 +778,58 @@ main.spin {
     font-size: 14px;
   }
 }
+
+/* The title and the day arrows: back through past sessions, on to days ahead. */
+.day-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Clear of the header's nav rules, which fill a row on a phone. */
+.spin .day-nav {
+  display: flex;
+  flex: none;
+  order: 0;
+  width: auto;
+  height: auto;
+  gap: 0;
+  overflow: visible;
+  justify-content: flex-start;
+  margin-right: -10px;
+}
+.spin .day-nav > * {
+  padding: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: inherit;
+}
+.spin .day-nav a:hover,
+.spin .day-nav a:focus-visible {
+  color: inherit;
+  background: color-mix(in srgb, #fffef3 18%, transparent);
+}
+.day-nav svg {
+  width: 28px;
+  height: 28px;
+}
+.sent-tag.unsent {
+  color: inherit;
+  background: color-mix(in srgb, #111427 45%, transparent);
+}
+.day-brief {
+  margin: 0;
+  max-width: 420px;
+  font-style: italic;
+}
+.day-lineup {
+  max-width: 760px;
+  margin-top: 34px;
+}
+.day-lineup .tools {
+  margin-bottom: 6px;
+}

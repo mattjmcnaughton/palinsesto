@@ -1687,9 +1687,24 @@
     "track_length": 50,
     "hours": 4
   },
+  "usual_tune": {
+    "guidance": "",
+    "discovery": 50,
+    "era": 50,
+    "variety": 50,
+    "album_length": 50,
+    "track_length": 50,
+    "hours": 4
+  },
+  "upcoming_sessions": [],
   "playlist_names": {},
   "discover_waiting": 0,
-  "public_profile": { "on": false, "handle": "", "name": "", "sections": [] },
+  "public_profile": {
+    "on": false,
+    "handle": "",
+    "name": "",
+    "sections": []
+  },
   "spin_sessions": [
     {
       "id": "687d8f2a-8ad7-54bc-8e5d-f1648045ba4c",
@@ -1713,6 +1728,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -1785,6 +1801,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -1857,6 +1874,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -1929,6 +1947,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -2001,6 +2020,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -2072,6 +2092,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -2134,6 +2155,7 @@
       },
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [
@@ -2184,6 +2206,7 @@
       "sent": null,
       "skipped": [],
       "brief": "",
+      "tune": null,
       "opener": null,
       "closer": null,
       "entries": [

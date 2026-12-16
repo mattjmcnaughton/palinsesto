@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ProfileSection, PublicProfile as Profile } from "../../lib/desk";
+import type { PublicProfile as Profile, ProfileSection } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { CopyField } from "./SpotifySetup";
 

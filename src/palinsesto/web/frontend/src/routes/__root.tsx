@@ -11,13 +11,15 @@ import { DeskProvider } from "../lib/store";
 export const Route = createRootRoute({ component: Root, notFoundComponent: () => null });
 
 function Root() {
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const { pathname: path, search } = useRouterState({ select: (s) => s.location });
   const [first, second] = path.replace(/^\//, "").split("/");
   const screen: Screen = ROUTES.find((s) => s === first) ?? MOVED[first] ?? "session";
-  return <App screen={screen} albumId={screen === "library" ? second : undefined} />;
+  // The Session screen's day, such as #/?day=2026-12-17; the open session's without one.
+  const day = screen === "session" && "day" in search ? search.day : undefined;
+  return <App screen={screen} albumId={screen === "library" ? second : undefined} day={day} />;
 }
 
-export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
+export function App({ screen, albumId, day }: { screen: Screen; albumId?: string; day?: string }) {
   const session = useQuery({ queryKey: ["session"], queryFn: readSession, retry: false });
   // A sign-in the server refused comes back to `/?refused=not_invited`.
   const [refused] = useState(
@@ -42,7 +44,12 @@ export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
           </Gate>
         )}
       >
-        <Shell screen={screen} albumId={albumId} timeZone={session.data.workspace.time_zone} />
+        <Shell
+          screen={screen}
+          albumId={albumId}
+          day={day}
+          timeZone={session.data.workspace.time_zone}
+        />
       </DeskProvider>
     );
   if (session.error instanceof ApiError && session.error.status === 401)

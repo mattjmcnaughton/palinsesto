@@ -27,8 +27,9 @@ export const MOVED: Record<string, Screen> = { book: "history", aircheck: "histo
 export function Shell({
   screen,
   albumId,
+  day,
   timeZone,
-}: { screen: Screen; albumId?: string; timeZone: string }) {
+}: { screen: Screen; albumId?: string; day?: string; timeZone: string }) {
   const { desk, workspaceId, toast, dismiss } = useStore();
   const connected = desk.spotify.state === "connected";
   const today = new Date().toLocaleDateString("sv-SE", { timeZone });
@@ -140,7 +141,7 @@ export function Shell({
       ) : screen === "settings" ? (
         <SettingsView />
       ) : (
-        <SessionView />
+        <SessionView day={day} today={today} />
       )}
 
       {maestro && <MaestroPanel onClose={() => setMaestro(false)} />}

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,7 +16,6 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Clock } from "../../components/Clock";
 import { Cover } from "../../components/Cover";
@@ -30,7 +30,9 @@ import {
   genreName,
   laneName,
   openSession,
+  pastSession,
   sessionTitle,
+  shownDay,
   spotifyLink,
 } from "../../lib/desk";
 import { playlistName, sessionTemplate } from "../../lib/playlistNames";
@@ -42,6 +44,7 @@ import {
   saveLibraryOrder,
   savedLibraryOrder,
 } from "../library/libraryOrder";
+import { DayNav, PastSession, UpcomingSession } from "./Days";
 import { Order } from "./Order";
 import { Proposed } from "./Proposed";
 import { type Lineup, Refine, type RefineHandle, sameLineup } from "./Refine";
@@ -63,9 +66,21 @@ function lineupOf(desk: Desk): Lineup {
   return { album_ids: ids, opener: s.opener, closer: s.closer };
 }
 
+/** The Session screen on `day`: a closed session as it played, a day ahead
+ *  to write for, or the open session. */
+export function SessionView({ day, today }: { day?: string; today: string }) {
+  const { desk } = useStore();
+  const shown = shownDay(desk, day, today);
+  const open = openSession(desk).starts_on;
+  if (shown > open) return <UpcomingSession key={shown} day={shown} today={today} />;
+  const past = shown < open && pastSession(desk, shown);
+  if (past) return <PastSession session={past} today={today} />;
+  return <OpenSession today={today} />;
+}
+
 /** The open session: Generate it from Tune, Refine it with the Maestro,
  *  Finalize it, then Send it to Spotify. */
-export function SessionView() {
+function OpenSession({ today }: { today: string }) {
   const { desk, workspaceId, busy, act, say } = useStore();
   const client = useQueryClient();
   const s = openSession(desk);
@@ -292,7 +307,10 @@ export function SessionView() {
     <main className="spin">
       <section className="poster">
         <SessionArtwork sessionKey={s.starts_on} />
-        <h1 className={title.length > 24 ? "long" : undefined}>{title}</h1>
+        <div className="day-title">
+          <h1 className={title.length > 24 ? "long" : undefined}>{title}</h1>
+          <DayNav day={s.starts_on} today={today} />
+        </div>
         <div className="totals" aria-live="polite">
           <span>{dayLabel(s.starts_on)}</span> <b />
           <span>

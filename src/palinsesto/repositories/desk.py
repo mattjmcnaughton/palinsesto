@@ -5,14 +5,18 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import String, any_, bindparam, func, insert, select
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 
 from palinsesto.domains import profile
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.discovery import SHOWN, discoveries
 from palinsesto.models.library import album_artists, albums, artists, service_links
-from palinsesto.models.spin_sessions import spin_entries, spin_sessions
+from palinsesto.models.spin_sessions import (
+    spin_entries,
+    spin_sessions,
+    upcoming_sessions,
+)
 
 
 def today_in(time_zone: str, now: datetime) -> date:
@@ -27,9 +31,13 @@ async def rows(session, query):
     return (await session.execute(query)).mappings().all()
 
 
-async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int, dict]:
-    """The Workspace's Tune settings, playlist names, time zone, how many
-    Discover albums wait and the public profile, in one read."""
+async def settings(
+    session, workspace_id: int
+) -> tuple[dict, dict, str, int, dict, dict, list[dict]]:
+    """The open session's Tune (the Workspace's with the day's own sliders
+    over it), playlist names, time zone, how many Discover albums wait, the
+    public profile, the Workspace's own Tune and the upcoming sessions, in
+    one read."""
     waiting = (
         select(func.count())
         .select_from(discoveries)
@@ -39,7 +47,34 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int, di
         )
         .scalar_subquery()
     )
-    tuned, rules, stored, time_zone, discover_waiting, public = (
+    days_tune = (
+        select(spin_sessions.c.tune)
+        .where(
+            spin_sessions.c.workspace_id == workspace_id,
+            spin_sessions.c.closed_at.is_(None),
+        )
+        .scalar_subquery()
+    )
+    upcoming = (
+        select(
+            func.jsonb_agg(
+                aggregate_order_by(
+                    func.jsonb_build_object(
+                        "starts_on",
+                        upcoming_sessions.c.starts_on,
+                        "brief",
+                        upcoming_sessions.c.brief,
+                        "tune",
+                        upcoming_sessions.c.tune,
+                    ),
+                    upcoming_sessions.c.starts_on,
+                )
+            )
+        )
+        .where(upcoming_sessions.c.workspace_id == workspace_id)
+        .scalar_subquery()
+    )
+    tuned, rules, stored, time_zone, discover_waiting, public, own, ahead = (
         await session.execute(
             select(
                 workspaces.c.mix_settings,
@@ -48,13 +83,25 @@ async def settings(session, workspace_id: int) -> tuple[dict, dict, str, int, di
                 workspaces.c.time_zone,
                 waiting,
                 workspaces.c.public_profile,
+                days_tune,
+                upcoming,
             ).where(workspaces.c.id == workspace_id)
         )
     ).one()
-    return tune_of(tuned, rules), stored, time_zone, discover_waiting, public
+    usual = tune_of(tuned, rules)
+    return (
+        {**usual, **(own or {})},
+        stored,
+        time_zone,
+        discover_waiting,
+        public,
+        usual,
+        ahead or [],
+    )
 
 
 async def tune(session, workspace_id: int) -> dict:
+    """The open session's Tune: the Workspace's, with the day's own sliders."""
     return (await settings(session, workspace_id))[0]
 
 
@@ -98,7 +145,7 @@ def slots_of(row) -> dict:
 
 async def load(session, workspace_id: int) -> dict:
     """Every record the desk shows, keyed by public UUID strings."""
-    tuned, named, time_zone, discover_waiting, public = await settings(
+    tuned, named, time_zone, discover_waiting, public, usual, ahead = await settings(
         session, workspace_id
     )
     today = today_in(time_zone, datetime.now(UTC))
@@ -208,6 +255,8 @@ async def load(session, workspace_id: int) -> dict:
             for r in album_rows
         },
         "tune": tuned,
+        "usual_tune": usual,
+        "upcoming_sessions": ahead,
         "playlist_names": named,
         "discover_waiting": discover_waiting,
         "public_profile": profile.settings_of(public),
@@ -271,6 +320,7 @@ def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
         "sent": row["sent"],
         "skipped": [str(s) for s in row["skipped"]],
         "brief": row["brief"],
+        "tune": row["tune"],
         **slots_of(row),
         "entries": [
             {

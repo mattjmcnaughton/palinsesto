@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import { routeTree } from "../../routeTree.gen";
 import { App } from "../../routes/__root";
-import { expect, within } from "storybook/test";
 import { phone, variants, withQueries } from "../mocks/DeskDecorator";
 import { mockApi, withToRate } from "../mocks/api";
 

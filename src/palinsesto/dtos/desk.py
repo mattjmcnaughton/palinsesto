@@ -153,6 +153,35 @@ class BriefInput(BaseModel):
         return " ".join(value.split())
 
 
+class DayTune(BaseModel):
+    """The Tune a day can set for itself: the sliders and target length."""
+
+    discovery: int = Field(ge=0, le=100)
+    era: int = Field(ge=0, le=100)
+    variety: int = Field(ge=0, le=100)
+    album_length: int = Field(ge=0, le=100)
+    track_length: int = Field(ge=0, le=100)
+    hours: int = Field(ge=1, le=12)
+
+
+class DayTuneInput(BaseModel):
+    # None goes back to the Workspace's Tune.
+    tune: DayTune | None
+
+
+class UpcomingInput(BriefInput):
+    """An upcoming session's brief, its Tune, or both: only the fields sent
+    change. A None Tune goes back to the Workspace's."""
+
+    brief: str = Field(default="", max_length=200)
+    tune: DayTune | None = None
+
+    def plan(self) -> dict:
+        return {
+            k: v for k, v in self.model_dump().items() if k in self.model_fields_set
+        }
+
+
 class SkipInput(BaseModel):
     # None brings back every album skipped this session.
     album_id: UUID | None = None

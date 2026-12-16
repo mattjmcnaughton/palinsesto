@@ -3,6 +3,7 @@
 Every write returns the whole desk, the same shape GET returns.
 """
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -13,6 +14,7 @@ from palinsesto.dtos.desk import (
     AlbumInput,
     AlbumRef,
     BriefInput,
+    DayTuneInput,
     EntryInput,
     FeatureRef,
     FinalInput,
@@ -28,6 +30,7 @@ from palinsesto.dtos.desk import (
     SequenceInput,
     SkipInput,
     TuneInput,
+    UpcomingInput,
 )
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.sources import sources_for
@@ -116,6 +119,24 @@ async def finalize(
 @router.put("/spin-session/brief")
 async def brief(workspace_id: UUID, body: BriefInput, session: Session, token: Token):
     return await desk.write(session, token, workspace_id, desk.set_brief(body.brief))
+
+
+@router.put("/spin-session/tune")
+async def day_tune(
+    workspace_id: UUID, body: DayTuneInput, session: Session, token: Token
+):
+    """Give the open session its own Tune sliders, or go back to the Workspace's."""
+    change = desk.set_day_tune(body.model_dump()["tune"])
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.put("/upcoming-sessions/{day}")
+async def upcoming(
+    workspace_id: UUID, day: date, body: UpcomingInput, session: Session, token: Token
+):
+    """Write the brief or Tune of a day after the open session's, ahead of it."""
+    change = desk.plan_upcoming(day, body.plan())
+    return await desk.write(session, token, workspace_id, change)
 
 
 @router.post("/spin-session/entries")

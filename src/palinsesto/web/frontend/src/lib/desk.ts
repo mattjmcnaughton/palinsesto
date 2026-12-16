@@ -1,8 +1,8 @@
 // The desk as the API returns it, and the formatting the screens share.
 // The candidate engine and the rules run on the server
 // (palinsesto/domains/candidates.py); the browser only displays their results.
-import { type PlaylistNames, playlistName, sessionTemplate } from "./playlistNames";
 import type { Proposal } from "./maestro";
+import { type PlaylistNames, playlistName, sessionTemplate } from "./playlistNames";
 
 export type ServiceId = "spotify" | "apple" | "tidal" | "bandcamp" | "musicbrainz";
 /** A lowercase slug such as "jazz" or "afrobeat". The list grows as albums are
@@ -82,6 +82,8 @@ export interface SpinSession {
   skipped: string[];
   /** One line of mood the Maestro reads, or "". */
   brief: string;
+  /** The day's own Tune, written ahead or set on it; null uses the Workspace's. */
+  tune: DayTune | null;
   /** The pinned opener and closer, album IDs. */
   opener: string | null;
   closer: string | null;
@@ -201,6 +203,17 @@ export interface Tune {
   track_length: number;
   hours: number;
 }
+/** The Tune a day can set for itself: the sliders and target length. */
+export type DayTune = Pick<
+  Tune,
+  "discovery" | "era" | "variety" | "album_length" | "track_length" | "hours"
+>;
+/** A day after the open session's, with the brief and Tune written ahead for it. */
+export interface UpcomingSession {
+  starts_on: string;
+  brief: string;
+  tune: DayTune | null;
+}
 export interface Tally {
   plays: number;
   /** How many got 1, 2, 3, 4 and 5 stars: index 0 is 1 star. */
@@ -230,7 +243,12 @@ export interface PublicProfile {
   sections: ProfileSection[];
 }
 export interface Desk {
+  /** The open session's Tune: the Workspace's, with the day's own over it. */
   tune: Tune;
+  /** The Workspace's Tune, which a day without its own uses. */
+  usual_tune: Tune;
+  /** Days ahead with a brief or Tune written for them, soonest first. */
+  upcoming_sessions: UpcomingSession[];
   /** Name templates for sent playlists (lib/playlistNames.ts). */
   playlist_names: PlaylistNames;
   /** Albums waiting on Discover for Interested or Not for me. */
@@ -384,6 +402,35 @@ export const working = (d: JobRuns) => active(d.sync) || active(d.tagging) || ac
 export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length - 1];
 export const sessionSeconds = (d: Desk, s: SpinSession) =>
   s.entries.reduce((t, e) => t + (d.albums[e.album_id]?.seconds ?? 0), 0);
+/** How far ahead an upcoming session can be written (services/desk.UPCOMING_DAYS). */
+export const UPCOMING_DAYS = 60;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The day the Session screen shows: the asked one when it is a closed
+ *  session's day or a day ahead within reach, otherwise the open session's. */
+export function shownDay(d: Desk, asked: string | undefined, today: string): string {
+  const open = openSession(d).starts_on;
+  if (!asked || !DAY.test(asked) || addDays(asked, 0) !== asked) return open;
+  if (asked > open) return asked <= addDays(today, UPCOMING_DAYS) ? asked : open;
+  return d.spin_sessions.some((s) => s.closed && s.starts_on === asked) ? asked : open;
+}
+/** The day before or after `day` on the Session screen, or null: the closed
+ *  sessions' days back to the first, then the open session's, then each day ahead. */
+export function stepDay(d: Desk, day: string, by: -1 | 1, today: string): string | null {
+  const open = openSession(d).starts_on;
+  const past = [...new Set(d.spin_sessions.filter((s) => s.closed).map((s) => s.starts_on))]
+    .filter((x) => x < open)
+    .sort();
+  if (by < 0) {
+    if (day > open) return addDays(day, -1) > open ? addDays(day, -1) : open;
+    return past.filter((x) => x < day).pop() ?? null;
+  }
+  if (day < open) return past.find((x) => x > day) ?? open;
+  const next = addDays(day, 1);
+  return next <= addDays(today, UPCOMING_DAYS) ? next : null;
+}
+/** The closed session played on `day`, the latest when more than one was. */
+export const pastSession = (d: Desk, day: string) =>
+  d.spin_sessions.filter((s) => s.closed && s.starts_on === day).pop();
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** What Send names the session's playlist now, from the owner's template. */
 export const nextPlaylistName = (

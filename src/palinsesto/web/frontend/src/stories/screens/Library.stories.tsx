@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { App } from "../../routes/__root";
 import { expect, userEvent, within } from "storybook/test";
+import { App } from "../../routes/__root";
 import { variants, withQueries } from "../mocks/DeskDecorator";
 import { demoDesk, mockApi, withKicked } from "../mocks/api";
 

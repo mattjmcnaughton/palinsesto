@@ -421,10 +421,11 @@ class Schedules:
             if entries:
                 await desk_service.close_and_start(session, workspace, day)
             else:
+                ahead = await desk_service.take_upcoming(session, workspace["id"], day)
                 await session.execute(
                     update(spin_sessions)
                     .where(spin_sessions.c.id == on_desk["id"])
-                    .values(starts_on=day)
+                    .values(starts_on=day, **ahead)
                 )
             entries = []
         return not entries

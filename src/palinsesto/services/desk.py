@@ -22,6 +22,7 @@ from sqlalchemy import (
     update,
     values,
 )
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from palinsesto.config import settings
 from palinsesto.domains import candidates as r
@@ -38,7 +39,11 @@ from palinsesto.models.accounts import workspaces
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.maestro import picks, proposals
 from palinsesto.models.schedules import schedules
-from palinsesto.models.spin_sessions import spin_entries, spin_sessions
+from palinsesto.models.spin_sessions import (
+    spin_entries,
+    spin_sessions,
+    upcoming_sessions,
+)
 from palinsesto.repositories import desk as repo
 from palinsesto.repositories import jobs
 from palinsesto.repositories import maestro as maestro_repo
@@ -135,6 +140,38 @@ async def next_day(session, workspace, after: date | None) -> date:
     return cadence.next_day(weekdays or 0, start)
 
 
+async def take_upcoming(session, workspace_id: int, day: date) -> dict:
+    """The brief and Tune written ahead for `day`, as values for the session
+    that opens on it, or nothing. Its upcoming session goes, and any for an
+    earlier day, which no session will open on now."""
+    taken = await repo.rows(
+        session,
+        delete(upcoming_sessions)
+        .where(
+            upcoming_sessions.c.workspace_id == workspace_id,
+            upcoming_sessions.c.starts_on <= day,
+        )
+        .returning(
+            upcoming_sessions.c.starts_on,
+            upcoming_sessions.c.brief,
+            upcoming_sessions.c.tune,
+        ),
+    )
+    found = next((u for u in taken if u["starts_on"] == day), None)
+    return {"brief": found["brief"], "tune": found["tune"]} if found else {}
+
+
+async def open_on(session, workspace, day: date) -> None:
+    """Open the session for `day`, with what was written ahead for it."""
+    await session.execute(
+        insert(spin_sessions).values(
+            workspace_id=workspace["id"],
+            starts_on=day,
+            **await take_upcoming(session, workspace["id"], day),
+        )
+    )
+
+
 async def ensure_open_session(session, workspace) -> None:
     """A Workspace always has one open session, today's at first."""
     if await repo.open_session(session, workspace["id"]):
@@ -144,12 +181,7 @@ async def ensure_open_session(session, workspace) -> None:
             spin_sessions.c.workspace_id == workspace["id"]
         )
     )
-    await session.execute(
-        insert(spin_sessions).values(
-            workspace_id=workspace["id"],
-            starts_on=await next_day(session, workspace, last),
-        )
-    )
+    await open_on(session, workspace, await next_day(session, workspace, last))
 
 
 def picks_of(data: dict) -> list[p.Pick]:
@@ -1014,6 +1046,60 @@ def set_brief(brief: str):
     return change
 
 
+def set_day_tune(tune: dict | None):
+    """Give the open session its own Tune sliders, or None for the Workspace's."""
+
+    async def change(session, workspace):
+        await session.execute(
+            update(spin_sessions)
+            .where(
+                spin_sessions.c.workspace_id == workspace["id"],
+                spin_sessions.c.closed_at.is_(None),
+            )
+            .values(tune=tune)
+        )
+
+    return change
+
+
+# How far ahead an upcoming session can be written.
+UPCOMING_DAYS = 60
+
+
+def plan_upcoming(day: date, plan: dict):
+    """Write the brief or Tune (`plan` holds either or both; a None Tune is
+    the Workspace's) of the upcoming session on `day`, a day after the open
+    session's. One left with neither is gone."""
+
+    async def change(session, workspace):
+        on_desk = await repo.open_session(session, workspace["id"])
+        latest = date.fromordinal(today_of(workspace).toordinal() + UPCOMING_DAYS)
+        if not on_desk["starts_on"] < day <= latest:
+            raise RejectionError(
+                "not_upcoming", "Choose a day after the open session.", 409
+            )
+        found = (upcoming_sessions.c.workspace_id == workspace["id"]) & (
+            upcoming_sessions.c.starts_on == day
+        )
+        if plan:
+            await session.execute(
+                pg_insert(upcoming_sessions)
+                .values(workspace_id=workspace["id"], starts_on=day, **plan)
+                .on_conflict_do_update(
+                    index_elements=["workspace_id", "starts_on"], set_=plan
+                )
+            )
+        await session.execute(
+            delete(upcoming_sessions).where(
+                found,
+                upcoming_sessions.c.brief == "",
+                upcoming_sessions.c.tune.is_(None),
+            )
+        )
+
+    return change
+
+
 def mark_entry(session_uuid: UUID, album_uuid: UUID, values: dict):
     """Set stars, Missed or a note on an entry in any session. Stars and Missed
     go on closed sessions only.
@@ -1123,9 +1209,7 @@ async def close_and_start(session, workspace, on: date | None = None) -> None:
         .values(closed_at=datetime.now(UTC))
     )
     starts = on or await next_day(session, workspace, on_desk["starts_on"])
-    await session.execute(
-        insert(spin_sessions).values(workspace_id=workspace["id"], starts_on=starts)
-    )
+    await open_on(session, workspace, starts)
 
 
 def start_next():

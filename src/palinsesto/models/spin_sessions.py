@@ -49,9 +49,25 @@ spin_sessions = table(
     # The pinned opener and closer (album UUIDs); see domains/order.py.
     Column("opener_album_id", Uuid),
     Column("closer_album_id", Uuid),
+    # The day's own Tune sliders (DAY_TUNE), set ahead on its upcoming
+    # session or on the open one; None reads the Workspace's Tune.
+    Column("tune", JSONB(none_as_null=True)),
     created_at(),
 )
 Index("spin_session_workspace", spin_sessions.c.workspace_id, spin_sessions.c.starts_on)
+# The Tune a day can set for itself; guidance and limits stay the Workspace's.
+DAY_TUNE = ("discovery", "era", "variety", "album_length", "track_length", "hours")
+# A day after the open session's, with the brief and Tune the owner wrote for
+# it ahead. The session that opens on that day takes them, and the row goes.
+upcoming_sessions = table(
+    "upcoming_session",
+    Column("workspace_id", ForeignKey("workspace.id"), nullable=False),
+    Column("starts_on", Date, nullable=False),
+    Column("brief", Text, nullable=False, server_default=""),
+    Column("tune", JSONB(none_as_null=True)),
+    created_at(),
+    UniqueConstraint("workspace_id", "starts_on"),
+)
 # Exactly one session is open at a time.
 Index(
     "one_open_session",

@@ -53,6 +53,8 @@ The design came out of [this thread](https://ampcode.com/threads/T-01a1f8c5-d7f3
 
 - **Sessions go by their playlist name (decided 2026-12-16, built):** Matt asked that the Session poster, History and every other place a session is named show the name his playlist name template gives it on Spotify, not "Wednesday session". Send records the name in `sent.name`; a sent session keeps that name, and any other takes the template's name for its day. Sessions sent before names were recorded take the current template, since their Spotify names were never kept. No data moves.
 
+- **Days past and upcoming (decided 2026-12-16, built):** after Koach's Today, the Session screen steps through days with arrows and `#/?day=`. Back goes through closed sessions, read only: lineup, name and whether it was sent. Forward goes to days after the open session's, where the owner writes the brief and the day's own Tune sliders (`upcoming_session`, migration 0034, expand only). The session that opens on the day takes them, scheduled Generate included. The open session can hold its own sliders too (`spin_session.tune`); limits and guidance stay the Workspace's. Reopening a past session is not built yet; it waits on Matt's rule.
+
 ## Data sources (decided)
 
 Spotify is the Library's source and the place Matt plays from. Matt later approved more sources for discovery (the Maestro redesign notes): MusicBrainz, ListenBrainz, Wikidata and web page fetch. Last.fm is out, and Discogs stays out unless he approves its token.

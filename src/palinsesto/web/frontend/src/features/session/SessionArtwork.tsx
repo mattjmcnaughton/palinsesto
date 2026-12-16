@@ -1,13 +1,13 @@
-import peak from "../peak.webp";
 import peakSmall from "../peak-small.webp";
-import disco from "./disco.webp";
+import peak from "../peak.webp";
 import discoSmall from "./disco-small.webp";
-import jungle from "./jungle.webp";
+import disco from "./disco.webp";
 import jungleSmall from "./jungle-small.webp";
-import train from "./train.webp";
+import jungle from "./jungle.webp";
 import trainSmall from "./train-small.webp";
-import whale from "./whale.webp";
+import train from "./train.webp";
 import whaleSmall from "./whale-small.webp";
+import whale from "./whale.webp";
 import "./artwork.css";
 
 // Each print at full size and at the width a phone shows it, which a phone downloads instead.

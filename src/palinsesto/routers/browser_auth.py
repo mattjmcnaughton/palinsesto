@@ -75,7 +75,17 @@ async def callback(request: Request, session: Session):
         raise RejectionError(
             "invalid_identity", "Sign-in could not be verified. Start again.", 401
         ) from None
-    issued = await admit_identity(session, claims, request.app.state.auth_settings)
+    try:
+        issued = await admit_identity(session, claims, request.app.state.auth_settings)
+    except RejectionError as refused:
+        if refused.status != 403:
+            raise
+        # Not let in yet: back to the signed-out page, with Request access.
+        response = no_store(RedirectResponse("/?refused=not_invited", 303))
+        response.delete_cookie(
+            LOGIN_COOKIE, secure=True, httponly=True, samesite="lax", path="/"
+        )
+        return response
     response = no_store(RedirectResponse("/", status_code=303))
     set_cookie(response, SESSION_COOKIE, issued["token"], 12 * 60 * 60)
     response.delete_cookie(

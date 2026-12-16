@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { createRootRoute, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 import { Logo } from "../components/Logo";
+import { Landing } from "../features/landing/Landing";
 import { MOVED, ROUTES, type Screen, Shell } from "../features/shell/Shell";
 import { ApiError, readSession } from "../lib/api";
 import { DeskProvider } from "../lib/store";
@@ -17,6 +19,10 @@ function Root() {
 
 export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
   const session = useQuery({ queryKey: ["session"], queryFn: readSession, retry: false });
+  // A sign-in the server refused comes back to `/?refused=not_invited`.
+  const [refused] = useState(
+    () => new URLSearchParams(window.location.search).get("refused") === "not_invited",
+  );
   if (session.data)
     return (
       <DeskProvider
@@ -39,15 +45,12 @@ export function App({ screen, albumId }: { screen: Screen; albumId?: string }) {
         <Shell screen={screen} albumId={albumId} timeZone={session.data.workspace.time_zone} />
       </DeskProvider>
     );
-  const signedOut = session.error instanceof ApiError && session.error.status === 401;
+  if (session.error instanceof ApiError && session.error.status === 401)
+    return <Landing refused={refused} />;
   return (
     <Gate>
       {session.isPending ? (
         <output className="dim">Checking sign-in…</output>
-      ) : signedOut ? (
-        <a className="btn primary" href="/api/auth/login">
-          Sign in
-        </a>
       ) : (
         <>
           <p>Could not check your sign-in.</p>

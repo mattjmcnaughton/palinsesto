@@ -32,6 +32,10 @@ Runtime configuration lives on the deployment, never in Git:
 - Set by Amp: `PORT` and `AMP_DEPLOYMENT_URL`, which becomes `BROWSER_ORIGIN`.
 - Public profile pages are files in `box-release/public-profiles/` (`PUBLIC_PROFILE_DIR`).
   A deploy replaces them; the new release rewrites each page that is on as it starts.
+- Request access emails wait in `box-release/access-requests.jsonl`
+  (`ACCESS_REQUEST_INBOX`) until the app saves them to `access_request`, as it
+  starts and as it stops, so a deploy keeps them. A crash before a stop loses
+  the ones still waiting.
 
 Losing or rotating `CONNECTION_SECRET_KEY` makes stored Spotify secrets unreadable;
 each owner then re-enters their client secret and reconnects. Back it up outside
@@ -91,6 +95,30 @@ amp boxes exec mattjmcnaughton/apps \
   PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt DATABASE_URL="<owner asyncpg URL>" \
   uv run python -m palinsesto.bootstrap --issuer "<OIDC_ISSUER>" --subject "<user_id>"
   ```
+
+### Adding a new person
+
+People ask with Request access on the signed-out page. List the requests as the
+deployment's own account, which has its database secret and runs in the live
+release (one JSON line each, oldest first; it first saves the ones still waiting
+in the inbox file, and the emails stay out of logs):
+
+```sh
+amp boxes exec mattjmcnaughton/apps --deployment palinsesto --as-app \
+  'cd box-release && PYTHONPATH=site PGSSLROOTCERT=site/certifi/cacert.pem python/bin/python3 -m palinsesto.access_requests'
+```
+
+To let someone in:
+
+1. Add their email to the `OIDC_ALLOWED_EMAILS` secret (keep it a JSON list) and
+   redeploy.
+2. Find their Auth0 `user_id` (Auth0 dashboard, User Management, Users) and
+   provision their identity with `palinsesto.bootstrap`, as under
+   `identity_setup_required` above. Sign-in never creates a User.
+
+Until both are done, their sign-in returns to the signed-out page with "Not on
+the list yet" and the Request access form. `palinsesto_app` may delete requests
+(`DELETE FROM access_request WHERE ...`) to clear junk.
 
 ### Spotify problems
 

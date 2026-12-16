@@ -14,9 +14,13 @@ Every `/api` route answers JSON with `Cache-Control: no-store`. Errors are `{"de
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/auth/login` | Redirect to Auth0 (code flow with PKCE and nonce) |
-| GET | `/api/auth/callback` | Finish sign-in. 403 `identity_not_admitted` for an email not on the allowlist, 403 `identity_setup_required` for an identity nobody provisioned |
+| GET | `/api/auth/callback` | Finish sign-in. An email not on the allowlist, or an identity nobody provisioned, goes back to `/?refused=not_invited`, the signed-out page with Request access |
 | GET | `/api/auth/session` | `{user, workspace, csrf_token}`, or 401 |
 | POST | `/api/auth/logout` | Revoke the session |
+
+## Request access
+
+`POST /api/access-requests` with `{email, website}` is the one write that needs no sign-in, as in Accanto and Koach. It always answers 202 `{"requested": true}`, whether the email is new, already asked or allowlisted, so it reveals nothing about who uses Palinsesto. A filled `website` (a field hidden from people) is answered but not stored. The email is lowercased and kept once; past `ACCESS_REQUESTS_PER_HOUR` (100) new emails an hour from everyone it answers 429 `too_many_requests`, and a malformed email 422. It opens no database connection: requests wait in `ACCESS_REQUEST_INBOX`, a file the app moves into the `access_request` table as it starts and stops and when the operator lists them. Not in the tool catalog or MCP: requests belong to no Workspace.
 
 ## Desk
 

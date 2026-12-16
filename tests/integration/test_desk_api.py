@@ -40,6 +40,7 @@ from palinsesto.routers.schedules import schedules_for
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
 from palinsesto.routers.trails import trails_for
+from palinsesto.services import access_requests as access_inbox
 from palinsesto.services import profile as profile_files
 from palinsesto.services.browser_auth import DEFAULT_TIME_ZONE, provision
 from palinsesto.services.discover import KIND as DISCOVER_KIND
@@ -243,8 +244,9 @@ def test_sign_in_needs_an_operator_provisioned_identity():
         login = await h.browser.get("/api/auth/login")
         auth = await h.oidc_request(httpx.Request("GET", login.headers["location"]))
         refused = await h.browser.get(auth.headers["location"])
-        assert refused.status_code == 403
-        assert refused.json()["detail"]["code"] == "identity_setup_required"
+        # Back to the signed-out page, which offers Request access.
+        assert refused.status_code == 303
+        assert refused.headers["location"] == "/?refused=not_invited"
         assert (await h.browser.get("/api/auth/session")).status_code == 401
 
         await h.provision()
@@ -262,6 +264,24 @@ def test_sign_in_needs_an_operator_provisioned_identity():
         # Writes need the CSRF token from the session.
         forged = await h.browser.post(h.path("/spin-session/next"))
         assert forged.status_code == 403
+
+    run(scenario)
+
+
+def test_access_requests_wait_in_the_inbox_until_the_database_is_awake(tmp_path):
+    async def scenario(h):
+        inbox = tmp_path / "requests.jsonl"
+        mine = [f"visitor-{uuid4().hex[:8]}@example.test" for _ in range(2)]
+        access_inbox.request_access(inbox, mine[0], hourly_limit=100)
+        access_inbox.request_access(inbox, mine[1], hourly_limit=100)
+        assert await access_inbox.flush(h.sessions, inbox) == 2
+        assert not inbox.exists()
+        # Nothing waiting opens no connection; an email asked again stays one row.
+        assert await access_inbox.flush(None, inbox) == 0
+        access_inbox.request_access(inbox, mine[0], hourly_limit=100)
+        assert await access_inbox.flush(h.sessions, inbox) == 1
+        rows = await access_inbox.list_requests(h.sessions)
+        assert [email for email, _ in rows if email in mine] == mine
 
     run(scenario)
 

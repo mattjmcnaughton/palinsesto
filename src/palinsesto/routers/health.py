@@ -10,7 +10,7 @@ router = APIRouter(tags=["health"])
 # Bump deliberately when adopting a new schema; rollback compatibility must be
 # assessed before changing this contract. Connectivity alone cannot admit traffic.
 # A database ahead of it by expand-only migrations is still ready (schema.py).
-SCHEMA_REVISION = "0032"
+SCHEMA_REVISION = "0033"
 
 
 @router.get("/healthz")

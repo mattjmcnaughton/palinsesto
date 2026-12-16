@@ -59,6 +59,10 @@ class Settings(BaseSettings):
 
     # Where the public profile pages are written; served from disk alone.
     public_profile_dir: str = "public-profiles"
+    # Request access: emails wait in this file until the database is awake, and
+    # at most this many new ones an hour are accepted, from everyone.
+    access_request_inbox: str = "access-requests.jsonl"
+    access_requests_per_hour: int = 100
 
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/palinsesto"

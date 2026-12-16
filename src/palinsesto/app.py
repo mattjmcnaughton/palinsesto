@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
@@ -15,6 +16,7 @@ from palinsesto.logging import configure_logging
 from palinsesto.mcp_server import LazyMCP, MountMCP
 from palinsesto.oidc import OIDCProvider
 from palinsesto.routers import (
+    access_requests,
     browser_auth,
     desk,
     discover,
@@ -26,6 +28,7 @@ from palinsesto.routers import (
     spotify,
     trails,
 )
+from palinsesto.services import access_requests as access_inbox
 from palinsesto.services import profile as public_profile
 from palinsesto.services.access import RejectionError
 from palinsesto.services.discover import KIND as DISCOVER_KIND
@@ -70,6 +73,7 @@ async def lifespan(app: FastAPI):
         await public_profile.publish_all(sessions)
     except Exception:
         structlog.get_logger(__name__).warning("public_profiles_unpublished")
+    await save_access_requests(app, sessions)
     # Starts due schedules and Monday's Prep; the runner does the work.
     schedule = asyncio.create_task(
         schedules.schedules_for(app).run_forever(runner.wake)
@@ -81,6 +85,18 @@ async def lifespan(app: FastAPI):
         schedule.cancel()
         app.state.wake_jobs = None
         await runner.stop()
+        # A deploy replaces the release folder, inbox file and all.
+        await save_access_requests(app, sessions)
+
+
+async def save_access_requests(app: FastAPI, sessions) -> None:
+    """Move waiting Request access emails into the database, if there are any."""
+    try:
+        await access_inbox.flush(
+            sessions, Path(app.state.auth_settings.access_request_inbox)
+        )
+    except Exception:
+        structlog.get_logger(__name__).warning("access_requests_unsaved")
 
 
 def create_app() -> FastAPI:
@@ -134,6 +150,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(browser_auth.router)
+    app.include_router(access_requests.router)
     app.include_router(health.router)
     app.include_router(desk.router)
     app.include_router(spotify.router)

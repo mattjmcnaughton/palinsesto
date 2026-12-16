@@ -11,6 +11,7 @@ Palinsesto plans sessions of whole albums and sends each to Spotify as a playlis
 | User | A signed-in identity (Auth0 issuer and subject). An operator provisions each User and its Workspace (`palinsesto.bootstrap`); sign-in never creates one. | |
 | Workspace | The single-owner boundary for everything musical: the Library, sessions, Tune, the service connection and its background jobs. `workspace.owner_id` is its only member for now. | |
 | Owner | The User a Workspace belongs to. Only the owner changes anything; agents propose. | listener, programmer |
+| Access request | An email a signed-out visitor left with **Request access** on the signed-out page, to ask for a place. Stored once per address, it is not a User, belongs to no Workspace and lets no one in: the operator allowlists the email and provisions the identity. It waits in a file until the database is awake, so visitors never wake it. | waitlist, invite (for the request) |
 
 ### Library
 

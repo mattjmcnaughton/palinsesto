@@ -84,6 +84,14 @@ export const WithBrief: Story = {
   play: open,
 };
 /** Memories to keep or dismiss. */
+/** Opened again while a reply is still on its way: the dots wait for it. */
+export const Thinking: Story = {
+  parameters: { msw: mockApi({ conversation, pending: "Something warm for the evening?" }) },
+  play: open,
+};
+const thinking = variants(Thinking);
+export const ThinkingDark: Story = thinking.dark;
+export const ThinkingPhone: Story = thinking.phone;
 export const Memory: Story = { play: openTab(/Memory/) };
 /** Monday's Prep: proposed Picks, new releases, five-star albums coming back, anniversaries. */
 export const Prep: Story = {

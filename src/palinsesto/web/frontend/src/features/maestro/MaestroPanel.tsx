@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { Thinking } from "../../components/Thinking";
 import { ApiError, fetchJson } from "../../lib/api";
 import { sendOnEnter } from "../../lib/composerKeys";
 import { artistNames } from "../../lib/desk";
@@ -92,13 +93,38 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ["maestro-conversation", workspaceId],
-    queryFn: () => fetchJson<{ id: string | null; messages: Message[] }>(`${base}/conversation`),
+    queryFn: () =>
+      fetchJson<{ id: string | null; messages: Message[]; pending?: string | null }>(
+        `${base}/conversation`,
+      ),
+    // A turn sent before the drawer last closed keeps running on the server:
+    // check back until it settles.
+    refetchInterval: (q) => (q.state.data?.pending ? 2000 : false),
   });
   const [live, setLive] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [running, setRunning] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const messages = [...(history.data?.messages ?? []), ...live];
+  const resumed = !running && !live.length ? history.data?.pending : null;
+  const messages = [
+    ...(history.data?.messages ?? []),
+    ...live,
+    ...(resumed
+      ? [
+          { role: "owner", content: resumed, cards: [] },
+          { role: "producer", content: "", cards: [] },
+        ]
+      : []),
+  ] as Message[];
+  const waiting = running || !!resumed;
+  const last = messages.length - 1;
+  // When a resumed turn settles, its cards may have changed the pane.
+  const wasResumed = useRef(false);
+  useEffect(() => {
+    if (wasResumed.current && !resumed)
+      void client.invalidateQueries({ queryKey: ["maestro", workspaceId] });
+    wasResumed.current = !!resumed;
+  }, [resumed, client, workspaceId]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -106,7 +132,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
 
   const send = async (text = draft) => {
     const content = text.trim();
-    if (!content || running) return;
+    if (!content || waiting) return;
     setDraft("");
     setRunning(true);
     const reply: Message = { role: "producer", content: "", cards: [], tools: [] };
@@ -155,7 +181,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
         {!messages.length && (
           <div className="maestro-empty">
             {SUGGESTIONS.map((s) => (
-              <button type="button" key={s} onClick={() => void send(s)} disabled={running}>
+              <button type="button" key={s} onClick={() => void send(s)} disabled={waiting}>
                 {s}
               </button>
             ))}
@@ -164,7 +190,7 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
         {messages.map((m, i) => (
           // Messages have no IDs until stored; their order never changes.
           // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
-          <MessageView key={i} message={m} base={base} />
+          <MessageView key={i} message={m} base={base} thinking={waiting && i === last} />
         ))}
         <div ref={end} />
       </div>
@@ -185,12 +211,12 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => sendOnEnter(e, () => void send())}
         />
-        <button type="submit" className="send" disabled={running || !draft.trim()}>
-          {running ? "…" : "Send"}
+        <button type="submit" className="send" disabled={waiting || !draft.trim()}>
+          Send
         </button>
       </form>
       <div className="maestro-foot">
-        {messages.length > 0 && !running && (
+        {messages.length > 0 && !waiting && (
           <button type="button" onClick={() => void clear()}>
             Clear conversation
           </button>
@@ -200,7 +226,15 @@ function Chat({ base, overview }: { base: string; overview?: Overview }) {
   );
 }
 
-function MessageView({ message, base }: { message: Message; base: string }) {
+function MessageView({
+  message,
+  base,
+  thinking = false,
+}: {
+  message: Message;
+  base: string;
+  thinking?: boolean;
+}) {
   if (message.role === "owner") return <div className="maestro-me">{message.content}</div>;
   return (
     <div className="maestro-say">
@@ -219,6 +253,7 @@ function MessageView({ message, base }: { message: Message; base: string }) {
         <CardView key={c.id} card={c} base={base} />
       ))}
       {message.error && <div className="maestro-error">{message.error}</div>}
+      {thinking && !message.error && <Thinking />}
     </div>
   );
 }

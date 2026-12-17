@@ -232,6 +232,8 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   // Why? on a row opens the Maestro and asks there.
   fireEvent.click(screen.getByRole("button", { name: `Why ${title(LINEUP[2])}?` }));
   expect(await screen.findByText(`Why is ${title(LINEUP[2])}`, { exact: false })).toBeTruthy();
+  // While the reply is on its way, the dots show in its place.
+  expect(await screen.findByRole("img", { name: "Thinking" })).toBeTruthy();
   // The reply's Markdown renders, with no stray asterisks.
   const closer = await screen.findByText("the closer", { selector: "em" }, { timeout: 4000 });
   expect(closer.closest("li")?.textContent).toContain("Swapped the closer.");

@@ -68,6 +68,8 @@ def test_the_maestro_proposes_and_only_the_owner_applies():
         talk = await h.call("GET", "/maestro/conversation")
         assert [m["role"] for m in talk["messages"]] == ["owner", "producer"]
         assert talk["messages"][1]["cards"][0]["id"] == card["id"]
+        # The turn settled, so nothing is still waiting on it.
+        assert talk["pending"] is None
 
         desk = await h.call("POST", f"/maestro/proposals/{card['id']}/apply")
         album = card["album_id"]

@@ -108,7 +108,10 @@ async def usage(workspace_id: UUID, request: Request, session: Session, token: T
 
 @router.get(prefix + "/conversation")
 async def read_conversation(workspace_id: UUID, request: Request, token: Token):
-    return await maestro.conversation(sessions_of(request), token, workspace_id)
+    """The latest conversation, and `pending`: the owner's message of a turn
+    still running, which isn't stored until it settles."""
+    found = await maestro.conversation(sessions_of(request), token, workspace_id)
+    return {**found, "pending": turns(request).pending(token, workspace_id)}
 
 
 @router.delete(prefix + "/conversation", status_code=204)

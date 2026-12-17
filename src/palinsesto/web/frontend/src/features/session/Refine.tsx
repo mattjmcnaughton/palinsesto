@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { type Ref, useImperativeHandle, useState } from "react";
+import { Thinking } from "../../components/Thinking";
 import { fetchJson } from "../../lib/api";
 import { type RefineChange, artistNames, fmtHM } from "../../lib/desk";
 import type { Proposal } from "../../lib/maestro";
@@ -141,10 +142,12 @@ export function Refine({
         <ol className="turns" aria-live="polite">
           {turns.map((t) => (
             <li key={t.id} data-role={t.role} data-state={t.state}>
-              {t.role === "producer" && t.state === "done" ? (
+              {t.state === "pending" ? (
+                <Thinking />
+              ) : t.role === "producer" && t.state === "done" ? (
                 <Markdown text={t.text} />
               ) : (
-                <p>{t.state === "pending" ? "Thinking…" : t.text}</p>
+                <p>{t.text}</p>
               )}
               {!!shown(t.changes).length && (
                 <>
@@ -219,7 +222,7 @@ export function Refine({
           onChange={(e) => setMessage(e.target.value)}
         />
         <button type="submit" className="btn primary" disabled={busy || waiting || !message.trim()}>
-          {waiting ? "Thinking" : "Send"}
+          Send
         </button>
         {turns.length > 0 && (
           <button type="button" className="btn" disabled={busy || waiting} onClick={startOver}>

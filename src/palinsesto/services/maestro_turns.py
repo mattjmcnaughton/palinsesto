@@ -153,7 +153,9 @@ class MaestroTurns:
         self.config, self.sessions, self.spotify = config, sessions, spotify
         self.sources = sources
         self.resolve_model = model_resolver
-        self.in_flight: set[int] = set()
+        # Each User's turn still running: its Workspace and the owner's words,
+        # so a drawer opened mid-turn shows it waiting.
+        self.in_flight: dict[int, tuple[UUID, str]] = {}
         self.agent = build_maestro(specs())
 
     async def admit(self, actor, workspace_uuid: UUID, content: str) -> Turn:
@@ -205,7 +207,7 @@ class MaestroTurns:
             raise RejectionError(
                 "reply_in_progress", "Wait for the current reply to finish.", 409
             )
-        self.in_flight.add(actor.user_id)
+        self.in_flight[actor.user_id] = (workspace_uuid, content)
         today = desk_repo.today_in(workspace["time_zone"], now)
         return Turn(
             actor=actor.acting_as("producer"),
@@ -226,6 +228,11 @@ class MaestroTurns:
             key=key,
         )
 
+    def pending(self, actor, workspace_uuid: UUID) -> str | None:
+        """The owner's message of their turn still running here, if any."""
+        held = self.in_flight.get(actor.user_id)
+        return held[1] if held and held[0] == workspace_uuid else None
+
     def start(self, turn: Turn) -> Run:
         run = Run()
         run.task = asyncio.create_task(self._produce(turn, run))
@@ -234,7 +241,7 @@ class MaestroTurns:
 
     def _release(self, turn: Turn, run: Run) -> None:
         run.put(None)
-        self.in_flight.discard(turn.actor.user_id)
+        self.in_flight.pop(turn.actor.user_id, None)
 
     async def follow(self, run: Run) -> AsyncIterator[str]:
         """The run's frames as they come, with a heartbeat while none arrive.

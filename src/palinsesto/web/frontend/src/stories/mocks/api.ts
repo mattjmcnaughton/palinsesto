@@ -96,6 +96,8 @@ interface Options {
   desk?: Choice<Desk>;
   maestro?: Choice<Overview>;
   conversation?: Message[];
+  /** The owner's message of a drawer turn still running on the server. */
+  pending?: string;
   prep?: Prep;
   schedules?: Schedules;
   discover?: Choice<Discover>;
@@ -434,6 +436,7 @@ export function mockApi(options: Options = {}) {
       HttpResponse.json({
         id: options.conversation?.length ? "7f0c2a52-0000-4000-8000-0000000000c1" : null,
         messages: options.conversation ?? [],
+        pending: options.pending ?? null,
       }),
     ),
     http.get(`${base}/maestro/prep`, () =>

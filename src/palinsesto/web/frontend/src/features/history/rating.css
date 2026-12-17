@@ -115,3 +115,58 @@
     border-color: var(--muted);
   }
 }
+
+/* Play again soon and Must include: two toggles side by side. */
+.again-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.again-key {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  color: var(--muted);
+  font: 500 14px / 1 var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.again-key[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.again-keys.compact {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  gap: 2px;
+}
+/* On the album page, stacked when the column is too narrow for both. */
+.rec .again-keys {
+  margin-top: 10px;
+  max-width: 360px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+/* In a Past sessions row, under the stars; the album's details span both. */
+.wi:has(> .again-keys) > .wi-main {
+  grid-row: span 2;
+}
+.wi > .again-keys {
+  grid-column: -2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.again-keys.compact .again-key {
+  min-height: 32px;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .again-key:hover {
+    border-color: var(--muted);
+  }
+}

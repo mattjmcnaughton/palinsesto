@@ -93,6 +93,7 @@ def domain(data: dict, rules: r.Rules) -> r.Desk:
                 a["seconds"],
                 a["genre"],
                 bool(a["kicked"]),
+                a.get("again"),
             )
             for k, a in data["albums"].items()
         },
@@ -305,10 +306,10 @@ async def load(session, workspace_id: int) -> dict:
 
 
 def up_next_of(data: dict) -> list[str]:
-    """Up next, oldest first: Picks marked for the next lineup whose album is
-    held and on no lineup yet. Removed from a lineup before it plays, an
-    album comes back. Missed albums don't go Up next: a whole missed session
-    would fill the next lineup."""
+    """Up next, oldest first: albums marked Must include, then Picks marked
+    for the next lineup whose album is held and on no lineup yet. Removed
+    from a lineup before it plays, an album comes back. Missed albums don't
+    go Up next: a whole missed session would fill the next lineup."""
     placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
     blocked = {k for k, a in data["artists"].items() if a["mark"] == "blocked"}
     picked = [
@@ -316,9 +317,18 @@ def up_next_of(data: dict) -> list[str]:
         for x in reversed(data["picks"])
         if x["up_next"] and x["album_id"] not in placed
     ]
+    lineup = {e["album_id"] for e in data["spin_sessions"][-1]["entries"]}
+    must = sorted(
+        (
+            k
+            for k, a in data["albums"].items()
+            if a.get("again") == "must" and k not in lineup
+        ),
+        key=lambda k: data["albums"][k]["again_on"] or "",
+    )
     return [
         k
-        for k in dict.fromkeys(picked)
+        for k in dict.fromkeys(must + picked)
         if k in data["albums"]
         and not data["albums"][k]["kicked"]
         and not blocked & set(data["albums"][k]["artist_ids"])
@@ -1208,6 +1218,19 @@ async def close_and_start(session, workspace, on: date | None = None) -> None:
         .where(spin_sessions.c.id == on_desk["id"])
         .values(closed_at=datetime.now(UTC))
     )
+    # Play again soon and Must include last one session.
+    await session.execute(
+        update(albums)
+        .where(
+            albums.c.id.in_(
+                select(spin_entries.c.album_id).where(
+                    spin_entries.c.session_id == on_desk["id"]
+                )
+            ),
+            albums.c.again.is_not(None),
+        )
+        .values(again=None, again_on=None)
+    )
     starts = on or await next_day(session, workspace, on_desk["starts_on"])
     await open_on(session, workspace, starts)
 
@@ -1226,6 +1249,21 @@ def album_note(album_uuid: UUID, note: str):
         album = await album_or_404(session, workspace["id"], album_uuid)
         await session.execute(
             update(albums).where(albums.c.id == album).values(note=note)
+        )
+
+    return change
+
+
+def album_again(album_uuid: UUID, again: str | None):
+    """Mark an album Play again soon (`soon`) or Must include (`must`), or
+    clear the mark with None. The session it next plays in clears it."""
+
+    async def change(session, workspace):
+        album = await album_or_404(session, workspace["id"], album_uuid)
+        await session.execute(
+            update(albums)
+            .where(albums.c.id == album)
+            .values(again=again, again_on=again and today_of(workspace))
         )
 
     return change

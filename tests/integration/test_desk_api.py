@@ -650,6 +650,45 @@ def test_old_verdicts_still_count_beside_stars_marks_and_missed():
     run(scenario)
 
 
+def test_must_include_comes_back_once_and_play_again_soon_lasts_until_played():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        titles = ("Tidal Lamps", "Paper Harbour", "Night Ferry")
+        h.spotify.saved = [h.spotify.by_title(t)["id"] for t in titles]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ids = {a["title"]: a["id"] for a in desk["albums"].values()}
+        # Night Ferry is there to fill the lineup around Must include.
+        lamps, harbour = ids["Tidal Lamps"], ids["Paper Harbour"]
+        for album in (lamps, harbour):
+            await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        await h.call("POST", "/spin-session/next")
+        # Both played yesterday, inside the six days Generate leaves them out.
+        desk = await h.call("PUT", f"/albums/{lamps}/again", json={"again": "must"})
+        assert desk["albums"][lamps]["again"] == "must"
+        assert desk["up_next"] == [lamps]
+        desk = await h.call("PUT", f"/albums/{harbour}/again", json={"again": "soon"})
+        desk = await h.call("POST", "/spin-session/generate")
+        lineup = desk["spin_sessions"][-1]["entries"]
+        assert [e["album_id"] for e in lineup][0] == lamps
+        assert harbour not in [e["album_id"] for e in lineup]
+        assert (lineup[0]["lane"], lineup[0]["reason"]) == ("manual", "Must include.")
+        # Asked back until the session it plays in closes; Play again soon
+        # waits out the six days.
+        assert desk["albums"][lamps]["again"] == "must"
+        desk = await h.call("POST", "/spin-session/next")
+        assert desk["albums"][lamps]["again"] is None
+        assert desk["albums"][harbour]["again"] == "soon"
+        desk = await h.call("PUT", f"/albums/{harbour}/again", json={"again": None})
+        assert desk["albums"][harbour]["again"] is None
+        await h.call("PUT", f"/albums/{harbour}/again", json={"again": "x"}, status=422)
+
+    run(scenario)
+
+
 def test_rules_validation():
     async def scenario(h):
         await h.provision()

@@ -291,7 +291,8 @@ class Discover:
         return await self.read(actor, workspace_uuid)
 
     async def leave_up_next(self, actor, workspace_uuid: UUID, album_uuid: UUID):
-        """Take an album off Up next; it stays a Pick. Answers with the desk."""
+        """Take an album off Up next; it stays a Pick, and loses Must include.
+        Answers with the desk."""
 
         async def change(session, workspace):
             album = await desk_repo.album_id(session, workspace["id"], album_uuid)
@@ -303,6 +304,11 @@ class Discover:
                     picks.c.workspace_id == workspace["id"], picks.c.album_id == album
                 )
                 .values(up_next=False)
+            )
+            await session.execute(
+                update(albums)
+                .where(albums.c.id == album, albums.c.again == "must")
+                .values(again=None, again_on=None)
             )
 
         browser_only(actor)

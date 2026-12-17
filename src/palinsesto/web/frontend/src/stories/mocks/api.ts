@@ -758,8 +758,16 @@ export function withToRate(rated = false): Desk {
         }
       : w,
   );
+  // Asked back from History: the latest session's first album as Must
+  // include, its last as Play again soon.
+  const albums = {
+    ...demoDesk.albums,
+    [ids[10]]: { ...demoDesk.albums[ids[10]], again: "must" as const, again_on: daysBefore(0) },
+    [ids[12]]: { ...demoDesk.albums[ids[12]], again: "soon" as const, again_on: daysBefore(0) },
+  };
   return {
     ...demoDesk,
+    albums,
     spin_sessions: [
       ...past,
       closed(daysBefore(3), ids.slice(14, 18), 0),

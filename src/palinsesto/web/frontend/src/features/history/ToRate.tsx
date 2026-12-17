@@ -12,7 +12,7 @@ import {
   sessionTitle,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { ArtistMarks, StarKeys, useRatings } from "./Rating";
+import { AgainKeys, ArtistMarks, StarKeys, useRatings } from "./Rating";
 import "./to-rate.css";
 
 /** Played albums waiting to be rated: a card each, with stars, Missed, the
@@ -50,6 +50,7 @@ export function ToRate({ sessions }: { sessions: Waiting["sessions"] }) {
           {x.reason && <span className="rate-reason">{x.reason}</span>}
         </div>
         <StarKeys title={a.title} value={r} onRate={(next) => void ratings.rate(x.path, next)} />
+        <AgainKeys albumId={a.id} />
         <input
           className="rate-note"
           defaultValue={x.note}

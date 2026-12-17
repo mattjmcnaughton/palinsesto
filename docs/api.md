@@ -52,6 +52,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{stars?, missed?, clear_rating?, note?}` | `stars` is 1 to 5; `missed: true` marks an album the owner didn't get to; `clear_rating` clears either. Stars and Missed only on closed sessions (409 otherwise) |
 | PUT | `/artists/{artist_id}/mark` | `{mark}` | `favourite`, `blocked`, or `null` to clear |
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a Library album |
+| PUT | `/albums/{album_id}/again` | `{again}` (`soon`, `must` or null) | Mark an album Play again soon or Must include, or clear it |
 | PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out |
 | DELETE | `/albums/{album_id}/kick` | | Bring a kicked album back |
 | DELETE | `/albums/{album_id}/links/{service}` | | Remove a service link |

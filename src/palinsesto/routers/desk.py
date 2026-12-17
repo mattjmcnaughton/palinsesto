@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from palinsesto.db import async_session
 from palinsesto.domains.candidates import Rules
 from palinsesto.dtos.desk import (
+    AgainInput,
     AlbumInput,
     AlbumRef,
     BriefInput,
@@ -278,6 +279,15 @@ async def mark_artist(
 ):
     """Favourite or block an artist, or clear the mark with null."""
     change = desk.mark_artist(artist_id, body.mark)
+    return await desk.write(session, token, workspace_id, change)
+
+
+@router.put("/albums/{album_id}/again")
+async def play_again(
+    workspace_id: UUID, album_id: UUID, body: AgainInput, session: Session, token: Token
+):
+    """Mark an album Play again soon or Must include, or clear it with null."""
+    change = desk.album_again(album_id, body.again)
     return await desk.write(session, token, workspace_id, change)
 
 

@@ -101,6 +101,10 @@ def _refuse_kicked(data: dict, choice: "PickInput | FeatureAlbum") -> None:
             )
 
 
+# The owner's ask from History, as agents read it.
+AGAIN = {"soon": "play_again_soon", "must": "must_include"}
+
+
 def _album(data: dict, album_id: str, **extra) -> dict:
     album = data["albums"][album_id]
     return {
@@ -114,6 +118,7 @@ def _album(data: dict, album_id: str, **extra) -> dict:
         "year": int(album["released"][:4]),
         "minutes": round(album["seconds"] / 60),
         "genre": album["genre"],
+        **({"again": AGAIN[album["again"]]} if album.get("again") else {}),
         **extra,
     }
 
@@ -153,6 +158,11 @@ async def read_session(context: ToolContext, _: NoInput) -> dict:
             }
             for lane, found in by_lane.items()
         },
+        "asked_back": [
+            _album(data, k)
+            for k, a in data["albums"].items()
+            if a.get("again") and not a["kicked"]
+        ][:20],
         "library_size": len(data["albums"]),
     }
 
@@ -999,7 +1009,9 @@ TOOLS: tuple[CatalogTool, ...] = (
         "read_session",
         "The open session: its lineup in order, how it checks against the rules, "
         "and the best candidates in each lane (new_release, first_play, "
-        "favourite for five-star albums, kept_artist for favourite artists, pick).",
+        "favourite for five-star albums, kept_artist for favourite artists, pick). "
+        "asked_back lists the albums the owner asked for again: must_include "
+        "goes in the next lineup, play_again_soon should come back soon.",
         NoInput,
         read_session,
     ),
@@ -1007,7 +1019,8 @@ TOOLS: tuple[CatalogTool, ...] = (
         "search_library",
         "Albums in the owner's Library, by words in the title or artist and by "
         "genre, with the sessions each played in and its stars (1 to 5), or missed "
-        "when the owner didn't get to it.",
+        "when the owner didn't get to it, and again when the owner asked for it "
+        "back (play_again_soon or must_include).",
         SearchLibraryInput,
         search_library,
     ),

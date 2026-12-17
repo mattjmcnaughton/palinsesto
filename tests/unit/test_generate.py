@@ -162,3 +162,33 @@ def test_consecutive_days_never_repeat_an_album():
         }
         assert not recent & set(chosen), day
         sessions.append(session(f"2026-12-{day}", *((i, True) for i in chosen)))
+
+
+def test_must_include_comes_past_the_last_six_days_and_a_full_lineup():
+    # m1 was missed two days ago, and the lineup already holds its two hours.
+    full = library(8, "x0", "x1")
+    full["albums"]["m1"] = {**album("m1", "X0"), "again": "must"}
+    full["artists"]["X0"] = {"name": "X0", "mark": None}
+    full["spin_sessions"].insert(0, session("2026-12-12", ("m1", True)))
+    full["up_next"] = ["m1"]
+    for seed in range(4):
+        assert fill(full, full["tune"], random.Random(seed)) == ["x0", "x1", "m1"]
+        assert "m1" in fill(again(full), full["tune"], random.Random(seed))
+    # A plan that leaves it out still gets it from the plain fill.
+    base = ["x0", "x1", "m1"]
+    assert follow(full, full["tune"], ["x2"], base, False)[-1] == "m1"
+
+
+def test_play_again_soon_is_likely_but_never_forced():
+    def rate(asked: bool) -> float:
+        hits = 0
+        for seed in range(400):
+            lib = library(30)
+            if asked:
+                lib["albums"]["x3"]["again"] = "soon"
+            hits += "x3" in fill(lib, lib["tune"], random.Random(seed))
+        return hits / 400
+
+    # Two albums of thirty: by chance x3 comes about one time in fifteen.
+    assert rate(False) < 0.15
+    assert 0.3 < rate(True) < 0.9

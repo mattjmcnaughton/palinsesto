@@ -17,7 +17,7 @@ import {
   toRate,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { StarKeys, useRatings } from "./Rating";
+import { AgainKeys, StarKeys, useRatings } from "./Rating";
 import { Stats } from "./Stats";
 import { ToRate } from "./ToRate";
 
@@ -152,6 +152,7 @@ export function HistoryView({ today }: { today: string }) {
                           value={ratings.shown(entryPath(s, a.id), e)}
                           onRate={(next) => void ratings.rate(entryPath(s, a.id), next)}
                         />
+                        <AgainKeys compact albumId={a.id} />
                       </div>
                     );
                   })}

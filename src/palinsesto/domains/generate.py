@@ -4,6 +4,8 @@ The Generate button and the New session schedule both run it. Pure: it reads the
 data (`repositories/desk.load`'s shape) and takes its randomness from the
 caller. Every album in a session in the FRESH_DAYS before the open one stays
 out, Missed or not.
+An album the owner marked Must include goes in ahead of Up next, past the
+FRESH_DAYS and the target length; Play again soon only ranks an album higher.
 """
 
 import random as _random
@@ -14,6 +16,12 @@ MAX_ALBUMS = 100
 
 # Albums played in sessions this many days before don't come back yet.
 FRESH_DAYS = 6
+# Added to a Play again soon album's score: likely to be chosen, never forced.
+SOON = 0.5
+
+
+def must(album: dict) -> bool:
+    return album.get("again") == "must"
 
 
 def _preference(pool: list[dict], setting: int, measure):
@@ -56,16 +64,16 @@ def _used(data: dict) -> set[str]:
 
 def addable(data: dict, also=frozenset()) -> set[str]:
     """Albums Generate may add to the open session: linked to Spotify, not in
-    a session in the FRESH_DAYS before it, not kicked, and not by a blocked
-    artist. Albums in `also`, just found on MusicBrainz, need no Spotify link
-    yet."""
+    a session in the FRESH_DAYS before it unless marked Must include, not
+    kicked, and not by a blocked artist. Albums in `also`, just found on
+    MusicBrainz, need no Spotify link yet."""
     used = _used(data)
     _, blocked = _excluded_artists(data)
     return {
         a["id"]
         for a in data["albums"].values()
         if (a["id"] in also or any(link["service"] == "spotify" for link in a["links"]))
-        and a["id"] not in used
+        and (a["id"] not in used or must(a))
         and not a["kicked"]
         and not any(x in blocked for x in a["artist_ids"])
     }
@@ -87,7 +95,7 @@ def follow(
     after the wanted ones. An album Generate may not add, a repeat or a
     second album by one artist is dropped. Then `base` tops it up to
     `settings["hours"]`, before the last album when `keep_last` pins it as
-    the closer."""
+    the closer, and adds any Must include album in it the plan left out."""
     albums = data["albums"]
     current = [
         e["album_id"]
@@ -111,15 +119,13 @@ def follow(
     room = MAX_ALBUMS - (1 if last else 0)
     length = sum(albums[i]["seconds"] for i in [*chosen, *([last] if last else [])])
     for album_id in base:
-        if length >= settings["hours"] * 3600 or len(chosen) >= room:
+        if len(chosen) >= room:
             break
         a = albums.get(album_id)
-        if (
-            not a
-            or album_id in chosen
-            or album_id == last
-            or album_id not in allowed
-            or artists & set(a["artist_ids"])
+        if not a or album_id in chosen or album_id == last or album_id not in allowed:
+            continue
+        if not must(a) and (
+            length >= settings["hours"] * 3600 or artists & set(a["artist_ids"])
         ):
             continue
         chosen.append(album_id)
@@ -158,7 +164,9 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     (`data["up_next"]`, in order), then fresh ones until it reaches
     `settings["hours"]`. Never repeats an album from a session in the
     FRESH_DAYS before it, an artist within the session, a blocked artist,
-    or a kicked album. Albums in `data["avoid"]` come only when no other
+    or a kicked album. A Must include album in Up next comes even past the
+    FRESH_DAYS, the length or another album by its artist; Play again soon
+    ranks an album higher. Albums in `data["avoid"]` come only when no other
     album can fill the length."""
     rng = rng or _random.Random()
     albums = data["albums"]
@@ -167,16 +175,20 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
         albums[e["album_id"]] for e in current["entries"] if e["album_id"] in albums
     ]
     used = _used(data)
-    familiar, excluded = _excluded_artists(data)
+    familiar, blocked = _excluded_artists(data)
+    excluded = set(blocked)
     for a in queue:
         excluded.update(a["artist_ids"])
     pool = [
         a
         for a in albums.values()
         if any(link["service"] == "spotify" for link in a["links"])
-        and a["id"] not in used
         and not a["kicked"]
-        and not any(x in excluded for x in a["artist_ids"])
+        and not any(x in blocked for x in a["artist_ids"])
+        and (
+            must(a)
+            or (a["id"] not in used and not any(x in excluded for x in a["artist_ids"]))
+        )
     ]
     discovery, era = settings["discovery"], settings["era"]
     variety = settings["variety"]
@@ -200,6 +212,8 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
             0 if any(x in familiar for x in a["artist_ids"]) else (discovery - 50) / 50
         )
         score = date_score(a) + album_score(a) + track_score(a) + fresh + chance * noise
+        if a.get("again") == "soon":
+            score += SOON
         ranked.append((a, noise, score))
 
     genres: dict[str, int] = {}
@@ -215,12 +229,12 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     in_pool = {a["id"] for a in pool}
     for album_id in data.get("up_next", ()):
         a = albums.get(album_id)
-        if length >= settings["hours"] * 3600 or len(chosen) >= MAX_ALBUMS:
+        if len(chosen) >= MAX_ALBUMS:
             break
-        if (
-            a
-            and album_id in in_pool
-            and album_id not in chosen
+        if not a or album_id not in in_pool or album_id in chosen:
+            continue
+        if must(a) or (
+            length < settings["hours"] * 3600
             and not any(x in excluded for x in a["artist_ids"])
         ):
             count(a)

@@ -1,5 +1,6 @@
 """The candidate engine and the rules, on small hand-built desks."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -69,6 +70,22 @@ def test_five_stars_return_exactly_at_cooldown():
     )
     reason = r.candidates(d)[0].reason
     assert reason == "Five stars on Mon 9 Nov. Last played 1 week ago."
+
+
+def test_asked_back_a_five_star_album_returns_before_the_cooldown():
+    played = [
+        week(2, [r.Entry("loved", "favourite", "", 5), r.Entry("fine", "", "", 4)])
+    ]
+    soon = album("loved", "a")
+    d = desk([soon, album("fine", "b")], past=played)
+    assert lanes(d) == {}
+    asked = replace(soon, again="soon")
+    fine = replace(album("fine", "b"), again="must")
+    d = desk([asked, fine], past=played)
+    # Four stars feed no lane even when asked back; Generate adds it as Manual.
+    assert lanes(d) == {"loved": "favourite"}
+    assert r.candidates(d)[0].reason == "Five stars on Mon 2 Nov. Play again soon."
+    assert r.entry_for(d, "fine") == r.Entry("fine", "manual", "Must include.")
 
 
 def test_new_release_window_edges():

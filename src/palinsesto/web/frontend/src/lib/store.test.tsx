@@ -59,6 +59,8 @@ function fakeServer(start: Desk) {
       }
       const mark = path.match(/^\/artists\/([^/]+)\/mark$/);
       if (mark) s.desk.artists[mark[1]].mark = input.mark;
+      const again = path.match(/^\/albums\/([^/]+)\/again$/);
+      if (again) s.desk.albums[again[1]].again = input.again;
       s.onWrite(method, path, input);
       body = structuredClone(s.desk);
     } else if (path === "/desk") body = structuredClone(s.desk);
@@ -171,6 +173,33 @@ it("marks the lead artist, the newest tap winning", async () => {
   await s.held[1].release();
   await waitFor(() => expect(key(/^Block /).getAttribute("aria-pressed")).toBe("true"));
   expect(s.desk.artists[id].mark).toBe("blocked");
+});
+
+it("asks for an album again: Must include replaces Play again soon, and a second tap clears", async () => {
+  const s = fakeServer(withToRate());
+  open("history");
+  const cards = within(await screen.findByRole("region", { name: "To rate" })).getAllByRole(
+    "article",
+  );
+  // The demo's latest session opens with an album already Must include.
+  const card = cards.find(
+    (c) =>
+      within(c).getByRole("button", { name: "Must include" }).getAttribute("aria-pressed") ===
+      "false",
+  );
+  if (!card) throw new Error("No card without Must include");
+  const key = (name: string) => within(card).getByRole("button", { name });
+  const pressed = (name: string) => key(name).getAttribute("aria-pressed");
+  const id = (card.querySelector("a.t")?.getAttribute("href") ?? "").split("/").pop() ?? "";
+
+  fireEvent.click(key("Play again soon"));
+  await waitFor(() => expect(s.desk.albums[id].again).toBe("soon"));
+  fireEvent.click(key("Must include"));
+  await waitFor(() => expect(s.desk.albums[id].again).toBe("must"));
+  expect([pressed("Play again soon"), pressed("Must include")]).toEqual(["false", "true"]);
+  fireEvent.click(key("Must include"));
+  await waitFor(() => expect(s.desk.albums[id].again).toBe(null));
+  expect(pressed("Must include")).toBe("false");
 });
 
 it("stays busy until every overlapping write has settled", async () => {

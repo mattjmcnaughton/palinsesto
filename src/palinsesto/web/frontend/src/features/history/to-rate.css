@@ -116,7 +116,8 @@
   border-radius: 50%;
   margin-right: 6px;
 }
-.rate-card .star-keys {
+.rate-card .star-keys,
+.rate-card .again-keys {
   grid-column: 1 / -1;
 }
 .rate-note {

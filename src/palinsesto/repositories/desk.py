@@ -251,6 +251,8 @@ async def load(session, workspace_id: int) -> dict:
                 "note": r["note"],
                 "links": links_of("album_id", r["id"]),
                 "kicked": kick_of(r, today),
+                "again": r["again"],
+                "again_on": r["again_on"] and r["again_on"].isoformat(),
             }
             for r in album_rows
         },

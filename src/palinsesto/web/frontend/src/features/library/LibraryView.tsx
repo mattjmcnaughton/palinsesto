@@ -16,7 +16,7 @@ import {
   year,
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
-import { ArtistMarks, ratingText } from "../history/Rating";
+import { AgainKeys, ArtistMarks, ratingText } from "../history/Rating";
 import { KickDialog, kickedFor, useBringBack } from "./Kick";
 
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
@@ -257,6 +257,7 @@ export function AlbumPage({ album: a }: { album: Album }) {
               </button>
             )}
           </div>
+          {!a.kicked && <AgainKeys albumId={a.id} />}
           <KickDialog album={kicking ? a : null} onClose={() => setKicking(false)} />
         </div>
       </div>

@@ -1,6 +1,7 @@
-// Stars, Missed and the artist marks, shared by To rate, Past sessions and the album page.
+// Stars, Missed, the artist marks and Play again soon or Must include, shared
+// by To rate, Past sessions and the album page.
 import { type ReactNode, useRef, useState } from "react";
-import type { ArtistMark, Entry, Stars } from "../../lib/desk";
+import type { Again, ArtistMark, Entry, Stars } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import "./rating.css";
 
@@ -151,5 +152,41 @@ export function ArtistMarks({ artistId }: { artistId: string }) {
         </button>
       ))}
     </span>
+  );
+}
+
+const AGAIN: { again: Again; label: string }[] = [
+  { again: "soon", label: "Play again soon" },
+  { again: "must", label: "Must include" },
+];
+
+/** Play again soon and Must include for one album. Tapping the set one clears
+ *  it; setting one replaces the other. */
+export function AgainKeys({ albumId, compact = false }: { albumId: string; compact?: boolean }) {
+  const { desk, act } = useStore();
+  const { shown, send } = usePending<Again | null>();
+  const album = desk.albums[albumId];
+  if (!album) return null;
+  const again = shown(albumId, album.again ?? null);
+  return (
+    <fieldset
+      className={`again-keys${compact ? " compact" : ""}`}
+      aria-label={`Ask for ${album.title} again`}
+    >
+      {AGAIN.map((k) => (
+        <button
+          type="button"
+          key={k.again}
+          className={`again-key ${k.again}`}
+          aria-pressed={again === k.again}
+          onClick={() => {
+            const next = again === k.again ? null : k.again;
+            void send(albumId, next, () => act("PUT", `/albums/${albumId}/again`, { again: next }));
+          }}
+        >
+          {k.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }

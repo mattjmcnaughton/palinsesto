@@ -29,6 +29,8 @@ CANDIDATE_LANES = ("new_release", "first_play", "favourite", "kept_artist")
 LANES = (*CANDIDATE_LANES, "pick", "manual")
 # Five stars brings an album back after the cooldown; fewer feed no lane.
 FIVE_STARS = 5
+# What an album the owner asked back says when no lane offers it.
+AGAIN = {"soon": "Play again soon.", "must": "Must include."}
 # The owner's marks on an artist: favourite feeds Favourite artists; blocked
 # keeps every album by the artist out of every lane.
 MARKS = ("favourite", "blocked")
@@ -59,6 +61,9 @@ class Album:
     genre: str
     # Kicked out: no lane, Pick or trail offers it until it's back.
     kicked: bool = False
+    # The owner's ask from History: "soon" (Play again soon) or "must" (Must
+    # include). Either brings a five-star album back before the cooldown.
+    again: str | None = None
 
 
 @dataclass(frozen=True)
@@ -261,11 +266,19 @@ def classify(
             0,
         )
 
-    # Five stars: only albums the owner gave five stars, past the cooldown.
+    # Five stars: only albums the owner gave five stars, past the cooldown
+    # unless the owner asked for the album again.
     if last and last.stars == FIVE_STARS:
         off = weeks_between(last.session, session)
         if off < rules.favourite_cooldown_weeks:
-            return None
+            if not album.again:
+                return None
+            return candidate(
+                "favourite",
+                f"Five stars on {day_label(last.session.starts_on)}. "
+                f"{AGAIN[album.again]}",
+                off,
+            )
         weeks = "1 week" if off == 1 else f"{off} weeks"
         return candidate(
             "favourite",
@@ -291,7 +304,9 @@ def entry_for(desk: Desk, album_id: str) -> Entry:
     found = classify(desk, h, album, library_albums(desk))
     if found:
         return Entry(album_id, found.lane, found.reason)
-    return Entry(album_id, "manual", "Added from your library.")
+    return Entry(
+        album_id, "manual", AGAIN.get(album.again or "", "Added from your library.")
+    )
 
 
 def session_seconds(desk: Desk, session: SpinSession) -> int:

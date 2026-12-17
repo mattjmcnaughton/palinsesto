@@ -11,6 +11,8 @@ from palinsesto.domains.profile import HANDLE, SECTIONS
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 ArtistMark = Literal["favourite", "blocked"]
+# Play again soon and Must include.
+Again = Literal["soon", "must"]
 
 
 class AlbumRef(BaseModel):
@@ -208,6 +210,11 @@ class EntryInput(BaseModel):
 class MarkInput(BaseModel):
     # None clears the mark.
     mark: ArtistMark | None
+
+
+class AgainInput(BaseModel):
+    # None clears Play again soon or Must include.
+    again: Again | None
 
 
 class AlbumInput(BaseModel):

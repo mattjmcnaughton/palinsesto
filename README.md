@@ -106,4 +106,4 @@ just dev                 # backend and frontend dev servers
 
 A working build: sign-in with Auth0, a single-owner Workspace, the Library, sessions, History and rules on Postgres, the Maestro, and the Spotify connection with an in-app setup guide. It runs at https://palinsesto.mattjmcnaughton.com on an Amp Box, and only Matt can sign in; see [box-operations.md](docs/technical/box-operations.md). Anyone else can leave their email with **Request access** on the signed-out page.
 
-![The signed-out page: the tagline over the landscape print, Request access, and the Session, Discover and History screens on a phone](docs/screenshots/signed-out.png)
+![The signed-out page: the tagline over the landscape print, Request access, and the Session, Discover and History screens on a phone and on a computer](docs/screenshots/signed-out.png)

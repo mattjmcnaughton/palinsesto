@@ -30,8 +30,11 @@ Runtime configuration lives on the deployment, never in Git:
 - Environment variable: `OIDC_ISSUER`, exactly as the provider's discovery document
   reports it. Auth0 issuers end with `/`.
 - Set by Amp: `PORT` and `AMP_DEPLOYMENT_URL`, which becomes `BROWSER_ORIGIN`.
-- Public profile pages are files in `box-release/public-profiles/` (`PUBLIC_PROFILE_DIR`).
-  A deploy replaces them; the new release rewrites each page that is on as it starts.
+- Public profile pages are files in `$AMP_DEPLOYMENT_DATA_DIRECTORY/public-profiles/`
+  (`PUBLIC_PROFILE_DIR`, set in `.amp/box.yaml`). The release folder is mounted read-only,
+  so they can't live there. The data folder outlives deploys, and each start rewrites
+  every page that is on. A `public_profile_unwritten` warning in the log means the folder
+  isn't writable.
 - Request access emails wait in `box-release/access-requests.jsonl`
   (`ACCESS_REQUEST_INBOX`) until the app saves them to `access_request`, as it
   starts and as it stops, so a deploy keeps them. A crash before a stop loses

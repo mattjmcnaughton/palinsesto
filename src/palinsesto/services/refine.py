@@ -442,7 +442,9 @@ async def ask_model(
             model=model,
             usage_limits=UsageLimits(request_limit=1),
             model_settings=OpenRouterModelSettings(
-                max_tokens=3000,
+                # Reasoning counts against it: a 15-album revision took up to
+                # 4,700 tokens, most of them thinking, and 3,000 cut it off.
+                max_tokens=12000,
                 # No temperature: reasoning models ignore it.
                 # Low effort lost earlier wishes across turns.
                 openrouter_reasoning={"effort": "medium"},

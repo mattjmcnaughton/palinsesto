@@ -221,7 +221,8 @@ async def ask_model(model, text: str, timeout: float, web: bool) -> Answer:
             model=model,
             usage_limits=UsageLimits(request_limit=1),
             model_settings=OpenRouterModelSettings(
-                max_tokens=3000,
+                # Reasoning counts against it, and 3,000 cut a full session off.
+                max_tokens=12000,
                 temperature=0.3,
                 openrouter_reasoning={"effort": "low"},
             ),

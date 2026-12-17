@@ -5,10 +5,16 @@ import peak from "../peak.webp";
 import peakSmall from "../peak-small.webp";
 import "./landing.css";
 import discoverDark from "./shots/discover-dark.webp";
+import discoverDeskDark from "./shots/discover-desk-dark.webp";
+import discoverDeskLight from "./shots/discover-desk-light.webp";
 import discoverLight from "./shots/discover-light.webp";
 import historyDark from "./shots/history-dark.webp";
+import historyDeskDark from "./shots/history-desk-dark.webp";
+import historyDeskLight from "./shots/history-desk-light.webp";
 import historyLight from "./shots/history-light.webp";
 import sessionDark from "./shots/session-dark.webp";
+import sessionDeskDark from "./shots/session-desk-dark.webp";
+import sessionDeskLight from "./shots/session-desk-light.webp";
 import sessionLight from "./shots/session-light.webp";
 
 // The signed-out page, after Accanto's. The screenshots are Storybook's demo data.
@@ -32,6 +38,73 @@ const shots = [
     dark: historyDark,
   },
 ];
+
+// The same screens on a computer; only the one picked, in the visitor's theme, loads.
+const desk = [
+  {
+    name: "Session",
+    alt: "The Session screen on a computer: the lineup beside the Library",
+    light: sessionDeskLight,
+    dark: sessionDeskDark,
+  },
+  {
+    name: "Discover",
+    alt: "Discover on a computer: one new album with Interested and Not for me",
+    light: discoverDeskLight,
+    dark: discoverDeskDark,
+  },
+  {
+    name: "History",
+    alt: "History on a computer: albums to rate beside Stats",
+    light: historyDeskLight,
+    dark: historyDeskDark,
+  },
+];
+
+function DeskShots() {
+  const [picked, pick] = useState(0);
+  const shot = desk[picked];
+  return (
+    <section className="ld-desk" aria-label="Palinsesto on a computer">
+      <div className="ld-desk-tabs">
+        {desk.map((item, index) => (
+          <button
+            key={item.name}
+            type="button"
+            className="btn"
+            aria-pressed={index === picked}
+            onClick={() => pick(index)}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+      <figure className="ld-window">
+        <div className="ld-window-bar" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </div>
+        <img
+          className="ld-light"
+          src={shot.light}
+          alt={shot.alt}
+          width={1400}
+          height={875}
+          loading="lazy"
+        />
+        <img
+          className="ld-dark"
+          src={shot.dark}
+          alt={shot.alt}
+          width={1400}
+          height={875}
+          loading="lazy"
+        />
+      </figure>
+    </section>
+  );
+}
 
 /** Request access, as in Accanto and Koach: anyone may leave an email. The
  *  answer never says whether it was already listed. */
@@ -162,6 +235,7 @@ export function Landing({
             </figure>
           ))}
         </section>
+        <DeskShots />
       </main>
       <footer className="ld-end">
         <h2>Discover more, play more.</h2>

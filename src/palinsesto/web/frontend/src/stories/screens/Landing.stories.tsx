@@ -63,3 +63,16 @@ export const TooManyRequests: Story = {
     await expect(await page.findByRole("alert")).toHaveTextContent("Too many requests");
   },
 };
+
+/** The computer screenshots, switched to History. */
+export const ComputerHistory: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole("button", { name: "History" }));
+    await expect(page.getByRole("button", { name: "History" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getAllByAltText(/History on a computer/)[0]).toBeInTheDocument();
+  },
+};

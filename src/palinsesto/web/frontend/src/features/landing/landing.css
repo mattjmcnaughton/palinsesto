@@ -180,6 +180,52 @@
   }
 }
 
+/* The website, in a window, one screen at a time. */
+.ld-desk {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+.ld-desk-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.ld-desk-tabs .btn {
+  height: 40px;
+}
+.ld-desk-tabs .btn[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.ld-window {
+  margin: 0;
+  width: min(1120px, 100%);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 24px 60px -28px var(--shadow);
+}
+.ld-window-bar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.ld-window-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rule);
+}
+.ld-window img {
+  width: 100%;
+  height: auto;
+}
+
 .ld-end {
   display: grid;
   justify-items: center;
@@ -207,7 +253,7 @@
     grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
     column-gap: clamp(32px, 5vw, 72px);
   }
-  .ld-hero {
+  :is(.ld-hero, .ld-desk) {
     grid-column: 1 / -1;
   }
   .ld-cta {

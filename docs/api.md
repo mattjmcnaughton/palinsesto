@@ -49,7 +49,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PUT | `/upcoming-sessions/{day}` | `{brief?, tune?}` | Write ahead for a day after the open session's, up to 60 days from today (409 `not_upcoming` otherwise). Only the fields sent change; a day left with no brief and a `null` Tune is dropped. The desk lists them as `upcoming_sessions`, and the session that opens on that day takes them |
 | POST | `/spin-session/skip` | `{album_id}` or `{}` | Skip for the open session, or bring every skipped album back |
 | POST | `/spin-session/next` | | Close the open session and open the next, dated by the next New session day |
-| PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{stars?, missed?, clear_rating?, note?}` | `stars` is 1 to 5; `missed: true` marks an album the owner didn't get to, which goes Up next; `clear_rating` clears either. Stars and Missed only on closed sessions (409 otherwise) |
+| PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{stars?, missed?, clear_rating?, note?}` | `stars` is 1 to 5; `missed: true` marks an album the owner didn't get to; `clear_rating` clears either. Stars and Missed only on closed sessions (409 otherwise) |
 | PUT | `/artists/{artist_id}/mark` | `{mark}` | `favourite`, `blocked`, or `null` to clear |
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a Library album |
 | PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out |

@@ -627,19 +627,19 @@ def test_old_verdicts_still_count_beside_stars_marks_and_missed():
         desk = await h.call("PATCH", path, json={"clear_rating": True})
         assert entry(desk, lamps)["stars"] is None
         assert desk["artists"][vane]["mark"] == "blocked"
-        # Missed yesterday: Night Ferry goes Up next, so Generate puts it first.
+        # Missed yesterday, Night Ferry still waits out the window: a missed
+        # session must not fill the next lineup.
         path = f"/spin-sessions/{played}/entries/{ferry}"
         desk = await h.call("PATCH", path, json={"missed": True})
         assert (entry(desk, ferry)["stars"], entry(desk, ferry)["missed"]) == (
             None,
             True,
         )
-        assert desk["up_next"] == [ferry]
+        assert desk["up_next"] == []
         desk = await h.call("POST", "/spin-session/generate")
         lineup = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
         # Low Orbit's artist is blocked; Tidal Lamps played yesterday.
-        assert lineup == [ferry, ids["Paper Harbour"]]
-        assert desk["up_next"] == []
+        assert lineup == [ids["Paper Harbour"]]
         # Favourited by hand, Marisol Vane's unplayed album comes back.
         desk = await h.call("PUT", f"/artists/{vane}/mark", json={"mark": "favourite"})
         lanes = {c["album_id"]: c["lane"] for c in desk["candidates"]}

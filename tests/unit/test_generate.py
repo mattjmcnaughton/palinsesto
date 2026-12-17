@@ -53,10 +53,10 @@ def test_never_fills_with_a_blocked_artist():
         assert sorted(chosen) == ["b1", "c1"]
 
 
-def test_an_album_missed_yesterday_can_come_back():
-    # b1 was missed yesterday, so it hasn't played; a1 played yesterday.
+def test_an_album_missed_yesterday_waits_out_the_window_too():
+    # b1 was missed yesterday and a1 played: both were suggested that recently.
     yesterday = session("2026-12-13", ("b1", True), ("a1", False))
-    assert sorted(fill(data(yesterday), {**SETTINGS, "hours": 9})) == ["b1", "c1"]
+    assert fill(data(yesterday), {**SETTINGS, "hours": 9}) == ["c1"]
 
 
 def test_keeps_the_sessions_albums_and_skips_the_last_six_days():
@@ -142,3 +142,23 @@ def test_generate_fills_around_a_short_lineup_as_before():
     short = library(8, "x5")
     assert again(short) is short
     assert fill(short, short["tune"], random.Random(2))[0] == "x5"
+
+
+def test_consecutive_days_never_repeat_an_album():
+    """As on 15 and 17 Dec: each day's session closes with most albums
+    Missed, and the next day's Generate must still pick others."""
+    lib = library(40)
+    sessions = []
+    for day in range(14, 21):
+        on_desk = {**session(f"2026-12-{day}"), "opener": None, "closer": None}
+        lib["spin_sessions"] = [*sessions, on_desk]
+        chosen = fill(lib, lib["tune"], random.Random(day))
+        assert len(chosen) == 2
+        recent = {
+            e["album_id"]
+            for s in sessions
+            if s["starts_on"] >= f"2026-12-{day - 6:02d}"
+            for e in s["entries"]
+        }
+        assert not recent & set(chosen), day
+        sessions.append(session(f"2026-12-{day}", *((i, True) for i in chosen)))

@@ -2,7 +2,8 @@
 
 The Generate button and the New session schedule both run it. Pure: it reads the desk
 data (`repositories/desk.load`'s shape) and takes its randomness from the
-caller. Albums marked Missed in a closed session don't count as played.
+caller. Every album in a session in the FRESH_DAYS before the open one stays
+out, Missed or not.
 """
 
 import random as _random
@@ -41,7 +42,8 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
 
 
 def _used(data: dict) -> set[str]:
-    """Albums in a session in the FRESH_DAYS before the open one, Missed aside."""
+    """Albums in a session in the FRESH_DAYS before the open one. Missed ones
+    too: suggested that recently, they wait out the window like played ones."""
     current = data["spin_sessions"][-1]
     since = date.fromisoformat(current["starts_on"]) - timedelta(days=FRESH_DAYS)
     return {
@@ -49,7 +51,6 @@ def _used(data: dict) -> set[str]:
         for s in data["spin_sessions"]
         if since.isoformat() <= s["starts_on"]
         for e in s["entries"]
-        if not e["missed"]
     }
 
 

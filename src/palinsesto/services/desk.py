@@ -305,17 +305,12 @@ async def load(session, workspace_id: int) -> dict:
 
 
 def up_next_of(data: dict) -> list[str]:
-    """Up next, oldest first: albums marked Missed in their latest session,
-    then Picks marked for the next lineup whose album is held and on no lineup
-    yet. Removed from a lineup before it plays, an album comes back."""
+    """Up next, oldest first: Picks marked for the next lineup whose album is
+    held and on no lineup yet. Removed from a lineup before it plays, an
+    album comes back. Missed albums don't go Up next: a whole missed session
+    would fill the next lineup."""
     placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
-    latest = {
-        e["album_id"]: e["missed"] and s["closed"]
-        for s in data["spin_sessions"]
-        for e in s["entries"]
-    }
     blocked = {k for k, a in data["artists"].items() if a["mark"] == "blocked"}
-    missed = [k for k, m in latest.items() if m]
     picked = [
         x["album_id"]
         for x in reversed(data["picks"])
@@ -323,7 +318,7 @@ def up_next_of(data: dict) -> list[str]:
     ]
     return [
         k
-        for k in dict.fromkeys(missed + picked)
+        for k in dict.fromkeys(picked)
         if k in data["albums"]
         and not data["albums"][k]["kicked"]
         and not blocked & set(data["albums"][k]["artist_ids"])

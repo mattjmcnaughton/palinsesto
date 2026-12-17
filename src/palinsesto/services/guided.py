@@ -170,7 +170,7 @@ def offered_for(data: dict, draft: list[str], rng) -> list[str]:
     taken = {x for i in kept if i in albums for x in albums[i]["artist_ids"]}
     free = sorted(
         i
-        for i in g.addable(data) - set(draft)
+        for i in g.addable(data) - set(draft) - set(data.get("avoid", ()))
         if not taken & set(albums[i]["artist_ids"])
     )
     by_genre: dict[str, list[str]] = {}
@@ -250,24 +250,32 @@ class Guided:
                 return await desk.write(session, actor, workspace_uuid, unless_asked)
             except AskedError as asked:
                 workspace_id, owner_id = asked.args
-        plan = await self.plan(workspace_id, owner_id)
+        plan = await self.plan(workspace_id, owner_id, again=True)
         async with self.sessions() as session:
             return await desk.write(
                 session,
                 actor,
                 workspace_uuid,
-                lambda session, workspace: fill(session, workspace, plan),
+                lambda session, workspace: fill(session, workspace, plan, again=True),
             )
 
     async def plan(
-        self, workspace_id: int, owner_id: int, *, automated: bool = False
+        self,
+        workspace_id: int,
+        owner_id: int,
+        *,
+        automated: bool = False,
+        again: bool = False,
     ) -> Plan | None:
         """The guided plan for the open session, or None for the plain fill.
         Adds the outside albums it finds to the Library; writes nothing else.
-        A scheduled Generate is automated; the owner's button is not."""
+        A scheduled Generate is automated; the owner's button is not, and
+        generates a full lineup `again` around its pins."""
         async with self.sessions() as session, session.begin():
             data = await desk.load(session, workspace_id)
             key = await model_keys.key_for(session, owner_id, self.config)
+        if again:
+            data = g.again(data)
         if not asked(data):
             return None
         override = self.model_override()
@@ -427,18 +435,20 @@ async def unless_asked(session, workspace) -> dict:
     data = await desk.load(session, workspace["id"])
     if asked(data):
         raise AskedError(workspace["id"], workspace["owner_id"])
-    return await desk.fill(session, workspace, data=data)
+    return await desk.fill(session, workspace, data=data, again=True)
 
 
-async def fill(session, workspace, plan: Plan | None) -> dict:
+async def fill(session, workspace, plan: Plan | None, again=False) -> dict:
     """Generate under the Workspace lock: the plan, checked against the
-    session as it is now, or the plain fill without one."""
+    session as it is now, or the plain fill without one. `again` as for
+    desk.fill."""
     if plan is None:
-        return await desk.fill(session, workspace)
+        return await desk.fill(session, workspace, again=again)
     data = await desk.load(session, workspace["id"])
-    base = g.fill(data, data["tune"])
+    view = g.again(data) if again else data
+    base = g.fill(view, data["tune"])
     ids = g.follow(
-        data, data["tune"], plan.album_ids, base, plan.closer, also=plan.found
+        view, data["tune"], plan.album_ids, base, plan.closer, also=plan.found
     )
     pins = {
         "opener": UUID(ids[0]) if plan.opener and ids[0] == plan.album_ids[0] else None,

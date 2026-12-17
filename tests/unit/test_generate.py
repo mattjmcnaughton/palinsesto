@@ -2,7 +2,7 @@
 
 import random
 
-from palinsesto.domains.generate import fill, follow
+from palinsesto.domains.generate import again, fill, follow
 
 SETTINGS = {
     "hours": 2,
@@ -104,3 +104,41 @@ def test_follow_plays_the_guidance_first_and_keeps_the_sessions_albums():
         "a1",
         "e1",
     ]
+
+
+def library(n: int, *current, opener=None) -> dict:
+    """n one-hour albums by n artists, x0 to x<n-1>, with these in the open
+    session and a two-hour target."""
+    albums = {f"x{i}": album(f"x{i}", f"X{i}") for i in range(n)}
+    artists = {f"X{i}": {"name": f"X{i}", "mark": None} for i in range(n)}
+    on_desk = {**session("2026-12-14", *((i, False) for i in current))}
+    on_desk |= {"opener": opener, "closer": None}
+    return {
+        "albums": albums,
+        "artists": artists,
+        "spin_sessions": [on_desk],
+        "tune": {**SETTINGS, "hours": 2},
+    }
+
+
+def test_generate_again_on_a_full_lineup_keeps_the_pins_and_picks_others():
+    for seed in range(8):
+        full = library(8, "x0", "x1", "x2", opener="x0")
+        chosen = fill(again(full), full["tune"], random.Random(seed))
+        # The opener stays first; x1 and x2, already heard, give way.
+        assert chosen[0] == "x0" and len(chosen) == 2
+        assert not {"x1", "x2"} & set(chosen)
+
+
+def test_generate_again_takes_back_set_aside_albums_only_to_fill_the_length():
+    # One other album: it comes in, then one set aside fills the length.
+    full = library(4, "x0", "x1", "x2", opener="x0")
+    chosen = fill(again(full), {**full["tune"], "hours": 3}, random.Random(1))
+    assert chosen[:2] == ["x0", "x3"] and len(chosen) == 3
+    assert chosen[2] in {"x1", "x2"}
+
+
+def test_generate_fills_around_a_short_lineup_as_before():
+    short = library(8, "x5")
+    assert again(short) is short
+    assert fill(short, short["tune"], random.Random(2))[0] == "x5"

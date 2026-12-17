@@ -114,6 +114,15 @@ def test_generate_follows_the_guidance_and_finds_what_the_library_lacks():
         entry = next(e for e in session["entries"] if e["album_id"] == ferry["id"])
         assert entry["reason"] == "Afrobeat late."
 
+        # Pressed again on the full lineup, Generate plans it anew: only the
+        # pinned opener reaches the model as one to keep, and it stays first.
+        desk = await h.call("POST", "/spin-session/generate")
+        rows = [json.loads(x) for x in calls[1].splitlines() if x.startswith("{")]
+        assert [r["title"] for r in rows if r.get("keep")] == ["Paper Harbour"]
+        session = desk["spin_sessions"][-1]
+        assert session["entries"][0]["album_id"] == session["opener"]
+        assert session["opener"] == ids["Paper Harbour"]
+
     run(scenario)
 
 

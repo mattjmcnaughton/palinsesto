@@ -260,13 +260,21 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   await waitFor(() => expect(server.lineup().opener).toBeNull());
   await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
 
-  // Undo answers only for the lineup its edit left: Generate moves past it.
+  // Generate fills a short lineup around its albums, and Undo takes that back.
   fireEvent.click(screen.getByRole("button", { name: `Remove ${title(LINEUP[1])}` }));
   await waitFor(() => expect(server.lineup().album_ids).not.toContain(LINEUP[1]));
+  const short = server.lineup();
   fireEvent.click(step("Generate"));
   await waitFor(() => expect(server.lineup().album_ids).toContain(LINEUP[1]));
-  await settle();
-  expect(screen.queryByRole("button", { name: "Undo last edit" })).toBeNull();
+  expect(await screen.findByText("Filled from Tune.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Undo last edit" }));
+  await waitFor(() => expect(server.lineup()).toEqual(short));
+
+  // On a full lineup, a Generate that finds few other albums says so.
+  fireEvent.click(step("Generate"));
+  await waitFor(() => expect(server.lineup().album_ids).toContain(LINEUP[1]));
+  fireEvent.click(step("Generate"));
+  expect(await screen.findByText("Few other albums fit, so most stayed.")).toBeTruthy();
 
   // Finalize, then a Send that fails, then one that works.
   fireEvent.click(step("Finalize"));

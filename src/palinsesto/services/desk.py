@@ -815,13 +815,18 @@ def set_lineup(album_ids: list[UUID], slots: dict | None = None):
     return change
 
 
-async def fill(session, workspace, rng=None, data: dict | None = None) -> dict:
+async def fill(
+    session, workspace, rng=None, data: dict | None = None, again=False
+) -> dict:
     """Generate: the lineup filled to Tune's target length with its settings.
     `data` is the desk's records read under this lock, if the caller has them.
-    Returns them with the new lineup."""
+    `again`, for the button: a lineup already at its length is generated
+    anew around its pins (domains/generate.again). Returns the records with
+    the new lineup."""
     if data is None:
         data = await load(session, workspace["id"])
-    ids = [UUID(i) for i in g.fill(data, data["tune"], rng)]
+    view = g.again(data) if again else data
+    ids = [UUID(i) for i in g.fill(view, data["tune"], rng)]
     return await put_lineup(session, workspace, ids, None, data)
 
 

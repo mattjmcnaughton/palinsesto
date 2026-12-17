@@ -187,8 +187,22 @@ function OpenSession({ today }: { today: string }) {
     }
     return ok;
   };
-  const generate = () =>
-    act("POST", "/spin-session/generate", undefined, ids.length ? "Filled from Tune." : undefined);
+  /** Generate fills a short lineup around its albums; on a full one it
+   *  generates anew around the pins, and says when few others fit. */
+  const generate = async () => {
+    const before = current;
+    const unpinned = ids.filter((i) => i !== s.opener && i !== s.closer);
+    const ok = await act("POST", "/spin-session/generate");
+    const after = client.getQueryData<Desk>(deskKey(workspaceId));
+    if (!ok || !after || !ids.length) return ok;
+    const now = openSession(after).entries.map((e) => e.album_id);
+    const stayed = unpinned.filter((i) => now.includes(i)).length;
+    if (!sameLineup(before, lineupOf(after))) setUndo({ before, after: lineupOf(after) });
+    if (stayed === unpinned.length && now.length > ids.length) say("Filled from Tune.");
+    else if (stayed * 2 > unpinned.length) say("Few other albums fit, so most stayed.");
+    else say("New lineup.");
+    return ok;
+  };
 
   const actions: Record<(typeof STEPS)[number], { run: () => unknown; off: boolean }> = {
     Generate: { run: generate, off: s.finalized || ids.length >= 100 },

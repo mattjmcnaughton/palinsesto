@@ -127,12 +127,38 @@ def follow(
     return chosen + ([last] if last else [])
 
 
+def again(data: dict) -> dict:
+    """Generate pressed on a lineup already at its target length. Topping it
+    up would change nothing, so the session keeps only its pinned albums, and
+    the others are set aside in `data["avoid"]` for `fill` to pass over while
+    the Library has others. A shorter lineup is filled around as it is."""
+    current = data["spin_sessions"][-1]
+    albums = data["albums"]
+    length = sum(
+        albums[e["album_id"]]["seconds"]
+        for e in current["entries"]
+        if e["album_id"] in albums
+    )
+    if not current["entries"] or length < data["tune"]["hours"] * 3600:
+        return data
+    pins = {current["opener"], current["closer"]}
+    kept = [e for e in current["entries"] if e["album_id"] in pins]
+    return {
+        **data,
+        "spin_sessions": [*data["spin_sessions"][:-1], {**current, "entries": kept}],
+        "avoid": [
+            e["album_id"] for e in current["entries"] if e["album_id"] not in pins
+        ],
+    }
+
+
 def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[str]:
     """Album IDs for the open session: its current albums, then Up next
     (`data["up_next"]`, in order), then fresh ones until it reaches
     `settings["hours"]`. Never repeats an album from a session in the
     FRESH_DAYS before it, an artist within the session, a blocked artist,
-    or a kicked album."""
+    or a kicked album. Albums in `data["avoid"]` come only when no other
+    album can fill the length."""
     rng = rng or _random.Random()
     albums = data["albums"]
     current = data["spin_sessions"][-1]
@@ -200,10 +226,11 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
             chosen.append(album_id)
             excluded.update(a["artist_ids"])
             length += a["seconds"]
+    avoid = set(data.get("avoid", ()))
     while len(chosen) < MAX_ALBUMS and length < settings["hours"] * 3600:
         best, high, best_noise = None, float("-inf"), -1.0
         for a, noise, base in ranked:
-            if any(x in excluded for x in a["artist_ids"]):
+            if any(x in excluded for x in a["artist_ids"]) or a["id"] in avoid:
                 continue
             repeats = genres.get(a["genre"], 0)
             affinity = 0.5 if a["genre"] == "unsorted" else 1 / (1 + repeats)
@@ -211,7 +238,11 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
             if score > high or (score == high and noise > best_noise):
                 best, high, best_noise = a, score, noise
         if best is None:
-            break
+            if not avoid:
+                break
+            # Too few others: the set-aside albums fill the rest.
+            avoid = set()
+            continue
         count(best)
         chosen.append(best["id"])
         excluded.update(best["artist_ids"])

@@ -1537,7 +1537,7 @@ footer .send {
 }
 .kv {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: 120px minmax(0, 1fr);
   row-gap: 5px;
   font-size: 14px;
   margin: 0;
@@ -1767,6 +1767,7 @@ footer .send {
 }
 .genre-in {
   height: 26px;
+  max-width: 100%;
   padding: 0 6px;
   font: inherit;
 }
@@ -2459,6 +2460,14 @@ a.btn {
   }
   .rec h1 {
     font-size: 26px;
+    overflow-wrap: anywhere;
+  }
+  /* Beside the cover there is no room for 120px labels; the values get the rest. */
+  .rec .kv {
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .rec .kv dd {
     overflow-wrap: anywhere;
   }
   /* The cables need the width, so the jacks stack; the height set for them goes. */

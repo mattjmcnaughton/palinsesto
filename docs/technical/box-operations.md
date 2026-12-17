@@ -35,10 +35,12 @@ Runtime configuration lives on the deployment, never in Git:
   so they can't live there. The data folder outlives deploys, and each start rewrites
   every page that is on. A `public_profile_unwritten` warning in the log means the folder
   isn't writable.
-- Request access emails wait in `box-release/access-requests.jsonl`
-  (`ACCESS_REQUEST_INBOX`) until the app saves them to `access_request`, as it
-  starts and as it stops, so a deploy keeps them. A crash before a stop loses
-  the ones still waiting.
+- Request access emails wait in `$AMP_DEPLOYMENT_DATA_DIRECTORY/access-requests.jsonl`
+  (`ACCESS_REQUEST_INBOX`, set in `.amp/box.yaml`) until the app saves them to
+  `access_request`, as it starts and as it stops and when the operator lists them.
+  The data folder outlives deploys and crashes, so a waiting email is kept. An
+  `access_requests_unsaved` warning means the file or the database couldn't be
+  reached; the emails stay in the file for the next try.
 
 Losing or rotating `CONNECTION_SECRET_KEY` makes stored Spotify secrets unreadable;
 each owner then re-enters their client secret and reconnects. Back it up outside
@@ -108,7 +110,7 @@ in the inbox file, and the emails stay out of logs):
 
 ```sh
 amp boxes exec mattjmcnaughton/apps --deployment palinsesto --as-app \
-  'cd box-release && PYTHONPATH=site PGSSLROOTCERT=site/certifi/cacert.pem python/bin/python3 -m palinsesto.access_requests'
+  'cd box-release && ACCESS_REQUEST_INBOX="$AMP_DEPLOYMENT_DATA_DIRECTORY/access-requests.jsonl" PYTHONPATH=site PGSSLROOTCERT=site/certifi/cacert.pem python/bin/python3 -m palinsesto.access_requests'
 ```
 
 To let someone in:

@@ -30,7 +30,7 @@ LANES = (*CANDIDATE_LANES, "pick", "manual")
 # Five stars brings an album back after the cooldown; fewer feed no lane.
 FIVE_STARS = 5
 # What an album the owner asked back says when no lane offers it.
-AGAIN = {"soon": "Play again soon.", "must": "Must include."}
+AGAIN = {"soon": "Play again soon.", "must": "Must include.", "week": "Keep all week."}
 # The owner's marks on an artist: favourite feeds Favourite artists; blocked
 # keeps every album by the artist out of every lane.
 MARKS = ("favourite", "blocked")
@@ -61,8 +61,9 @@ class Album:
     genre: str
     # Kicked out: no lane, Pick or trail offers it until it's back.
     kicked: bool = False
-    # The owner's ask from History: "soon" (Play again soon) or "must" (Must
-    # include). Either brings a five-star album back before the cooldown.
+    # The owner's ask from History: "soon" (Play again soon), "must" (Must
+    # include) or "week" (Keep all week). Each brings a five-star album back
+    # before the cooldown.
     again: str | None = None
 
 

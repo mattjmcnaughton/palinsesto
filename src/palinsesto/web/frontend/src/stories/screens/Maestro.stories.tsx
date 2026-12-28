@@ -4,6 +4,7 @@ import { App } from "../../routes/__root";
 import { variants, withQueries } from "../mocks/DeskDecorator";
 import {
   conversation,
+  includeConversation,
   maestro,
   mockApi,
   prepReady,
@@ -69,6 +70,13 @@ export const TuneChangeApplied: Story = {
     await expect(await canvas.findByRole("button", { name: "Undo" })).toBeInTheDocument();
   },
 };
+
+/** An album the Library lacks, proposed for every session this week. */
+export const KeepAllWeek: Story = {
+  parameters: { msw: mockApi({ conversation: includeConversation }) },
+  play: open,
+};
+export const KeepAllWeekPhoneDark: Story = variants(KeepAllWeek).phoneDark;
 
 /** The session's brief at the top, which the Maestro reads each turn. */
 export const WithBrief: Story = {

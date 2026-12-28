@@ -1,0 +1,123 @@
+/* Find an album: a title and artist form under the Library filter, and its hit. */
+.find {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--well);
+}
+.find-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 36px;
+  gap: 8px;
+  align-items: center;
+}
+.find-form input {
+  height: 36px;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  outline: none;
+  color: var(--ink);
+}
+.find-form input:focus {
+  border-color: var(--accent);
+}
+.find-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.find-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.find-hit {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: center;
+}
+.find-hit .art {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.find-t {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.find-t a {
+  color: inherit;
+}
+.find-t b,
+.find-t span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-t span {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.find-hit > .again-keys,
+.find-add {
+  grid-column: 1 / -1;
+}
+.find-add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+}
+@media (hover: hover) {
+  .find-close:hover {
+    color: var(--ink);
+  }
+}
+/* In a narrow pane, as on a phone, the title takes the first row and the artist
+   and Find the second. */
+@container (max-width: 520px) {
+  .find-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .find-form input:first-child {
+    grid-column: 1;
+  }
+  .find-form input:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .find-form .btn {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .find-close {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .find-form input {
+    height: 40px;
+  }
+  .find-form .btn {
+    height: 40px;
+  }
+}
+/* Find from an empty filter, under "Nothing matches". */
+.lane-empty .btn {
+  display: flex;
+  margin-top: 10px;
+}

@@ -39,7 +39,6 @@ from sqlalchemy import select, update
 
 from palinsesto.domains import candidates as r
 from palinsesto.domains import generate as g
-from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError, blocked
 from palinsesto.models.library import albums as album_table
@@ -47,7 +46,7 @@ from palinsesto.models.spin_sessions import spin_entries
 from palinsesto.repositories import desk as repo
 from palinsesto.services import desk, model_keys
 from palinsesto.services.access import RejectionError
-from palinsesto.services.discover import COVER, _album_for
+from palinsesto.services.finder import add_from_musicbrainz
 from palinsesto.services.openrouter import (
     STUB_MODEL_ID,
     MaestroUnavailableError,
@@ -388,46 +387,10 @@ class Guided:
 
     async def _one(self, workspace_id: int, slot: Slot) -> str | None:
         sources = self.sources()
-        mb = sources.musicbrainz
-        title, artist = slot.title.strip(), slot.artist.strip()
-        mbid = await sources.find(title, artist)
+        mbid = await sources.find(slot.title.strip(), slot.artist.strip())
         if not mbid:
             return None
-        async with self.sessions() as session:
-            known = await repo.linked(session, workspace_id, "musicbrainz", mbid)
-            if known and known["album_id"]:
-                return await _uuid(session, known["album_id"])
-        group = await mb.album(mbid)
-        if group is None or not group.first_release or not group.artists:
-            return None
-        releases = await mb.releases(group.mbid)
-        dated = sorted((x for x in releases if x.date), key=lambda x: x.date)
-        if not (dated or releases):
-            return None
-        tracks, seconds = await mb.tracklist((dated or releases)[0].mbid)
-        if tracks < 1 or seconds < 60:
-            return None
-        async with self.sessions() as session, session.begin():
-            row = {
-                "mbid": group.mbid,
-                "title": group.title[:500],
-                "artists": [list(a) for a in group.artists],
-                "first_release": group.first_release[:10],
-                "genre": genre_from(group.genres) or "unsorted",
-                "tracks": tracks,
-                "seconds": seconds,
-                "image_url": COVER.format(group.mbid),
-            }
-            album, _ = await _album_for(session, workspace_id, row)
-            return await _uuid(session, album)
-
-
-async def _uuid(session, album_id: int) -> str:
-    return str(
-        await session.scalar(
-            select(album_table.c.uuid).where(album_table.c.id == album_id)
-        )
-    )
+        return await add_from_musicbrainz(self.sessions, sources, workspace_id, mbid)
 
 
 async def unless_asked(session, workspace) -> dict:

@@ -57,13 +57,14 @@ albums = table(
     Column("kicked_on", Date),
     Column("kicked_until", Date),
     # The owner's ask that it come back, from History or the album page:
-    # `soon` (Play again soon) or `must` (Must include), asked on again_on.
-    # Closing a session clears it for the session's albums.
+    # `soon` (Play again soon), `must` (Must include) or `week` (Keep all
+    # week), asked on again_on. Closing a session clears `soon` and `must` for
+    # its albums; `week` ends 7 days after again_on.
     Column("again", String(10)),
     Column("again_on", Date),
     created_at(),
     CheckConstraint("genre ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="album_genre_check"),
-    CheckConstraint("again IN ('soon', 'must')", name="album_again_check"),
+    CheckConstraint("again IN ('soon', 'must', 'week')", name="album_again_check"),
     CheckConstraint("seconds > 0 AND tracks > 0"),
     CheckConstraint(
         "kicked_until IS NULL OR kicked_until > kicked_on", name="album_kick_check"

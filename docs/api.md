@@ -52,7 +52,9 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | PATCH | `/spin-sessions/{id}/entries/{album_id}` | `{stars?, missed?, clear_rating?, note?}` | `stars` is 1 to 5; `missed: true` marks an album the owner didn't get to; `clear_rating` clears either. Stars and Missed only on closed sessions (409 otherwise) |
 | PUT | `/artists/{artist_id}/mark` | `{mark}` | `favourite`, `blocked`, or `null` to clear |
 | PATCH | `/albums/{album_id}` | `{note?, genre?}` | Edit a Library album |
-| PUT | `/albums/{album_id}/again` | `{again}` (`soon`, `must` or null) | Mark an album Play again soon or Must include, or clear it |
+| POST | `/albums/find` | `{title, artist?}` | Find an album by title and artist, from MusicBrainz first and from one Spotify search only when MusicBrainz lacks it. Adds nothing. `{album}`: `musicbrainz_id` or `spotify_ref`, `title`, `artists`, `year`, `image_url` and `album_id` when the Library holds it; null when neither source has it |
+| POST | `/albums` | `{musicbrainz_id` or `spotify_ref, again?}` | Add an album from Find to the Library (a MusicBrainz album with no Spotify call; its Spotify link follows at the next sync or Send) and mark it; returns the desk |
+| PUT | `/albums/{album_id}/again` | `{again}` (`soon`, `must`, `week` or null) | Mark an album Play again soon, Must include or Keep all week, or clear it. A desk album carries `again`, `again_on` and, for Keep all week, `again_until`, its last day |
 | PUT | `/albums/{album_id}/kick` | `{weeks?}` (1 to 104; leave out for good) | Kick an album out |
 | DELETE | `/albums/{album_id}/kick` | | Bring a kicked album back |
 | DELETE | `/albums/{album_id}/links/{service}` | | Remove a service link |

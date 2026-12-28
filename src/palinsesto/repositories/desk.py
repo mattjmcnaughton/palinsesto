@@ -1,13 +1,13 @@
 """Read a Workspace's Library and spin sessions; write Library records."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import String, any_, bindparam, func, insert, select
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 
-from palinsesto.domains import profile
+from palinsesto.domains import generate, profile
 from palinsesto.models.accounts import workspaces
 from palinsesto.models.connections import connections
 from palinsesto.models.discovery import SHOWN, discoveries
@@ -118,6 +118,20 @@ def kick_of(row, today: date) -> dict | None:
     if until is not None and until <= today:
         return None
     return {"on": row["kicked_on"].isoformat(), "until": until and until.isoformat()}
+
+
+def again_of(row, today: date) -> dict:
+    """An album's Play again soon, Must include or Keep all week, with the
+    last day Keep all week holds; a Keep all week past it reads as no mark."""
+    again, on = row["again"], row["again_on"]
+    until = on + timedelta(days=generate.WEEK_DAYS - 1) if again == "week" else None
+    if until is not None and until < today:
+        again = on = until = None
+    return {
+        "again": again,
+        "again_on": on and on.isoformat(),
+        "again_until": until and until.isoformat(),
+    }
 
 
 def tune_of(stored: dict, rules: dict) -> dict:
@@ -251,8 +265,7 @@ async def load(session, workspace_id: int) -> dict:
                 "note": r["note"],
                 "links": links_of("album_id", r["id"]),
                 "kicked": kick_of(r, today),
-                "again": r["again"],
-                "again_on": r["again_on"] and r["again_on"].isoformat(),
+                **again_of(r, today),
             }
             for r in album_rows
         },

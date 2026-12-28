@@ -3,7 +3,7 @@ import { ApiError, csrfToken } from "./api";
 
 export interface Proposal {
   id: string;
-  tool: "propose_pick" | "propose_feature" | "propose_genre" | "propose_tune";
+  tool: "propose_pick" | "propose_feature" | "propose_genre" | "propose_include" | "propose_tune";
   state: "pending" | "applied" | "dismissed";
   interface: "producer" | "mcp" | "api" | "trails";
   error: string | null;
@@ -22,6 +22,8 @@ export interface Proposal {
   albums?: FeatureAlbum[] | null;
   /** A Tune change: each part it sets, from and to. */
   changes?: TuneChange[] | null;
+  /** propose_include: Must include once, or Keep all week. */
+  keep?: "must_include" | "keep_all_week" | null;
 }
 export interface TuneChange {
   key: string;
@@ -77,6 +79,7 @@ export const TOOL_LABELS: Record<string, string> = {
   propose_pick: "Proposing a Pick",
   propose_feature: "Proposing a Feature",
   propose_genre: "Proposing a genre",
+  propose_include: "Proposing an album",
   propose_tune: "Proposing a Tune change",
   propose_memory: "Proposing a memory",
 };

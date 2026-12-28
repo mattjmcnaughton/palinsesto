@@ -116,10 +116,10 @@
   }
 }
 
-/* Play again soon and Must include: two toggles side by side. */
+/* Play again soon, Must include and Keep all week: three toggles side by side. */
 .again-keys {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -144,14 +144,14 @@
 }
 .again-keys.compact {
   display: inline-grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto auto auto;
   gap: 2px;
 }
-/* On the album page, stacked when the column is too narrow for both. */
+/* On the album page, stacked when the column is too narrow for all three. */
 .rec .again-keys {
   margin-top: 10px;
-  max-width: 360px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  max-width: 480px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 /* In a Past sessions row, under the stars; the album's details span both. */
 .wi:has(> .again-keys) > .wi-main {
@@ -159,7 +159,7 @@
 }
 .wi > .again-keys {
   grid-column: -2;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .again-keys.compact .again-key {
   min-height: 32px;

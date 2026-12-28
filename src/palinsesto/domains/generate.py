@@ -4,8 +4,10 @@ The Generate button and the New session schedule both run it. Pure: it reads the
 data (`repositories/desk.load`'s shape) and takes its randomness from the
 caller. Every album in a session in the FRESH_DAYS before the open one stays
 out, Missed or not.
-An album the owner marked Must include goes in ahead of Up next, past the
-FRESH_DAYS and the target length; Play again soon only ranks an album higher.
+An album the owner marked Must include, or Keep all week for any session in
+its WEEK_DAYS, goes in ahead of Up next, past the FRESH_DAYS and the target
+length, and needs no Spotify link yet: Send links it first. Play again soon
+only ranks an album higher.
 """
 
 import random as _random
@@ -18,10 +20,26 @@ MAX_ALBUMS = 100
 FRESH_DAYS = 6
 # Added to a Play again soon album's score: likely to be chosen, never forced.
 SOON = 0.5
+# Keep all week holds for the sessions on this many days from the day it is set.
+WEEK_DAYS = 7
 
 
-def must(album: dict) -> bool:
+def must(album: dict, day: str) -> bool:
+    """Marked Must include, or Keep all week through `day`, a session's day."""
+    if album.get("again") == "week":
+        return day <= (album.get("again_until") or "")
     return album.get("again") == "must"
+
+
+def _day(data: dict) -> str:
+    return data["spin_sessions"][-1]["starts_on"]
+
+
+def _playable(album: dict, day: str) -> bool:
+    """Linked to Spotify, or marked to come in, which Send links first."""
+    return must(album, day) or any(
+        link["service"] == "spotify" for link in album["links"]
+    )
 
 
 def _preference(pool: list[dict], setting: int, measure):
@@ -64,16 +82,17 @@ def _used(data: dict) -> set[str]:
 
 def addable(data: dict, also=frozenset()) -> set[str]:
     """Albums Generate may add to the open session: linked to Spotify, not in
-    a session in the FRESH_DAYS before it unless marked Must include, not
-    kicked, and not by a blocked artist. Albums in `also`, just found on
-    MusicBrainz, need no Spotify link yet."""
+    a session in the FRESH_DAYS before it unless marked Must include or Keep
+    all week, not kicked, and not by a blocked artist. Albums in `also`, just
+    found on MusicBrainz, and marked ones need no Spotify link yet."""
     used = _used(data)
     _, blocked = _excluded_artists(data)
+    day = _day(data)
     return {
         a["id"]
         for a in data["albums"].values()
-        if (a["id"] in also or any(link["service"] == "spotify" for link in a["links"]))
-        and (a["id"] not in used or must(a))
+        if (a["id"] in also or _playable(a, day))
+        and (a["id"] not in used or must(a, day))
         and not a["kicked"]
         and not any(x in blocked for x in a["artist_ids"])
     }
@@ -97,6 +116,7 @@ def follow(
     `settings["hours"]`, before the last album when `keep_last` pins it as
     the closer, and adds any Must include album in it the plan left out."""
     albums = data["albums"]
+    day = _day(data)
     current = [
         e["album_id"]
         for e in data["spin_sessions"][-1]["entries"]
@@ -124,7 +144,7 @@ def follow(
         a = albums.get(album_id)
         if not a or album_id in chosen or album_id == last or album_id not in allowed:
             continue
-        if not must(a) and (
+        if not must(a, day) and (
             length >= settings["hours"] * 3600 or artists & set(a["artist_ids"])
         ):
             continue
@@ -164,13 +184,14 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     (`data["up_next"]`, in order), then fresh ones until it reaches
     `settings["hours"]`. Never repeats an album from a session in the
     FRESH_DAYS before it, an artist within the session, a blocked artist,
-    or a kicked album. A Must include album in Up next comes even past the
-    FRESH_DAYS, the length or another album by its artist; Play again soon
-    ranks an album higher. Albums in `data["avoid"]` come only when no other
-    album can fill the length."""
+    or a kicked album. A Must include or Keep all week album comes even past
+    the FRESH_DAYS, the length or another album by its artist, and without a
+    Spotify link; Play again soon ranks an album higher. Albums in
+    `data["avoid"]` come only when no other album can fill the length."""
     rng = rng or _random.Random()
     albums = data["albums"]
     current = data["spin_sessions"][-1]
+    day = current["starts_on"]
     queue = [
         albums[e["album_id"]] for e in current["entries"] if e["album_id"] in albums
     ]
@@ -182,11 +203,11 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     pool = [
         a
         for a in albums.values()
-        if any(link["service"] == "spotify" for link in a["links"])
+        if _playable(a, day)
         and not a["kicked"]
         and not any(x in blocked for x in a["artist_ids"])
         and (
-            must(a)
+            must(a, day)
             or (a["id"] not in used and not any(x in excluded for x in a["artist_ids"]))
         )
     ]
@@ -227,13 +248,20 @@ def fill(data: dict, settings: dict, rng: _random.Random | None = None) -> list[
     length = sum(a["seconds"] for a in queue)
     chosen = [a["id"] for a in queue]
     in_pool = {a["id"] for a in pool}
-    for album_id in data.get("up_next", ()):
+    # A marked album missing from Up next, such as one Generate set aside from
+    # a full lineup, still comes in.
+    marked = sorted(
+        (a for a in pool if must(a, day)), key=lambda a: a.get("again_on") or ""
+    )
+    for album_id in dict.fromkeys(
+        [*data.get("up_next", ()), *(a["id"] for a in marked)]
+    ):
         a = albums.get(album_id)
         if len(chosen) >= MAX_ALBUMS:
             break
         if not a or album_id not in in_pool or album_id in chosen:
             continue
-        if must(a) or (
+        if must(a, day) or (
             length < settings["hours"] * 3600
             and not any(x in excluded for x in a["artist_ids"])
         ):

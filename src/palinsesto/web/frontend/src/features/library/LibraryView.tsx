@@ -17,6 +17,7 @@ import {
 } from "../../lib/desk";
 import { useStore } from "../../lib/store";
 import { AgainKeys, ArtistMarks, ratingText } from "../history/Rating";
+import { FindAlbum } from "./FindAlbum";
 import { KickDialog, kickedFor, useBringBack } from "./Kick";
 
 const CABLE = ["var(--g-jazz)", "var(--g-ambient)", "var(--g-electronic)", "var(--g-rock)"];
@@ -31,6 +32,8 @@ export function LibraryView({ albumId }: { albumId?: string }) {
   const { desk } = useStore();
   const [q, setQ] = useState("");
   const [kickedOnly, setKickedOnly] = useState(false);
+  // The title Find opens with, or null while it is closed.
+  const [finding, setFinding] = useState<string | null>(null);
   // Sorted once per desk, each album with the text the filter searches.
   const library = useMemo(
     () =>
@@ -117,7 +120,13 @@ export function LibraryView({ albumId }: { albumId?: string }) {
               Kicked out {kicked.length}
             </button>
           )}
+          {finding === null && (
+            <button type="button" className="btn sm" onClick={() => setFinding("")}>
+              Find album
+            </button>
+          )}
         </div>
+        {finding !== null && <FindAlbum title={finding} onClose={() => setFinding(null)} />}
         <div ref={rows}>
           <div style={{ height: from * view.h }} />
           {list.slice(from, view.to).map(({ a: x, artists }) => (
@@ -144,6 +153,11 @@ export function LibraryView({ albumId }: { albumId?: string }) {
               : kickedOnly
                 ? "Nothing is kicked out."
                 : "Your Library is empty. Connect Spotify in Settings and sync."}
+            {q && !kickedOnly && finding === null && (
+              <button type="button" className="btn sm" onClick={() => setFinding(q)}>
+                Find “{q}”
+              </button>
+            )}
           </p>
         )}
       </section>

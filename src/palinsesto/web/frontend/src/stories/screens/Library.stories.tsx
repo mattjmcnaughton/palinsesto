@@ -39,3 +39,23 @@ export const KickedOut: Story = {
     await expect(await canvas.findByRole("button", { name: "Bring back" })).toBeInTheDocument();
   },
 };
+/** Find an album the Library lacks, then add it marked Keep all week. */
+export const FindAlbum: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Find album" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Title" }), "Harbour Lights");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Artist" }), "Tidewater Rockers");
+    await userEvent.click(canvas.getByRole("button", { name: "Find" }));
+    await expect(await canvas.findByRole("button", { name: "Keep all week" })).toBeInTheDocument();
+  },
+};
+const find = variants(FindAlbum);
+export const FindAlbumDark: Story = find.dark;
+export const FindAlbumPhone: Story = find.phone;
+export const FindAlbumPhoneDark: Story = find.phoneDark;
+/** Nothing found. */
+export const FindAlbumNone: Story = {
+  parameters: { msw: mockApi({ found: null }) },
+  play: FindAlbum.play,
+};

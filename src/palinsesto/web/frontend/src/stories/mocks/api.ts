@@ -12,9 +12,11 @@
  */
 import { http, HttpResponse, delay } from "msw";
 import type { Discover, DiscoverCard } from "../../features/discover/DiscoverView";
+import type { FoundAlbum } from "../../features/library/FindAlbum";
 import type { RefineConversation, RefineTurn } from "../../features/session/Refine";
 import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
+  Album,
   Desk,
   SequenceDraft,
   SpotifyErrorCode,
@@ -105,6 +107,8 @@ interface Options {
   refine?: RefineConversation;
   session?: Choice<typeof session>;
   setup?: Choice<typeof setup>;
+  /** What Find answers; a synthetic album by default, null for none. */
+  found?: FoundAlbum | null;
   /** Answers for writes by path suffix, such as { "/spotify/credentials": failure(...) }. */
   writes?: Record<string, () => Response | Promise<Response>>;
 }
@@ -126,6 +130,17 @@ async function answer<T>(choice: Choice<T>) {
     );
   return HttpResponse.json(choice as object);
 }
+
+/** What Find answers by default: a synthetic album the Library lacks. */
+const FOUND: FoundAlbum = {
+  musicbrainz_id: "00000000-0000-4000-8000-0000000000e1",
+  spotify_ref: null,
+  title: "Harbour Lights",
+  artists: ["Tidewater Rockers"],
+  year: 2026,
+  image_url: null,
+  album_id: null,
+};
 
 const SEARCH = [
   {
@@ -304,6 +319,39 @@ export const tuneConversation: Message[] = [
             to: "# Workdays\n- Start with an instrumental album.\n- Open every session with a worship album.",
           },
         ],
+      },
+    ],
+  },
+];
+
+/** An album the Library lacks, proposed for every session this week. */
+export const includeConversation: Message[] = [
+  {
+    role: "owner",
+    content: "Add Harbour Lights by Tidewater Rockers every day this week",
+    cards: [],
+  },
+  {
+    role: "producer",
+    content: "Apply this and Harbour Lights joins your Library, kept all week.",
+    cards: [
+      {
+        kind: "proposal",
+        id: "7f0c2a52-0000-4000-8000-0000000000i1",
+        tool: "propose_include",
+        state: "pending",
+        interface: "producer",
+        error: null,
+        created_at: "2026-12-28T09:00:00+00:00",
+        album_id: null,
+        spotify_ref: null,
+        title: "Harbour Lights",
+        artists: ["Tidewater Rockers"],
+        year: 2026,
+        genre: null,
+        image_url: null,
+        reason: "Every day this week",
+        keep: "keep_all_week",
       },
     ],
   },
@@ -500,6 +548,34 @@ export function mockApi(options: Options = {}) {
       return HttpResponse.json(talk);
     }),
     http.get("/api/api-keys", () => HttpResponse.json(API_KEYS)),
+    http.post(`${base}/albums/find`, async () => {
+      await delay(400);
+      return HttpResponse.json({ album: options.found === undefined ? FOUND : options.found });
+    }),
+    // The found album joins the Library with the mark asked for.
+    http.post(`${base}/albums`, async ({ request }) => {
+      const { again } = (await request.json()) as { again: Album["again"] };
+      const body = typeof desk === "string" ? demoDesk : desk;
+      const id = "00000000-0000-4000-8000-0000000000f1";
+      const album: Album = {
+        id,
+        title: FOUND.title,
+        artist_ids: Object.keys(body.artists).slice(0, 1),
+        released: "2026-10-23",
+        label: null,
+        tracks: 9,
+        seconds: 2760,
+        genre: "unsorted",
+        upc: null,
+        image_url: null,
+        note: "",
+        links: [{ service: "musicbrainz", ref: FOUND.musicbrainz_id ?? "", matched_by: "search" }],
+        kicked: null,
+        again,
+        again_on: daysBefore(0),
+      };
+      return HttpResponse.json({ ...body, albums: { ...body.albums, [id]: album } });
+    }),
     http.all(`${base}/*`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace(/^\/api\/workspaces\/[^/]+/, "");
       console.info("[storybook write]", request.method, path);

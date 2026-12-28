@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from palinsesto.db import async_session
 from palinsesto.domains.candidates import Rules
 from palinsesto.dtos.desk import (
+    AddAlbumInput,
     AgainInput,
     AlbumInput,
     AlbumRef,
@@ -19,6 +20,7 @@ from palinsesto.dtos.desk import (
     EntryInput,
     FeatureRef,
     FinalInput,
+    FindAlbumInput,
     KickInput,
     LineupInput,
     MarkInput,
@@ -36,7 +38,8 @@ from palinsesto.dtos.desk import (
 from palinsesto.routers.authentication import Session, Token
 from palinsesto.routers.sources import sources_for
 from palinsesto.routers.spotify import connection_for
-from palinsesto.services import desk, refine, sequence
+from palinsesto.services import desk, finder, refine, sequence
+from palinsesto.services.access import owned_workspace
 from palinsesto.services.guided import Guided
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["desk"])
@@ -282,11 +285,64 @@ async def mark_artist(
     return await desk.write(session, token, workspace_id, change)
 
 
+@router.post("/albums/find")
+async def find_album(
+    workspace_id: UUID,
+    body: FindAlbumInput,
+    request: Request,
+    session: Session,
+    token: Token,
+):
+    """An album by title and artist, from MusicBrainz first and from Spotify
+    only when MusicBrainz lacks it, or null. Adds nothing."""
+    async with session.begin():
+        workspace = await owned_workspace(session, token, workspace_id)
+    app = request.app
+    found = await finder.look_up(
+        getattr(app.state, "sessions", async_session),
+        sources_for(app),
+        connection_for(app),
+        token,
+        workspace,
+        body.title,
+        body.artist,
+    )
+    return {"album": found}
+
+
+@router.post("/albums")
+async def add_album(
+    workspace_id: UUID,
+    body: AddAlbumInput,
+    request: Request,
+    session: Session,
+    token: Token,
+):
+    """Add an album from Find to the Library, marked as asked."""
+    async with session.begin():
+        workspace = await owned_workspace(session, token, workspace_id)
+    app = request.app
+    album = await finder.add(
+        getattr(app.state, "sessions", async_session),
+        sources_for(app),
+        connection_for(app),
+        token,
+        workspace,
+        str(body.musicbrainz_id) if body.musicbrainz_id else None,
+        body.spotify_ref,
+    )
+    if body.again is None:
+        return await desk.read(session, token, workspace_id)
+    change = desk.album_again(album, body.again)
+    return await desk.write(session, token, workspace_id, change)
+
+
 @router.put("/albums/{album_id}/again")
 async def play_again(
     workspace_id: UUID, album_id: UUID, body: AgainInput, session: Session, token: Token
 ):
-    """Mark an album Play again soon or Must include, or clear it with null."""
+    """Mark an album Play again soon, Must include or Keep all week, or clear
+    it with null."""
     change = desk.album_again(album_id, body.again)
     return await desk.write(session, token, workspace_id, change)
 

@@ -24,8 +24,10 @@ from palinsesto.services.access import (
 from palinsesto.services.desk import proposal_view
 from palinsesto.services.openrouter import provider_label
 from palinsesto.services.tools import (
+    KEEP,
     FeatureInput,
     GenreInput,
+    IncludeInput,
     PickInput,
     TuneChange,
     tune_display,
@@ -136,7 +138,7 @@ async def dismiss(session, actor, workspace_uuid: UUID, proposal_uuid: UUID) -> 
 
 
 async def apply(
-    sessions, actor, workspace_uuid: UUID, proposal_uuid: UUID, spotify
+    sessions, actor, workspace_uuid: UUID, proposal_uuid: UUID, spotify, sources
 ) -> dict:
     """Apply a pending proposal and return the new desk."""
     browser_only(actor)
@@ -171,6 +173,26 @@ async def apply(
     elif row["tool"] == "propose_genre":
         genre = GenreInput.model_validate(row["input"])
         apply_change = desk.album_genre(genre.album_id, genre.genre)
+    elif row["tool"] == "propose_include":
+        include = IncludeInput.model_validate(row["input"])
+        shown = row["display"]
+        album_uuid = include.album_id or (
+            UUID(shown["album_id"]) if shown.get("album_id") else None
+        )
+        if album_uuid is None:
+            from palinsesto.services import finder
+
+            # Added outside the lock, like a Pick from Spotify.
+            album_uuid = await finder.add(
+                sessions,
+                sources,
+                spotify,
+                actor,
+                workspace,
+                shown.get("musicbrainz_id"),
+                shown.get("spotify_ref"),
+            )
+        apply_change = desk.album_again(album_uuid, KEEP[include.keep])
     elif row["tool"] == "propose_tune":
         apply_change = _apply_tune(TuneChange.model_validate(row["input"]), row)
     else:

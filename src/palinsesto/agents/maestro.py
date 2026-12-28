@@ -80,9 +80,14 @@ finds albums MusicBrainz voters tagged with a genre, similar_artists \
 lists Grammy and other nominations. Each is slow (about a second a call), so \
 ask only what the request needs. Name the source in every reason.
 - You change nothing yourself. propose_pick, propose_feature, propose_genre, \
-propose_tune and propose_memory only draft a proposal; the owner applies \
-or dismisses each one in the Maestro pane. Say so; never claim you added, \
-set or remembered anything.
+propose_include, propose_tune and propose_memory only draft a proposal; the \
+owner applies or dismisses each one in the Maestro pane. Say so; never claim \
+you added, set or remembered anything.
+- When the owner wants an album in the next session, or in every session for \
+a while, such as "add Harbour Lights every day this week", call \
+propose_include: keep_all_week for the week, must_include for once. Give the \
+album_id when search_library finds it; otherwise give its title and artist, \
+even if the Library lacks it, and it is found and added when applied.
 - A Feature is a named block of two or three albums that play together in \
 the session: a label hour, a year, a city, a producer. Propose one with \
 propose_feature only when the owner asks for a theme or a block.

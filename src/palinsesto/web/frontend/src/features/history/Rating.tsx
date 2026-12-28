@@ -1,5 +1,5 @@
-// Stars, Missed, the artist marks and Play again soon or Must include, shared
-// by To rate, Past sessions and the album page.
+// Stars, Missed, the artist marks and Play again soon, Must include or Keep all week,
+// shared by To rate, Past sessions, the album page and Find.
 import { type ReactNode, useRef, useState } from "react";
 import type { Again, ArtistMark, Entry, Stars } from "../../lib/desk";
 import { useStore } from "../../lib/store";
@@ -158,10 +158,11 @@ export function ArtistMarks({ artistId }: { artistId: string }) {
 const AGAIN: { again: Again; label: string }[] = [
   { again: "soon", label: "Play again soon" },
   { again: "must", label: "Must include" },
+  { again: "week", label: "Keep all week" },
 ];
 
-/** Play again soon and Must include for one album. Tapping the set one clears
- *  it; setting one replaces the other. */
+/** Play again soon, Must include and Keep all week for one album. Tapping the set one
+ *  clears it; setting one replaces the others. */
 export function AgainKeys({ albumId, compact = false }: { albumId: string; compact?: boolean }) {
   const { desk, act } = useStore();
   const { shown, send } = usePending<Again | null>();

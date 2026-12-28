@@ -11,8 +11,8 @@ from palinsesto.domains.profile import HANDLE, SECTIONS
 # A lowercase slug such as "jazz" or "reggae"; the list grows as albums are tagged.
 Genre = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 ArtistMark = Literal["favourite", "blocked"]
-# Play again soon and Must include.
-Again = Literal["soon", "must"]
+# Play again soon, Must include and Keep all week.
+Again = Literal["soon", "must", "week"]
 
 
 class AlbumRef(BaseModel):
@@ -213,8 +213,30 @@ class MarkInput(BaseModel):
 
 
 class AgainInput(BaseModel):
-    # None clears Play again soon or Must include.
+    # None clears Play again soon, Must include or Keep all week.
     again: Again | None
+
+
+class FindAlbumInput(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    artist: str | None = Field(default=None, max_length=300)
+
+
+class AddAlbumInput(BaseModel):
+    """An album from Find: its MusicBrainz release group or else its Spotify
+    album, and the mark to give it once it is in the Library."""
+
+    musicbrainz_id: UUID | None = None
+    spotify_ref: str | None = Field(
+        default=None, pattern=r"^spotify:album:[0-9A-Za-z]{22}$"
+    )
+    again: Again | None = None
+
+    @model_validator(mode="after")
+    def one_album(self):
+        if (self.musicbrainz_id is None) == (self.spotify_ref is None):
+            raise ValueError("Give exactly one of musicbrainz_id or spotify_ref.")
+        return self
 
 
 class AlbumInput(BaseModel):

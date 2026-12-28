@@ -179,6 +179,40 @@ def test_must_include_comes_past_the_last_six_days_and_a_full_lineup():
     assert follow(full, full["tune"], ["x2"], base, False)[-1] == "m1"
 
 
+def test_keep_all_week_comes_into_each_session_through_its_last_day():
+    # w1, just found and not linked to Spotify yet, was in yesterday's session
+    # and shares an artist with the lineup, which already holds its two hours.
+    week = library(8, "x0", "x1")
+    week["albums"]["w1"] = {
+        **album("w1", "X0"),
+        "links": [],
+        "again": "week",
+        "again_on": "2026-12-10",
+        "again_until": "2026-12-16",
+    }
+    week["spin_sessions"].insert(0, session("2026-12-13", ("w1", False)))
+    week["up_next"] = ["w1"]
+    for day in ("2026-12-14", "2026-12-16"):
+        week["spin_sessions"][-1]["starts_on"] = day
+        for seed in range(4):
+            assert fill(week, week["tune"], random.Random(seed)) == ["x0", "x1", "w1"]
+    # The day after its last, it is like any other album and stays out.
+    week["spin_sessions"][-1]["starts_on"] = "2026-12-17"
+    assert "w1" not in fill(week, {**week["tune"], "hours": 12}, random.Random(0))
+
+
+def test_generate_again_keeps_a_marked_album_already_in_the_lineup():
+    # Up next leaves out what the lineup holds, so only the mark brings w1
+    # back when Generate on a full lineup sets its albums aside.
+    for mark in ("must", "week"):
+        full = library(8, "x0", "w1")
+        full["albums"]["w1"] = {**album("w1", "W"), "again": mark}
+        full["albums"]["w1"]["again_until"] = "2026-12-16"
+        full["artists"]["W"] = {"name": "W", "mark": None}
+        for seed in range(4):
+            assert "w1" in fill(again(full), full["tune"], random.Random(seed)), mark
+
+
 def test_play_again_soon_is_likely_but_never_forced():
     def rate(asked: bool) -> float:
         hits = 0

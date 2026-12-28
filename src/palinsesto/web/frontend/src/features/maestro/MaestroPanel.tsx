@@ -285,7 +285,11 @@ function useSettle(base: string) {
           ? `${p.title} is in Picks.`
           : p.tool === "propose_feature"
             ? `${p.title} is in the lineup.`
-            : `Set ${p.title} to ${p.genre}.`,
+            : p.tool === "propose_include"
+              ? p.keep === "keep_all_week"
+                ? `${p.title} goes in every lineup this week.`
+                : `${p.title} goes in the next lineup.`
+              : `Set ${p.title} to ${p.genre}.`,
       );
       await refresh();
       return ok;
@@ -310,6 +314,8 @@ function ProposalCard({ proposal, base }: { proposal: Proposal; base: string }) 
   );
 }
 
+const keepLabel = (p: Proposal) => (p.keep === "keep_all_week" ? "Keep all week" : "Must include");
+
 function AlbumCard({ proposal: p, base }: { proposal: Proposal; base: string }) {
   const { apply, post } = useSettle(base);
   const [state, setState] = useState(p.state);
@@ -330,6 +336,7 @@ function AlbumCard({ proposal: p, base }: { proposal: Proposal; base: string }) 
               : p.artists.join(", ")}
             {p.year ? `, ${p.year}` : ""}
             {p.tool === "propose_genre" ? ` · genre ${p.genre}` : ""}
+            {p.tool === "propose_include" ? ` · ${keepLabel(p)}` : ""}
           </span>
         </span>
       </div>
@@ -351,7 +358,9 @@ function AlbumCard({ proposal: p, base }: { proposal: Proposal; base: string }) 
                 ? "Add to Picks"
                 : p.tool === "propose_feature"
                   ? "Add to lineup"
-                  : "Set genre"}
+                  : p.tool === "propose_include"
+                    ? keepLabel(p)
+                    : "Set genre"}
             </button>
             <button
               type="button"

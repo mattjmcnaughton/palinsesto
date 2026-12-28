@@ -18,7 +18,7 @@ Credentials, the model key, API keys and sign-in have no tool.
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -102,7 +102,9 @@ def _refuse_kicked(data: dict, choice: "PickInput | FeatureAlbum") -> None:
 
 
 # The owner's ask from History, as agents read it.
-AGAIN = {"soon": "play_again_soon", "must": "must_include"}
+AGAIN = {"soon": "play_again_soon", "must": "must_include", "week": "keep_all_week"}
+# What propose_include asks for, as the album stores it.
+KEEP = {"must_include": "must", "keep_all_week": "week"}
 
 
 def _album(data: dict, album_id: str, **extra) -> dict:
@@ -783,6 +785,38 @@ def tune_display(current: dict, change: TuneChange) -> dict:
     return {"title": "Tune", "artists": [], "reason": change.reason, "changes": changes}
 
 
+class IncludeInput(ToolInput):
+    album_id: UUID | None = Field(
+        default=None, description="An album already in the Library."
+    )
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=300,
+        description="An album the Library lacks, with its artist.",
+    )
+    artist: str | None = Field(default=None, min_length=1, max_length=300)
+    keep: Literal["must_include", "keep_all_week"] = Field(
+        description=(
+            "must_include: in the next lineup Generate builds, once. "
+            "keep_all_week: in every lineup Generate builds for 7 days."
+        )
+    )
+    reason: str = Field(
+        min_length=3,
+        max_length=200,
+        description="What the owner asked for, in a few words.",
+    )
+
+    @model_validator(mode="after")
+    def one_album(self):
+        if (self.album_id is None) == (self.title is None):
+            raise ValueError("Give exactly one of album_id or title.")
+        if self.title is not None and self.artist is None:
+            raise ValueError("Give the artist with the title.")
+        return self
+
+
 class MemoryInput(ToolInput):
     text: str = Field(
         min_length=3,
@@ -944,6 +978,50 @@ async def propose_genre(context: ToolContext, args: GenreInput) -> dict:
     return await _store(context, "propose_genre", args, display)
 
 
+async def propose_include(context: ToolContext, args: IncludeInput) -> dict:
+    """A Library album, or one found by title and artist (services/finder),
+    to mark Must include or Keep all week once the owner applies it."""
+    from palinsesto.services import finder
+
+    data = await _desk(context)
+    if args.album_id is not None:
+        album_id = str(args.album_id)
+        album = data["albums"].get(album_id)
+        if album is None:
+            raise RejectionError("album_not_found", "No such album.", 404)
+        shown = {
+            "album_id": album_id,
+            "title": album["title"],
+            "artists": [data["artists"][a]["name"] for a in album["artist_ids"]],
+            "year": int(album["released"][:4]),
+            "image_url": album["image_url"],
+        }
+    else:
+        async with context.sessions() as session, session.begin():
+            workspace = await owned_workspace(
+                session, context.actor, context.workspace_uuid
+            )
+        found = await finder.look_up(
+            context.sessions,
+            context.sources,
+            context.spotify,
+            context.actor,
+            workspace,
+            args.title or "",
+            args.artist,
+        )
+        if found is None:
+            raise RejectionError(
+                "album_not_found", "Neither MusicBrainz nor Spotify has it.", 404
+            )
+        shown = found
+    held = data["albums"].get(shown["album_id"] or "")
+    if held and held["kicked"]:
+        raise RejectionError("album_kicked", "The owner kicked that album out.", 409)
+    display = {**shown, "keep": args.keep, "reason": args.reason}
+    return await _store(context, "propose_include", args, display)
+
+
 async def propose_tune(context: ToolContext, args: TuneChange) -> dict:
     async with context.sessions() as session, session.begin():
         workspace = await owned_workspace(
@@ -1011,7 +1089,8 @@ TOOLS: tuple[CatalogTool, ...] = (
         "and the best candidates in each lane (new_release, first_play, "
         "favourite for five-star albums, kept_artist for favourite artists, pick). "
         "asked_back lists the albums the owner asked for again: must_include "
-        "goes in the next lineup, play_again_soon should come back soon.",
+        "goes in the next lineup, keep_all_week in every lineup for 7 days, "
+        "play_again_soon should come back soon.",
         NoInput,
         read_session,
     ),
@@ -1020,7 +1099,7 @@ TOOLS: tuple[CatalogTool, ...] = (
         "Albums in the owner's Library, by words in the title or artist and by "
         "genre, with the sessions each played in and its stars (1 to 5), or missed "
         "when the owner didn't get to it, and again when the owner asked for it "
-        "back (play_again_soon or must_include).",
+        "back (play_again_soon, must_include or keep_all_week).",
         SearchLibraryInput,
         search_library,
     ),
@@ -1116,6 +1195,18 @@ TOOLS: tuple[CatalogTool, ...] = (
         "Propose a genre for an album in the Library. The owner applies it.",
         GenreInput,
         propose_genre,
+        writes=True,
+    ),
+    CatalogTool(
+        "propose_include",
+        "Propose that an album go in the next lineup Generate builds "
+        "(must_include) or in every lineup for the next 7 days "
+        "(keep_all_week), such as 'add this album every day this week'. Give a "
+        "Library album_id, or a title and artist for an album the Library "
+        "lacks: it is found on MusicBrainz, or Spotify when MusicBrainz lacks "
+        "it, and added to the Library when the owner applies it.",
+        IncludeInput,
+        propose_include,
         writes=True,
     ),
     CatalogTool(

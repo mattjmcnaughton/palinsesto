@@ -135,7 +135,12 @@ async def send(workspace_id: UUID, body: MessageInput, request: Request, token: 
 async def apply(workspace_id: UUID, proposal_id: UUID, request: Request, token: Token):
     """Apply a proposal; returns the new desk."""
     return await maestro.apply(
-        sessions_of(request), token, workspace_id, proposal_id, connection(request)
+        sessions_of(request),
+        token,
+        workspace_id,
+        proposal_id,
+        connection(request),
+        sources_for(request.app),
     )
 
 

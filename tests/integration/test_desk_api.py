@@ -7,7 +7,7 @@ disposable database whose name contains "test".
 
 import asyncio
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -685,6 +685,86 @@ def test_must_include_comes_back_once_and_play_again_soon_lasts_until_played():
         desk = await h.call("PUT", f"/albums/{harbour}/again", json={"again": None})
         assert desk["albums"][harbour]["again"] is None
         await h.call("PUT", f"/albums/{harbour}/again", json={"again": "x"}, status=422)
+
+    run(scenario)
+
+
+def test_find_adds_an_album_kept_all_week_into_each_session_until_it_ends():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        h.spotify.saved = [h.spotify.by_title("Paper Harbour")["id"]]
+        await h.call("POST", "/spotify/sync", status=202)
+        await h.run_jobs()
+        # Night Ferry is on MusicBrainz: found and added with no Spotify call.
+        h.spotify.calls.clear()
+        ask = {"title": "night ferry", "artist": "Calder Moss"}
+        found = (await h.call("POST", "/albums/find", json=ask))["album"]
+        assert (found["title"], found["artists"]) == ("Night Ferry", ["Calder Moss"])
+        assert found["album_id"] is None and found["spotify_ref"] is None
+        add = {"musicbrainz_id": found["musicbrainz_id"], "again": "week"}
+        desk = await h.call("POST", "/albums", json=add)
+        assert not h.spotify.calls
+        ferry = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
+        assert [x["service"] for x in ferry["links"]] == ["musicbrainz"]
+        on = date.fromisoformat(ferry["again_on"])
+        assert ferry["again"] == "week"
+        assert ferry["again_until"] == (on + timedelta(days=6)).isoformat()
+        # Found again, it is the Library's, never added twice.
+        again = (await h.call("POST", "/albums/find", json=ask))["album"]
+        assert again["album_id"] == ferry["id"]
+        await h.call("POST", "/albums", json=add)
+        desk = await h.call("GET", "/desk")
+        assert [a["title"] for a in desk["albums"].values()].count("Night Ferry") == 1
+        # Unlinked, it still comes into each session Generate builds, the day
+        # after it played too, and closing a session keeps the mark.
+        for _ in range(2):
+            desk = await h.call("POST", "/spin-session/generate")
+            lineup = desk["spin_sessions"][-1]["entries"]
+            assert lineup[0]["album_id"] == ferry["id"]
+            desk = await h.call("POST", "/spin-session/next")
+            assert desk["albums"][ferry["id"]]["again"] == "week"
+        # Seven days on it ends by itself, and a closing session clears it.
+        async with h.sessions() as db, db.begin():
+            await db.execute(
+                update(albums)
+                .where(albums.c.uuid == UUID(ferry["id"]))
+                .values(again_on=on - timedelta(days=7))
+            )
+        desk = await h.call("GET", "/desk")
+        assert desk["albums"][ferry["id"]]["again"] is None
+        assert ferry["id"] not in desk["up_next"]
+        await h.call("POST", "/spin-session/entries", json={"album_id": ferry["id"]})
+        await h.call("POST", "/spin-session/next")
+        async with h.sessions() as db:
+            stored = await db.scalar(
+                select(albums.c.again).where(albums.c.uuid == UUID(ferry["id"]))
+            )
+        assert stored is None
+        # Low Orbit isn't on MusicBrainz, so one Spotify search finds it: the
+        # album, not the single of the same name Spotify lists first.
+        single = spotify.album_object(
+            "Low Orbit", ["Marisol Vane"], "2021-01-08", [240], "1"
+        )
+        key = spotify.sid("Low Orbit single")
+        single |= {"id": key, "uri": f"spotify:album:{key}", "album_type": "single"}
+        h.spotify.albums = {key: single, **h.spotify.albums}
+        ask = {"title": "Low Orbit", "artist": "marisol vane"}
+        orbit = (await h.call("POST", "/albums/find", json=ask))["album"]
+        assert orbit["musicbrainz_id"] is None
+        assert orbit["spotify_ref"] == f"spotify:album:{spotify.sid('Low Orbit')}"
+        add = {"spotify_ref": orbit["spotify_ref"], "again": "must"}
+        desk = await h.call("POST", "/albums", json=add)
+        orbit = next(a for a in desk["albums"].values() if a["title"] == "Low Orbit")
+        assert orbit["again"] == "must"
+        # Undone, it is an album like any other.
+        desk = await h.call("PUT", f"/albums/{orbit['id']}/again", json={"again": None})
+        assert desk["albums"][orbit["id"]]["again"] is None
+        nothing = {"title": "Glass Choir", "artist": "Ivo Lantern"}
+        assert (await h.call("POST", "/albums/find", json=nothing))["album"] is None
+        await h.call("POST", "/albums", json={"again": "week"}, status=422)
 
     run(scenario)
 

@@ -483,3 +483,62 @@ def test_monday_prep_scans_drafts_and_only_proposes():
         await h.run_jobs()  # leave no queued run for other tests' runners
 
     run(scenario)
+
+
+def test_an_agent_proposes_an_album_for_every_session_this_week():
+    async def scenario(h):
+        await h.provision()
+        await h.sign_in()
+        await h.call("PUT", "/spotify/credentials", json=CREDENTIALS)
+        await h.connect_spotify()
+        h.spotify.saved = [h.spotify.by_title("Paper Harbour")["id"]]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        harbour = next(iter(desk["albums"]))
+        made = await h.call_root(
+            "POST", "/api/api-keys", status=201, json={"name": "Synthetic agent"}
+        )
+        agent = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=h.app),
+            base_url=h.oidc.origin,
+            headers={"Authorization": f"Bearer {made['token']}"},
+        )
+        async with agent:
+            # Night Ferry isn't in the Library: it is found, not added yet.
+            week = {
+                "title": "Night Ferry",
+                "artist": "Calder Moss",
+                "keep": "keep_all_week",
+                "reason": "Every day this week",
+            }
+            drafted = await agent.post("/api/tools/propose_include", json=week)
+            assert drafted.status_code == 200, drafted.text
+            ferry = drafted.json()["proposal_id"]
+            once = {"album_id": harbour, "keep": "must_include", "reason": "Next"}
+            drafted = await agent.post("/api/tools/propose_include", json=once)
+            assert drafted.status_code == 200, drafted.text
+            nobody = {**week, "title": "Glass Choir", "artist": "Ivo Lantern"}
+            missing = await agent.post("/api/tools/propose_include", json=nobody)
+            assert missing.status_code == 404
+            vague = await agent.post(
+                "/api/tools/propose_include", json={**week, "artist": None}
+            )
+            assert vague.status_code == 422
+            refused = await agent.post(h.path(f"/maestro/proposals/{ferry}/apply"))
+            assert refused.status_code == 401
+        desk = await h.call("GET", "/desk")
+        assert [a["title"] for a in desk["albums"].values()] == ["Paper Harbour"]
+        cards = {p["id"]: p for p in (await h.call("GET", "/maestro"))["proposals"]}
+        assert (cards[ferry]["title"], cards[ferry]["keep"]) == (
+            "Night Ferry",
+            "keep_all_week",
+        )
+        # Applied by the owner, it joins the Library kept all week.
+        desk = await h.call("POST", f"/maestro/proposals/{ferry}/apply")
+        added = next(a for a in desk["albums"].values() if a["title"] == "Night Ferry")
+        assert added["again"] == "week"
+        other = next(p for p in cards if p != ferry)
+        desk = await h.call("POST", f"/maestro/proposals/{other}/apply")
+        assert desk["albums"][harbour]["again"] == "must"
+
+    run(scenario)

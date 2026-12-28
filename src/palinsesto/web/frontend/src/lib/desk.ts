@@ -42,11 +42,13 @@ export interface Album {
   links: ServiceLink[];
   /** Kicked out since `on`, until `until` (null: for good); null when in. */
   kicked: { on: string; until: string | null } | null;
-  /** Play again soon or Must include, until the session it plays in closes. */
+  /** Play again soon or Must include, until the session it plays in closes, or Keep all
+   *  week, through `again_until`. */
   again?: Again | null;
   again_on?: string | null;
+  again_until?: string | null;
 }
-export type Again = "soon" | "must";
+export type Again = "soon" | "must" | "week";
 export interface Entry {
   album_id: string;
   lane: Lane;

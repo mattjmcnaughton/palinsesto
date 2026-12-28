@@ -81,3 +81,60 @@ it("a link to an album far down the list opens its page", async () => {
   open("album-1500");
   expect(await screen.findByRole("heading", { level: 1, name: "Extra 1500" })).toBeTruthy();
 });
+
+it("finds an album the Library lacks and adds it kept all week", async () => {
+  const desk: Desk = structuredClone(demoDesk);
+  const mbid = "00000000-0000-4000-8000-0000000000e1";
+  const added: Album = {
+    ...Object.values(desk.albums)[0],
+    id: "found-1",
+    title: "Harbour Lights",
+    links: [{ service: "musicbrainz", ref: mbid, matched_by: "search" }],
+    again: "week",
+    again_on: "2026-12-28",
+    again_until: "2027-01-03",
+  };
+  const sent: { path: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (init?.method === "POST") sent.push({ path, body });
+    const base = `/api/workspaces/${WORKSPACE}`;
+    if (path === "/api/auth/session") return Response.json(session);
+    if (path === `${base}/desk`) return Response.json(desk);
+    if (path === `${base}/albums/find`)
+      return Response.json({
+        album: {
+          musicbrainz_id: mbid,
+          spotify_ref: null,
+          title: "Harbour Lights",
+          artists: ["Tidewater Rockers"],
+          year: 2026,
+          image_url: null,
+          album_id: null,
+        },
+      });
+    if (path === `${base}/albums`)
+      return Response.json({ ...desk, albums: { ...desk.albums, [added.id]: added } });
+    return Response.json({ detail: "Not found" }, { status: 404 });
+  });
+  open();
+  fireEvent.change(await screen.findByLabelText("Filter library"), {
+    target: { value: "Harbour Lights" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Find “Harbour Lights”" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Artist" }), {
+    target: { value: "Tidewater Rockers" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Find" }));
+  const find = within(screen.getByRole("region", { name: "Find an album" }));
+  fireEvent.click(await find.findByRole("button", { name: "Keep all week" }));
+  // Added, the result is the Library's album, with its mark set.
+  expect(await find.findByRole("button", { name: "Keep all week", pressed: true })).toBeTruthy();
+  expect(sent.map((s) => [s.path.split("/").slice(4).join("/"), s.body])).toEqual([
+    ["albums/find", { title: "Harbour Lights", artist: "Tidewater Rockers" }],
+    ["albums", { musicbrainz_id: mbid, spotify_ref: null, again: "week" }],
+  ]);
+  expect(find.getByRole("link", { name: "Harbour Lights" }).getAttribute("href")).toBe(
+    "#/library/found-1",
+  );
+});

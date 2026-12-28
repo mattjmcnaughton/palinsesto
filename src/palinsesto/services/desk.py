@@ -6,13 +6,14 @@ desk again, so the browser never reconciles partial state.
 
 import asyncio
 from dataclasses import asdict, fields
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import NoReturn
 from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
     Integer,
+    and_,
     column,
     delete,
     func,
@@ -244,6 +245,7 @@ def proposal_view(row) -> dict:
                 "trail",
                 "albums",
                 "changes",
+                "keep",
             )
         },
     }
@@ -306,8 +308,9 @@ async def load(session, workspace_id: int) -> dict:
 
 
 def up_next_of(data: dict) -> list[str]:
-    """Up next, oldest first: albums marked Must include, then Picks marked
-    for the next lineup whose album is held and on no lineup yet. Removed
+    """Up next, oldest first: albums marked Must include or Keep all week,
+    then Picks marked for the next lineup whose album is held and on no
+    lineup yet. Removed
     from a lineup before it plays, an album comes back. Missed albums don't
     go Up next: a whole missed session would fill the next lineup."""
     placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
@@ -317,12 +320,13 @@ def up_next_of(data: dict) -> list[str]:
         for x in reversed(data["picks"])
         if x["up_next"] and x["album_id"] not in placed
     ]
-    lineup = {e["album_id"] for e in data["spin_sessions"][-1]["entries"]}
+    current = data["spin_sessions"][-1]
+    lineup = {e["album_id"] for e in current["entries"]}
     must = sorted(
         (
             k
             for k, a in data["albums"].items()
-            if a.get("again") == "must" and k not in lineup
+            if g.must(a, current["starts_on"]) and k not in lineup
         ),
         key=lambda k: data["albums"][k]["again_on"] or "",
     )
@@ -1218,16 +1222,24 @@ async def close_and_start(session, workspace, on: date | None = None) -> None:
         .where(spin_sessions.c.id == on_desk["id"])
         .values(closed_at=datetime.now(UTC))
     )
-    # Play again soon and Must include last one session.
+    # Play again soon and Must include last one session; Keep all week its
+    # days, whatever sessions close in them.
+    ended = today_of(workspace) - timedelta(days=g.WEEK_DAYS)
     await session.execute(
         update(albums)
         .where(
-            albums.c.id.in_(
-                select(spin_entries.c.album_id).where(
-                    spin_entries.c.session_id == on_desk["id"]
-                )
+            albums.c.workspace_id == workspace["id"],
+            or_(
+                and_(
+                    albums.c.id.in_(
+                        select(spin_entries.c.album_id).where(
+                            spin_entries.c.session_id == on_desk["id"]
+                        )
+                    ),
+                    albums.c.again.in_(("soon", "must")),
+                ),
+                and_(albums.c.again == "week", albums.c.again_on <= ended),
             ),
-            albums.c.again.is_not(None),
         )
         .values(again=None, again_on=None)
     )
@@ -1255,8 +1267,9 @@ def album_note(album_uuid: UUID, note: str):
 
 
 def album_again(album_uuid: UUID, again: str | None):
-    """Mark an album Play again soon (`soon`) or Must include (`must`), or
-    clear the mark with None. The session it next plays in clears it."""
+    """Mark an album Play again soon (`soon`), Must include (`must`) or Keep
+    all week (`week`), or clear the mark with None. The session it next plays
+    in clears the first two; Keep all week ends after its WEEK_DAYS."""
 
     async def change(session, workspace):
         album = await album_or_404(session, workspace["id"], album_uuid)

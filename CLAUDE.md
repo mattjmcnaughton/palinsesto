@@ -73,5 +73,5 @@ tests/
 - `docs/architecture.md`: read before adding modules
 - `docs/development.md`: setup, local sign-in, Storybook, tests; read its "Measure first" section before changing a read, a write or the desk response
 - `docs/api.md`: API reference
-- `docs/technical/box-operations.md`: the planned Amp Box deployment (not deployed yet)
+- `docs/technical/box-operations.md`: the live Amp Box deployment (palinsesto.mattjmcnaughton.com): deploying, health checks and debugging
 - `docs/technical/mcp-clients.md`: connecting outside agents with an API key

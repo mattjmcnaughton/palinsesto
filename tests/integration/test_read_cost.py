@@ -136,7 +136,7 @@ async def costs(h, closed: int, per_session: int) -> dict[str, int]:
         await h.call("PUT", "/spin-session/lineup", json={"album_ids": []})
 
     # Keeps one of the Feature's albums, so the Feature dissolves, and pins it.
-    lineup = {"album_ids": [featured, *history], "opener": featured}
+    lineup = {"album_ids": [featured, *history], "pinned": [featured]}
     requests = {
         "GET /api/auth/session": lambda: h.browser.get("/api/auth/session"),
         "GET /desk": lambda: h.call("GET", "/desk"),
@@ -167,7 +167,7 @@ async def costs(h, closed: int, per_session: int) -> dict[str, int]:
             on_desk = answer["spin_sessions"][-1]
             assert len(on_desk["entries"]) > 1, name
         if name == "PUT /session/lineup":
-            assert on_desk["opener"] == featured
+            assert on_desk["pinned"] == [featured]
             assert [e["album_id"] for e in on_desk["entries"]] == lineup["album_ids"]
             assert {e["feature"] for e in on_desk["entries"]} == {None}
     return found

@@ -833,3 +833,11 @@ main.spin {
 .day-lineup .tools {
   margin-bottom: 6px;
 }
+
+/* A pinned album keeps its place through Generate, Sequence and Refine. */
+.spin .lineup-row .pin[aria-pressed="true"] {
+  color: var(--accent);
+}
+.spin .lineup-row .pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}

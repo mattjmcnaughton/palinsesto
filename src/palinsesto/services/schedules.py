@@ -512,18 +512,16 @@ class Schedules:
         desk = desk_service.domain(data, desk_service.rules_of(workspace["policy"]))
         current = data["spin_sessions"][-1]
         ids = [e["album_id"] for e in current["entries"]]
-        note, opener, closer = "kept", None, None
+        note = "kept"
         if not current["finalized"]:
-            # A session the owner finalized keeps their order.
+            # A session the owner finalized keeps their order; pinned albums
+            # keep their places.
             order = [desk.albums[i] for i in ids]
-            opener = ordering.pinned(order, current["opener"])
-            closer = ordering.pinned(order, current["closer"])
-            if opener and opener == closer:
-                closer = None
+            spot = ordering.spots(ids, set(current["pinned"]))
             feature = {e["album_id"]: e["feature"] for e in current["entries"]}
             order = [a for unit in ordering.units(order, feature) for a in unit]
             steps, note = await sequencing.sequence(
-                order, desk.artists, opener, closer, feature, key, self.config,
+                order, desk.artists, spot, feature, key, self.config,
                 self.sequence_model(), sequencing.wishes(data),
             )  # fmt: skip
             ids = [s.album_id for s in steps]
@@ -538,9 +536,7 @@ class Schedules:
             async with self.sessions() as session, session.begin():
                 locked = await self._lock(session, workspace_id)
                 if not current["finalized"]:
-                    pins = {"opener": opener, "closer": closer}
-                    slots = {k: v and UUID(v) for k, v in pins.items()}
-                    await desk_service.set_order([UUID(i) for i in ids], slots)(
+                    await desk_service.set_order([UUID(i) for i in ids], None)(
                         session, locked
                     )
                 tracks = await desk_service.deliver(session, locked, send)

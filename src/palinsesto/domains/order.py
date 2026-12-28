@@ -3,8 +3,10 @@
 The checks in candidates.py judge what is in a session. These judge the order
 its lineup plays in:
 
-- no more than two albums of one genre in a row;
-- the opener the owner pinned plays first, and the closer last.
+- no more than two albums of one genre in a row.
+
+Pinned albums keep their place through Generate, Sequence and Refine:
+`spots` records where each one is and `place` puts them back there.
 
 Unsorted is not a genre: it never counts toward a run, and it breaks one,
 because nobody knows yet whether it matches its neighbours. A Feature's
@@ -32,9 +34,32 @@ class Step:
     energy: int | None = None
 
 
-def pinned(order: Sequence[Album], album_id: str | None) -> str | None:
-    """A pin only counts while its album is in the order."""
-    return album_id if any(a.id == album_id for a in order) else None
+def spots(ids: Sequence[str], pinned) -> dict[str, int]:
+    """Where each pinned album is in `ids`: its index, or -1 when it plays
+    last, so a pinned last album stays last as the lineup grows or shrinks."""
+    last = len(ids) - 1
+    return {
+        a: (-1 if i == last and last else i) for i, a in enumerate(ids) if a in pinned
+    }
+
+
+def place(ids: Sequence[str], spot: Mapping[str, int]) -> list[str]:
+    """`ids` with each album in `spot` at its index (-1 is last), as near as
+    the length allows; the others keep their order around them."""
+    n = len(ids)
+    out: list[str | None] = [None] * n
+    fixed = sorted(
+        ((a, spot[a] if spot[a] >= 0 else n + spot[a]) for a in ids if a in spot),
+        key=lambda x: x[1],
+    )
+    for album, at in fixed:
+        at = min(max(at, 0), n - 1)
+        free = min(
+            (i for i in range(n) if out[i] is None), key=lambda i: (abs(i - at), i)
+        )
+        out[free] = album
+    rest = iter([a for a in ids if a not in spot])
+    return [a if a is not None else next(rest) for a in out]
 
 
 def worst_run(order: Sequence[Album]) -> tuple[str, int, int] | None:
@@ -51,9 +76,7 @@ def worst_run(order: Sequence[Album]) -> tuple[str, int, int] | None:
     return best
 
 
-def checks(
-    order: Sequence[Album], opener: str | None, closer: str | None
-) -> list[Check]:
+def checks(order: Sequence[Album]) -> list[Check]:
     """The order checks for a lineup's order. None for an empty order."""
     if not order:
         return []
@@ -65,14 +88,6 @@ def checks(
     else:
         run_value = f"{unsorted} Unsorted" if unsorted else ""
 
-    def slot(check_id: str, label: str, album_id: str | None, index: int) -> Check:
-        found = next((i for i, a in enumerate(order) if a.id == album_id), None)
-        if found is None:
-            return Check(check_id, label, False, "Not set")
-        title = order[found].title
-        ok = found == index % len(order)
-        return Check(check_id, label, ok, title if ok else f"{title} at {found + 1}")
-
     return [
         Check(
             "run",
@@ -80,8 +95,6 @@ def checks(
             not run or run[2] <= MAX_RUN,
             run_value,
         ),
-        slot("opener", "Opener plays first", opener, 0),
-        slot("closer", "Closer plays last", closer, -1),
     ]
 
 
@@ -119,23 +132,19 @@ def units(
 
 def rules_order(
     order: Sequence[Album],
-    opener: str | None,
-    closer: str | None,
+    spot: Mapping[str, int] | None = None,
     feature: Mapping[str, str | None] | None = None,
 ) -> list[Album]:
     """The owner's order, changed only where the rules ask for it.
 
-    A Feature's albums move as one unit and keep their order. The opener's
-    unit goes first and the closer's last. Between them, each next unit is the
+    Pinned albums (`spot`, see `spots`) stay in their places. A Feature's
+    albums move as one unit and keep their order. Each next unit is the
     earliest remaining one that changes genre and artist; failing that, the
     earliest that keeps the run within MAX_RUN; failing that, the earliest.
     """
-    opener, closer = pinned(order, opener), pinned(order, closer)
-    pool = units(order, feature or {})
-    head = [u for u in pool if any(a.id == opener for a in u)]
-    tail = [u for u in pool if any(a.id == closer for a in u) and u not in head]
-    pool = [u for u in pool if u not in head and u not in tail]
-    out = [a for u in head for a in u]
+    spot = spot or {}
+    pool = units([a for a in order if a.id not in spot], feature or {})
+    out: list[Album] = []
     while pool:
         prev = out[-1] if out else None
 
@@ -152,7 +161,9 @@ def rules_order(
         )
         out.extend(chosen)
         pool.remove(chosen)
-    return out + [a for u in tail for a in u]
+    by_id = {a.id: a for a in order}
+    ids = [a.id for a in out] + [a.id for a in order if a.id in spot]
+    return [by_id[i] for i in place(ids, spot)]
 
 
 def segue(previous: Album, album: Album) -> str:
@@ -173,12 +184,11 @@ def segue(previous: Album, album: Album) -> str:
 
 def rules_draft(
     order: Sequence[Album],
-    opener: str | None,
-    closer: str | None,
+    spot: Mapping[str, int] | None = None,
     feature: Mapping[str, str | None] | None = None,
 ) -> list[Step]:
     """The order drafted without the Maestro, with a factual line for each segue."""
-    drafted = rules_order(order, opener, closer, feature)
+    drafted = rules_order(order, spot, feature)
     return [
         Step(a.id, segue(drafted[i - 1], a) if i else None)
         for i, a in enumerate(drafted)

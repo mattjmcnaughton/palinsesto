@@ -19,13 +19,11 @@ const shown = (changes?: RefineChange[]) =>
 /** A lineup with its pins, as the server keeps it. */
 export interface Lineup {
   album_ids: string[];
-  opener: string | null;
-  closer: string | null;
+  pinned: string[];
 }
 export const sameLineup = (a: Lineup, b?: Partial<Lineup>) =>
   a.album_ids.join() === b?.album_ids?.join() &&
-  a.opener === (b.opener ?? null) &&
-  a.closer === (b.closer ?? null);
+  [...a.pinned].sort().join() === [...(b.pinned ?? [])].sort().join();
 
 /** One stored turn. A Maestro turn is pending until its job run answers it,
  *  then carries the lineup it leaves and what changed. */
@@ -37,8 +35,7 @@ export interface RefineTurn {
   error: string | null;
   base?: Lineup;
   album_ids?: string[];
-  opener?: string | null;
-  closer?: string | null;
+  pinned?: string[];
   changes?: RefineChange[];
   seconds?: number;
   /** A Tune change this reply drafted, as it stands now. */
@@ -66,7 +63,7 @@ export const refineKey = (workspaceId: string, sessionId: string) => [
 function latestRevision(turns: RefineTurn[], lineup: Lineup) {
   const done = turns.flatMap((t) =>
     t.role === "producer" && t.state === "done" && t.album_ids
-      ? [{ ...t, album_ids: t.album_ids, opener: t.opener ?? null, closer: t.closer ?? null }]
+      ? [{ ...t, album_ids: t.album_ids, pinned: t.pinned ?? [] }]
       : [],
   );
   for (let i = done.length - 1; i >= 0; i--) {
@@ -87,7 +84,7 @@ export function Refine({
 }: {
   sessionId: string;
   lineup: Lineup;
-  apply: (order: string[], opener: string | null, closer: string | null) => Promise<boolean>;
+  apply: (next: Lineup) => Promise<boolean>;
   ref?: Ref<RefineHandle>;
 }) {
   const { desk, workspaceId, call, busy } = useStore();
@@ -113,7 +110,7 @@ export function Refine({
 
   async function applyDraft(next: Lineup) {
     const before = lineup;
-    if (await apply(next.album_ids, next.opener, next.closer)) setApplied({ before, after: next });
+    if (await apply(next)) setApplied({ before, after: next });
   }
 
   async function send(text: string) {
@@ -198,9 +195,7 @@ export function Refine({
             type="button"
             className="btn"
             disabled={busy}
-            onClick={() =>
-              void apply(applied.before.album_ids, applied.before.opener, applied.before.closer)
-            }
+            onClick={() => void apply(applied.before)}
           >
             Undo
           </button>

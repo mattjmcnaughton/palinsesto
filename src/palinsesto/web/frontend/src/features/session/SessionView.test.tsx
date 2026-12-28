@@ -31,7 +31,7 @@ function fakeServer(start: Desk) {
   };
   const lineup = () => {
     const s = open();
-    return { album_ids: s.entries.map((e) => e.album_id), opener: s.opener, closer: s.closer };
+    return { album_ids: s.entries.map((e) => e.album_id), pinned: s.pinned };
   };
   const entry = (album_id: string) =>
     LINEUP.includes(album_id)
@@ -71,8 +71,10 @@ function fakeServer(start: Desk) {
         return change((s) => ({
           ...s,
           entries: ids.map(entry),
-          opener: (body.opener as string | null) ?? null,
-          closer: (body.closer as string | null) ?? null,
+          // Left out, the pins of the albums that stay are kept.
+          pinned: ((body.pinned as string[] | undefined) ?? s.pinned).filter((id) =>
+            ids.includes(id),
+          ),
         }));
       }
       case "PUT /spin-session/finalize":
@@ -127,14 +129,12 @@ function fakeServer(start: Desk) {
           turns: talk.turns.map((t) => {
             if (t.state !== "pending" || !t.base) return t;
             const ids = [...t.base.album_ids.slice(0, -1), OTHER];
-            const keep = (pin: string | null) => (pin && ids.includes(pin) ? pin : null);
             return {
               ...t,
               state: "done",
               text: "Swapped *the closer*.",
               album_ids: ids,
-              opener: keep(t.base.opener),
-              closer: keep(t.base.closer),
+              pinned: (t.base.pinned ?? []).filter((id) => ids.includes(id)),
               changes: [{ album_id: OTHER, change: "added", why: "Ends softer." }],
               seconds: 0,
             };
@@ -198,7 +198,8 @@ function show(start: Desk, day?: string) {
 /** A step button; the first of its name is the step's own. */
 const step = (name: string) =>
   screen.getAllByRole("button", { name: new RegExp(`^(\\d|Done)?\\s*${name}$`) })[0];
-const pins = () => document.querySelectorAll<HTMLSelectElement>(".pins select");
+const pin = (verb: "Pin" | "Unpin", id: string) =>
+  screen.getByRole("button", { name: `${verb} ${title(id)}` });
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
@@ -215,18 +216,20 @@ afterEach(() => {
 });
 
 it("generates, refines, applies and undoes with the pins, then finalizes and sends", async () => {
-  const empty = withOpenSession((s) => ({ ...s, entries: [], opener: null, closer: null }));
+  const empty = withOpenSession((s) => ({ ...s, entries: [], pinned: [] }));
   const server = show(empty);
 
   await screen.findByText("Generate, or add an album from your Library.");
   fireEvent.click(step("Generate"));
   await waitFor(() => expect(server.lineup().album_ids).toEqual(LINEUP));
 
-  // Pin an opener and a closer.
-  fireEvent.change((await waitFor(() => pins()))[0], { target: { value: LINEUP[0] } });
-  await waitFor(() => expect(server.lineup().opener).toBe(LINEUP[0]));
-  fireEvent.change(pins()[1], { target: { value: LINEUP[LINEUP.length - 1] } });
-  await waitFor(() => expect(server.lineup().closer).toBe(LINEUP[LINEUP.length - 1]));
+  // Pin the first and the last album on their rows.
+  const last = LINEUP[LINEUP.length - 1];
+  fireEvent.click(await waitFor(() => pin("Pin", LINEUP[0])));
+  await waitFor(() => expect(server.lineup().pinned).toEqual([LINEUP[0]]));
+  fireEvent.click(await waitFor(() => pin("Pin", last)));
+  await waitFor(() => expect(server.lineup().pinned).toEqual([LINEUP[0], last]));
+  expect(pin("Unpin", last).getAttribute("aria-pressed")).toBe("true");
   const pinned = server.lineup();
 
   // Why? on a row opens the Maestro and asks there.
@@ -238,11 +241,11 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   const closer = await screen.findByText("the closer", { selector: "em" }, { timeout: 4000 });
   expect(closer.closest("li")?.textContent).toContain("Swapped the closer.");
 
-  // Using the revision drops the closer with its album and says so in the
+  // Using the revision drops the last album's pin with it and says so in the
   // conversation; Undo there brings both back.
   fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
   await waitFor(() => expect(server.lineup().album_ids).toContain(OTHER));
-  expect(server.lineup().closer).toBeNull();
+  expect(server.lineup().pinned).toEqual([LINEUP[0]]);
   expect(await screen.findByText("Lineup updated")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Undo last edit" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -256,10 +259,10 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   await waitFor(() => expect(server.lineup()).toEqual(pinned));
 
   // The revision grew from this lineup, pins and all, so it is offered again;
-  // moving a pin makes it another lineup.
+  // unpinning an album makes it another lineup.
   expect(await screen.findByRole("button", { name: "Apply" })).toBeTruthy();
-  fireEvent.change(pins()[0], { target: { value: "" } });
-  await waitFor(() => expect(server.lineup().opener).toBeNull());
+  fireEvent.click(pin("Unpin", LINEUP[0]));
+  await waitFor(() => expect(server.lineup().pinned).toEqual([last]));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
 
   // Generate fills a short lineup around its albums, and Undo takes that back.

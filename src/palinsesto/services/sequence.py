@@ -42,14 +42,14 @@ in the order they should play, so each segue works.
 
 Rules:
 - Use every album exactly once, by its number.
-- If an album is pinned as opener it plays first; a pinned closer plays last.
+- A pinned album plays exactly where it says: at its place or last.
 - No more than two albums of one genre in a row. Unsorted means the genre is \
 unknown.
 - Avoid the same artist back to back.
 - Albums that share a feature are one block: keep them next to each other, \
 in the order given.
 - Shape the energy: open with intent, build, give it a peak and a breather, \
-and land the closer.
+and land the last album.
 - When there is <guidance> or a <brief>, place albums where it asks, such as \
 the album that starts the day or what plays in the second half; the rules \
 above still hold.
@@ -87,9 +87,13 @@ def wishes(data: dict) -> str:
     return "\n".join(lines)
 
 
-def prompt(
-    order: list[r.Album], artists: dict, opener, closer, feature, wished: str = ""
-) -> str:
+def prompt(order: list[r.Album], artists: dict, spot, feature, wished: str = "") -> str:
+    def pin(album: r.Album) -> dict:
+        if album.id not in spot:
+            return {}
+        at = spot[album.id]
+        return {"pinned": "plays last" if at < 0 else f"plays at {at + 1}"}
+
     lines = [
         json.dumps(
             {
@@ -100,17 +104,13 @@ def prompt(
                 "genre": r.genre_name(album.genre),
                 "minutes": round(album.seconds / 60),
                 **({"feature": feature[album.id]} if feature.get(album.id) else {}),
+                **pin(album),
             },
             ensure_ascii=False,
         )
         for i, album in enumerate(order)
     ]
-    number = {a.id: i + 1 for i, a in enumerate(order)}
-    pins = [
-        f"Opener: album {number[opener]}." if opener else "No opener pinned.",
-        f"Closer: album {number[closer]}." if closer else "No closer pinned.",
-    ]
-    text = "Albums, one JSON object per line:\n" + "\n".join(lines + pins)
+    text = "Albums, one JSON object per line:\n" + "\n".join(lines)
     return f"{wished}\n{text}" if wished else text
 
 
@@ -125,15 +125,13 @@ def blocks_kept(ids: list[str], given: list[str], feature) -> bool:
     return True
 
 
-def checked(
-    draft: Draft, order: list[r.Album], opener, closer, feature
-) -> list[ordering.Step]:
+def checked(draft: Draft, order: list[r.Album], spot, feature) -> list[ordering.Step]:
     """The model's draft as steps, or ValueError when it breaks a rule it was given."""
     numbers = [s.n for s in draft.order]
     if sorted(numbers) != list(range(1, len(order) + 1)):
         raise ValueError("not every album once")
     ids = [order[n - 1].id for n in numbers]
-    if (opener and ids[0] != opener) or (closer and ids[-1] != closer):
+    if ordering.place(ids, spot) != ids:
         raise ValueError("moved a pinned album")
     if not blocks_kept(ids, [a.id for a in order], feature):
         raise ValueError("split a Feature")
@@ -190,33 +188,29 @@ async def draft(
     feature = {
         e["album_id"]: e["feature"] for e in data["spin_sessions"][-1]["entries"]
     }
+    # Pinned albums keep the places the owner gave them.
+    pins = {str(p) for p in body.pins() or ()}
+    spot = ordering.spots(ids, pins)
     # Gather each block first, so either draft sees it whole.
     order = [a for unit in ordering.units(order, feature) for a in unit]
-    opener = ordering.pinned(order, body.opener and str(body.opener))
-    closer = ordering.pinned(order, body.closer and str(body.closer))
-    if opener and opener == closer:
-        closer = None
     steps, note = await sequence(
-        order, desk.artists, opener, closer, feature, key, config, model_override,
+        order, desk.artists, spot, feature, key, config, model_override,
         wishes(data),
     )  # fmt: skip
     drafted = [desk.albums[s.album_id] for s in steps]
-    first, last = drafted[0].id, drafted[-1].id
     return {
         "source": "rules" if note else "maestro",
         "note": note,
         "steps": [asdict(s) for s in steps],
-        "opener": first,
-        "closer": last,
-        "order_checks": [asdict(c) for c in ordering.checks(drafted, first, last)],
+        "pinned": [a.id for a in drafted if a.id in spot],
+        "order_checks": [asdict(c) for c in ordering.checks(drafted)],
     }
 
 
 async def sequence(
     order: list[r.Album],
     artists,
-    opener,
-    closer,
+    spot,
     feature,
     key,
     config,
@@ -239,14 +233,14 @@ async def sequence(
             model = model_override or resolve_model(config, key, web=False)
             answer = await ask_model(
                 model,
-                prompt(order, artists, opener, closer, feature, wished),
+                prompt(order, artists, spot, feature, wished),
                 len(order),
                 config.producer_reply_timeout,
             )
-            steps = checked(answer, order, opener, closer, feature)
+            steps = checked(answer, order, spot, feature)
         except Exception as error:  # noqa: BLE001 - any failure falls back
             log.warning("sequence_fallback", extra={"error": type(error).__name__})
             note = FALLBACK
     if steps is None:
-        steps = ordering.rules_draft(order, opener, closer, feature)
+        steps = ordering.rules_draft(order, spot, feature)
     return steps, note

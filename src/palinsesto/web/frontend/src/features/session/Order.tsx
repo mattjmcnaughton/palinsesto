@@ -3,20 +3,18 @@ import { type Check, type SequenceDraft, artistNames, genreColor, genreName } fr
 import { useStore } from "../../lib/store";
 import "./order.css";
 
-/** Order checks, the opener and closer pins, and Sequence, for the open
- *  session's lineup. `apply` saves an order with its pins. */
+/** Order checks and Sequence for the open session's lineup; Sequence keeps
+ *  each pinned album in its place. `apply` saves an order with its pins. */
 export function Order({
   order,
-  opener,
-  closer,
+  pinned,
   checks,
   apply,
 }: {
   order: string[];
-  opener: string | null;
-  closer: string | null;
+  pinned: string[];
   checks: Check[];
-  apply: (order: string[], opener: string | null, closer: string | null) => Promise<boolean>;
+  apply: (order: string[], pinned: string[]) => Promise<boolean>;
 }) {
   const { desk, call, busy } = useStore();
   const [draft, setDraft] = useState<SequenceDraft | null>(null);
@@ -31,20 +29,11 @@ export function Order({
       .join() === albums
       ? draft
       : null;
-  const title = (id: string) => desk.albums[id]?.title ?? "Unknown";
-  const pin = (slot: "opener" | "closer", id: string) => {
-    const value = id || null;
-    const next = { opener, closer, [slot]: value };
-    if (slot === "opener" && value === closer) next.closer = null;
-    if (slot === "closer" && value === opener) next.opener = null;
-    void apply(order, next.opener, next.closer);
-  };
   const sequence = async () => {
     setDrafting(true);
     const found = await call<SequenceDraft>("POST", "/sequence", {
       album_ids: order,
-      opener,
-      closer,
+      pinned,
     });
     setDrafting(false);
     if (found) setDraft(found);
@@ -60,25 +49,6 @@ export function Order({
           <span className="v">{c.value}</span>
         </div>
       ))}
-      <div className="pins">
-        {(["opener", "closer"] as const).map((slot) => (
-          <label key={slot}>
-            <span>{slot === "opener" ? "Opener" : "Closer"}</span>
-            <select
-              value={(slot === "opener" ? opener : closer) ?? ""}
-              disabled={busy}
-              onChange={(e) => pin(slot, e.target.value)}
-            >
-              <option value="">Not pinned</option>
-              {order.map((id) => (
-                <option key={id} value={id}>
-                  {title(id)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
       <button
         type="button"
         className="btn sequence"
@@ -129,7 +99,7 @@ export function Order({
               disabled={busy}
               onClick={async () => {
                 const ids = current.steps.map((s) => s.album_id);
-                if (await apply(ids, current.opener, current.closer)) setDraft(null);
+                if (await apply(ids, current.pinned)) setDraft(null);
               }}
             >
               Use this order

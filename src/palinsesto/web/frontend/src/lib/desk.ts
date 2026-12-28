@@ -93,9 +93,8 @@ export interface SpinSession {
   brief: string;
   /** The day's own Tune, written ahead or set on it; null uses the Workspace's. */
   tune: DayTune | null;
-  /** The pinned opener and closer, album IDs. */
-  opener: string | null;
-  closer: string | null;
+  /** The pinned albums, in lineup order: each keeps its place. */
+  pinned: string[];
   entries: Entry[];
 }
 export interface Candidate {
@@ -123,8 +122,7 @@ export interface SequenceDraft {
   /** Set when it was drafted without the Maestro. */
   note: string | null;
   steps: Step[];
-  opener: string;
-  closer: string;
+  pinned: string[];
   order_checks: Check[];
 }
 export interface RefineChange {

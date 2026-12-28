@@ -857,7 +857,7 @@ export function withToRate(rated = false): Desk {
   };
 }
 
-/** A generated lineup on today's session with an opener pinned and three jazz
+/** A generated lineup on today's session with its first album pinned and three jazz
  *  albums in a row, so the run check fails. Order checks come from the server;
  *  these are typed in. */
 export function withLineup(): Desk {
@@ -869,8 +869,7 @@ export function withLineup(): Desk {
   const desk = withOpenSession((s) => ({
     ...s,
     starts_on: daysBefore(0),
-    opener: ids[0],
-    closer: null,
+    pinned: [ids[0]],
     entries: ids.map((album_id) => ({
       album_id,
       lane: lanes.get(album_id)?.lane ?? "manual",
@@ -884,8 +883,6 @@ export function withLineup(): Desk {
     ...desk,
     order_checks: [
       { id: "run", label: "No more than 2 of a genre in a row", ok: false, value: "Jazz, 2 to 4" },
-      { id: "opener", label: "Opener plays first", ok: true, value: demoDesk.albums[ids[0]].title },
-      { id: "closer", label: "Closer plays last", ok: false, value: "Not set" },
     ],
   };
 }
@@ -962,18 +959,8 @@ export function sequenceDraft(): SequenceDraft {
       segue: i ? SEGUES[(i - 1) % SEGUES.length] : null,
       energy: [2, 3, 4, 2, 5, 4, 1][i % 7],
     })),
-    opener: ids[0],
-    closer: ids[ids.length - 1],
-    order_checks: [
-      { id: "run", label: "No more than 2 of a genre in a row", ok: true, value: "" },
-      { id: "opener", label: "Opener plays first", ok: true, value: demoDesk.albums[ids[0]].title },
-      {
-        id: "closer",
-        label: "Closer plays last",
-        ok: true,
-        value: demoDesk.albums[ids[ids.length - 1]].title,
-      },
-    ],
+    pinned: [],
+    order_checks: [{ id: "run", label: "No more than 2 of a genre in a row", ok: true, value: "" }],
   };
 }
 /** A Refine conversation on withLineup's lineup, as the server keeps it:
@@ -983,13 +970,13 @@ export function sequenceDraft(): SequenceDraft {
 export function refineTalk(pending = false): RefineConversation {
   const s = openSession(withLineup());
   const ids = s.entries.map((e) => e.album_id);
-  const base = { album_ids: ids, opener: s.opener, closer: s.closer };
+  const base = { album_ids: ids, pinned: s.pinned };
   const extra = Object.values(demoDesk.albums).find(
     (a) => !ids.includes(a.id) && a.genre !== "jazz" && a.genre !== "unsorted",
   );
   const after = [ids[0], ids[1], ids[4], extra?.id ?? "", ids[3]].filter(Boolean);
   const seconds = after.reduce((t, id) => t + demoDesk.albums[id].seconds, 0);
-  const revision = { base, album_ids: after, opener: ids[0], closer: null, seconds };
+  const revision = { base, album_ids: after, pinned: [ids[0]], seconds };
   const turn = (n: number, role: "owner" | "producer", text: string, more = {}) => ({
     id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
     role,

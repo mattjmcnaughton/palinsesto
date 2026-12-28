@@ -8,6 +8,7 @@ import {
   ExternalLink,
   ListMusic,
   Lock,
+  Pin,
   Plus,
   Search,
   Shuffle,
@@ -63,7 +64,7 @@ const leftOut = (desk: Desk) =>
 function lineupOf(desk: Desk): Lineup {
   const s = openSession(desk);
   const ids = s.entries.map((e) => e.album_id).filter((id) => desk.albums[id]);
-  return { album_ids: ids, opener: s.opener, closer: s.closer };
+  return { album_ids: ids, pinned: s.pinned.filter((id) => desk.albums[id]) };
 }
 
 /** The Session screen on `day`: a closed session as it played, a day ahead
@@ -142,13 +143,12 @@ function OpenSession({ today }: { today: string }) {
     if (bench.current && bench.current.getBoundingClientRect().top < 0)
       bench.current.scrollIntoView();
   }
-  async function save(next: string[], opener = s.opener, closer = s.closer) {
+  async function save(next: string[], pinned = current.pinned) {
     const before = current;
     // A pin is dropped with its album.
     const saved = await act("PUT", "/spin-session/lineup", {
       album_ids: next,
-      opener: opener && next.includes(opener) ? opener : null,
-      closer: closer && next.includes(closer) ? closer : null,
+      pinned: pinned.filter((id) => next.includes(id)),
     });
     const after = client.getQueryData<Desk>(deskKey(workspaceId));
     if (saved && after) setUndo({ before, after: lineupOf(after) });
@@ -191,7 +191,7 @@ function OpenSession({ today }: { today: string }) {
    *  generates anew around the pins, and says when few others fit. */
   const generate = async () => {
     const before = current;
-    const unpinned = ids.filter((i) => i !== s.opener && i !== s.closer);
+    const unpinned = ids.filter((i) => !current.pinned.includes(i));
     const ok = await act("POST", "/spin-session/generate");
     const after = client.getQueryData<Desk>(deskKey(workspaceId));
     if (!ok || !after || !ids.length) return ok;
@@ -226,6 +226,7 @@ function OpenSession({ today }: { today: string }) {
     if (!a) return null;
     const feature = e.feature ?? null;
     const opens = feature && s.entries[i - 1]?.feature !== feature;
+    const pinned = current.pinned.includes(a.id);
     return (
       <div key={a.id} className="lineup-item">
         {opens && (
@@ -273,6 +274,21 @@ function OpenSession({ today }: { today: string }) {
                 }}
               >
                 Why?
+              </button>
+              <button
+                type="button"
+                className="pin"
+                disabled={busy}
+                aria-pressed={pinned}
+                aria-label={`${pinned ? "Unpin" : "Pin"} ${a.title}`}
+                onClick={() =>
+                  save(
+                    ids,
+                    pinned ? current.pinned.filter((id) => id !== a.id) : [...current.pinned, a.id],
+                  )
+                }
+              >
+                <Pin />
               </button>
               <button
                 type="button"
@@ -412,9 +428,7 @@ function OpenSession({ today }: { today: string }) {
                     type="button"
                     aria-label="Undo last edit"
                     disabled={busy}
-                    onClick={() =>
-                      save(undo.before.album_ids, undo.before.opener, undo.before.closer)
-                    }
+                    onClick={() => save(undo.before.album_ids, undo.before.pinned)}
                   >
                     <Undo2 />
                   </button>
@@ -447,13 +461,7 @@ function OpenSession({ today }: { today: string }) {
             checks
           ) : (
             <>
-              <Order
-                order={ids}
-                opener={s.opener}
-                closer={s.closer}
-                checks={desk.order_checks}
-                apply={save}
-              />
+              <Order order={ids} pinned={current.pinned} checks={desk.order_checks} apply={save} />
               {ids.length > 0 && checks}
             </>
           )}
@@ -546,7 +554,7 @@ function OpenSession({ today }: { today: string }) {
                   ref={refine}
                   sessionId={s.id}
                   lineup={current}
-                  apply={(next, opener, closer) => save(next, opener, closer)}
+                  apply={(next) => save(next.album_ids, next.pinned)}
                 />
               )}
               {panel === "maestro" && !ids.length && (

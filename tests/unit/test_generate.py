@@ -2,7 +2,7 @@
 
 import random
 
-from palinsesto.domains.generate import again, fill, follow
+from palinsesto.domains.generate import again, fill, follow, keep_places
 
 SETTINGS = {
     "hours": 2,
@@ -115,7 +115,7 @@ def library(n: int, *current, opener=None) -> dict:
     albums = {f"x{i}": album(f"x{i}", f"X{i}") for i in range(n)}
     artists = {f"X{i}": {"name": f"X{i}", "mark": None} for i in range(n)}
     on_desk = {**session("2026-12-14", *((i, False) for i in current))}
-    on_desk |= {"opener": opener, "closer": None}
+    on_desk |= {"pinned": [opener] if opener else []}
     return {
         "albums": albums,
         "artists": artists,
@@ -243,3 +243,12 @@ def test_play_again_soon_is_likely_but_never_forced():
     # Two albums of thirty: by chance x3 comes about one time in fifteen.
     assert rate(False) < 0.15
     assert 0.3 < rate(True) < 0.9
+
+
+def test_generate_again_keeps_a_pinned_album_in_its_place_in_the_middle():
+    for seed in range(8):
+        full = library(12, "x0", "x1", "x2", "x3", opener="x2")
+        full["tune"]["hours"] = 4
+        chosen = keep_places(full, fill(again(full), full["tune"], random.Random(seed)))
+        assert chosen[2] == "x2" and len(chosen) == 4
+        assert not {"x0", "x1", "x3"} & set(chosen)

@@ -46,7 +46,8 @@ spin_sessions = table(
     # Album UUIDs skipped for this session only.
     Column("skipped", ARRAY(Uuid), nullable=False, server_default="{}"),
     Column("brief", Text, nullable=False, server_default=""),
-    # The pinned opener and closer (album UUIDs); see domains/order.py.
+    # From before row pins: a pinned opener and closer (album UUIDs), read as
+    # pinned entries and cleared by the next lineup write; see repositories/desk.
     Column("opener_album_id", Uuid),
     Column("closer_album_id", Uuid),
     # The day's own Tune sliders (DAY_TUNE), set ahead on its upcoming
@@ -92,6 +93,10 @@ spin_entries = table(
     Column("note", Text, nullable=False, server_default=""),
     # A Feature's title: adjacent entries with the same one play as a block.
     Column("feature", String(80)),
+    # Pinned: Generate and Sequence keep the album in the lineup and in its
+    # place. A session's opener_album_id and closer_album_id, from before row
+    # pins, read as pinned too.
+    Column("pinned", Boolean, nullable=False, server_default="false"),
     one_of("lane", LANES),
     one_of("verdict", VERDICTS),
     CheckConstraint(
@@ -115,8 +120,9 @@ refine_turns = table(
     # pending, done or failed; only Maestro turns are ever pending.
     Column("state", String(10), nullable=False, server_default="done"),
     Column("error", String(40)),
-    # Maestro turns: {base: {album_ids, opener, closer}} while pending, then
-    # also album_ids, opener, closer, changes, seconds and cost_usd. Album UUIDs.
+    # Maestro turns: {base: {album_ids, pinned}} while pending, then also
+    # album_ids, pinned, changes, seconds and cost_usd. Album UUIDs. Drafts from
+    # before row pins have opener and closer instead of pinned.
     Column("draft", JSONB),
     created_at(),
     one_of("role", ("owner", "producer")),

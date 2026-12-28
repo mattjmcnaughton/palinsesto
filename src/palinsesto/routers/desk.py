@@ -87,7 +87,7 @@ async def public_profile(
 
 @router.put("/spin-session/lineup")
 async def lineup(workspace_id: UUID, body: LineupInput, session: Session, token: Token):
-    change = desk.set_lineup(body.album_ids, body.slots())
+    change = desk.set_lineup(body.album_ids, body.pins())
     return await desk.write(session, token, workspace_id, change)
 
 
@@ -170,8 +170,7 @@ async def clear_feature(
 
 @router.put("/spin-session/order")
 async def order(workspace_id: UUID, body: OrderInput, session: Session, token: Token):
-    slots = {"opener": body.opener, "closer": body.closer}
-    change = desk.set_order(body.album_ids, slots)
+    change = desk.set_order(body.album_ids, body.pins())
     return await desk.write(session, token, workspace_id, change)
 
 

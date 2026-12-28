@@ -13,6 +13,8 @@ only ranks an album higher.
 import random as _random
 from datetime import date, timedelta
 
+from palinsesto.domains.order import place, spots
+
 MAX_ALBUMS = 100
 
 
@@ -162,6 +164,13 @@ def follow(
     return chosen + ([last] if last else [])
 
 
+def keep_places(data: dict, ids: list[str]) -> list[str]:
+    """`ids` with each album pinned in the open session back in its place."""
+    current = data["spin_sessions"][-1]
+    before = [e["album_id"] for e in current["entries"]]
+    return place(ids, spots(before, set(current["pinned"])))
+
+
 def again(data: dict) -> dict:
     """Generate pressed on a lineup already at its target length. Topping it
     up would change nothing, so the session keeps only its pinned albums, and
@@ -176,7 +185,7 @@ def again(data: dict) -> dict:
     )
     if not current["entries"] or length < data["tune"]["hours"] * 3600:
         return data
-    pins = {current["opener"], current["closer"]}
+    pins = set(current["pinned"])
     kept = [e for e in current["entries"] if e["album_id"] in pins]
     return {
         **data,

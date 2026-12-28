@@ -19,42 +19,43 @@ class AlbumRef(BaseModel):
     album_id: UUID
 
 
-class LineupInput(BaseModel):
-    """The session's whole lineup, in order."""
-
-    album_ids: list[UUID] = Field(max_length=100)
-    # The pinned opener and closer. Leave both out to keep the stored pins.
+class Pins(BaseModel):
+    # The pinned albums. Leave out to keep the pins of the albums that stay.
+    pinned: list[UUID] | None = Field(default=None, max_length=100)
+    # From before row pins: an opener or closer is one more pinned album.
     opener: UUID | None = None
     closer: UUID | None = None
 
-    def slots(self) -> dict | None:
-        if not {"opener", "closer"} & self.model_fields_set:
+    def pins(self) -> set[UUID] | None:
+        if self.pinned is None and not {"opener", "closer"} & self.model_fields_set:
             return None
-        return {"opener": self.opener, "closer": self.closer}
+        return {*(self.pinned or ()), *(x for x in (self.opener, self.closer) if x)}
+
+
+class LineupInput(Pins):
+    """The session's whole lineup, in order."""
+
+    album_ids: list[UUID] = Field(max_length=100)
 
 
 class FinalInput(BaseModel):
     final: bool
 
 
-class OrderInput(BaseModel):
+class OrderInput(Pins):
     """The session's whole lineup in a new order, with its pins."""
 
     album_ids: list[UUID] = Field(max_length=100)
-    opener: UUID | None = None
-    closer: UUID | None = None
 
 
 # Sequencing one order is one model request; this bounds its size and cost.
 MAX_SEQUENCE = 40
 
 
-class SequenceInput(BaseModel):
+class SequenceInput(Pins):
     """An order to sequence: the albums as they stand, and their pins."""
 
     album_ids: list[UUID] = Field(min_length=2, max_length=MAX_SEQUENCE)
-    opener: UUID | None = None
-    closer: UUID | None = None
 
 
 class RefineInput(BaseModel):

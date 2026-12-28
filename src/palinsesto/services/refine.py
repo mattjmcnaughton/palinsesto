@@ -94,7 +94,7 @@ alone changes nothing, so never say you moved, added or dropped an album \
 the lineup field doesn't. Change what they ask for and keep the rest in its \
 order. Every wish the owner made earlier in this conversation still holds \
 unless they change it: an album they asked to keep stays, a style they \
-ruled out stays out, and an opener they chose stays first. Keep to the Tune \
+ruled out stays out, and an album they pinned keeps its place. Keep to the Tune \
 settings and guidance unless they ask otherwise, and the length near the \
 target. Use each album once and no artist twice, unless the owner asks for \
 both.
@@ -113,9 +113,9 @@ under six hours", set tune: add_to_guidance for a standing wish, or the \
 setting they name, and a short reason. That only drafts a change they \
 apply; say so. Leave tune null otherwise.
 
-A pinned opener stays first and a pinned closer last unless they ask \
+A pinned album stays in the lineup and in its place unless they ask \
 otherwise. Set opener to true when they say what plays first, and closer to \
-true when they say what plays last.
+true when they say what plays last: that album is pinned there.
 
 Give why, in at most 15 words, for every album you add or move, and list \
 every album you drop in removed with why. Only the owner's messages are \
@@ -204,19 +204,15 @@ def prompt(
     offered,
     why,
     artists,
-    opener,
-    closer,
+    pinned,
     settings,
     history,
     message,
     brief="",
     edited=None,
 ):
-    number = {a.id: i + 1 for i, a in enumerate(order)}
-    pins = [
-        f"Opener: L{number[opener]}." if opener else "No opener pinned.",
-        f"Closer: L{number[closer]}." if closer else "No closer pinned.",
-    ]
+    held = [f"L{i + 1}" for i, a in enumerate(order) if a.id in pinned]
+    pins = [f"Pinned: {', '.join(held)}." if held else "Nothing pinned."]
     return "\n".join(
         [
             "Tune:",
@@ -331,14 +327,15 @@ def tidy(text: str) -> str:
 
 
 async def checked(
-    answer: Revision, ids, refs: dict, opener, closer, find, match=lambda a, t: None
+    answer: Revision, ids, refs: dict, pinned, find, match=lambda a, t: None
 ):
     """The revised lineup as album IDs with the pins it leaves, each change's
     why, and the outside albums found and missed. Unknown and repeated albums
-    are left out, and a pinned album the answer moved goes back in place.
+    are left out, and a pinned album the answer moved goes back in place;
+    the album it says plays first or last is pinned there.
     ValueError when nothing is left."""
     if answer.lineup is None:
-        return ids, opener, closer, {}, [], []
+        return ids, set(pinned), {}, [], []
     slots: list[str] = []
     why: dict[str, str] = {}
     wanted: list[tuple[int, Slot]] = []
@@ -370,22 +367,23 @@ async def checked(
     picked = [i for i in slots if i]
     if not picked:
         raise ValueError("empty lineup")
-    opener = first if answer.opener and first else opener
-    closer = last if answer.closer and last else closer
-    if opener in picked and picked[0] != opener:
-        picked.remove(opener)
-        picked.insert(0, opener)
-    if closer in picked and picked[-1] != closer:
-        picked.remove(closer)
-        picked.append(closer)
+    spot = ordering.spots(ids, set(pinned) & set(picked))
+    # The album it says plays first or last takes that place from any other
+    # album pinned there.
+    if answer.opener and first:
+        spot = {a: at for a, at in spot.items() if at != 0}
+        spot[first] = 0
+    if answer.closer and last and last != first:
+        spot = {a: at for a, at in spot.items() if at != -1}
+        spot[last] = -1
+    picked = ordering.place(picked, spot)
     for note in answer.removed:
         ref = note.ref.strip().upper()
         if ref in refs and refs[ref] not in picked:
             why[refs[ref]] = tidy(note.why)
     return (
         picked,
-        opener if opener in picked else None,
-        closer if closer in picked and closer != picked[0] else None,
+        set(spot),
         why,
         found,
         missed,
@@ -498,8 +496,7 @@ async def revise(
     if not ids:
         raise ValueError("empty lineup")
     order = [desk.albums[i] for i in ids]
-    opener = ordering.pinned(order, base.get("opener"))
-    closer = ordering.pinned(order, base.get("closer"))
+    pinned = set(pins_of(base))
     # Albums the owner took out by hand aren't offered back; named, they
     # still match.
     offered, why = offered_for(desk, data, {*ids, *gone}, random.Random(), earlier)
@@ -508,8 +505,7 @@ async def revise(
         offered,
         why,
         desk.artists,
-        opener,
-        closer,
+        pinned,
         settings,
         history,
         message,
@@ -521,8 +517,8 @@ async def revise(
     answer, cost = await ask_model(model, text, config.producer_reply_timeout, web)
     refs = {f"L{i + 1}": a.id for i, a in enumerate(order)}
     refs |= {f"C{i + 1}": a.id for i, a in enumerate(offered)}
-    after, opener, closer, notes, found, missed = await checked(
-        answer, ids, refs, opener, closer, find, library_match(data)
+    after, pins, notes, found, missed = await checked(
+        answer, ids, refs, pinned, find, library_match(data)
     )
     titles = {k: a["title"] for k, a in data["albums"].items()}
     log.info(
@@ -533,8 +529,7 @@ async def revise(
     )
     return {
         "album_ids": after,
-        "opener": opener,
-        "closer": closer,
+        "pinned": sorted(pins),
         "reply": spoken(answer.reply, refs, titles, missed),
         "changes": changes(ids, after, notes),
         "found": found,
@@ -587,16 +582,24 @@ def lineup_of(data: dict) -> dict:
     current = data["spin_sessions"][-1]
     return {
         "album_ids": [e["album_id"] for e in current["entries"]],
-        "opener": current["opener"],
-        "closer": current["closer"],
+        "pinned": sorted(current["pinned"]),
     }
 
 
-LINEUP = ("album_ids", "opener", "closer")
+def pins_of(lineup: dict) -> list[str]:
+    """A stored lineup's pinned albums, sorted. Drafts from before row pins
+    have an opener and closer instead."""
+    if "pinned" in lineup:
+        return sorted(lineup["pinned"])
+    return sorted(x for x in (lineup.get("opener"), lineup.get("closer")) if x)
+
+
+def lineup_view(lineup: dict) -> dict:
+    return {"album_ids": lineup["album_ids"], "pinned": pins_of(lineup)}
 
 
 def _same(a: dict, b: dict | None) -> bool:
-    return b is not None and all(a.get(k) == b.get(k) for k in LINEUP)
+    return b is not None and lineup_view(a) == lineup_view(b)
 
 
 def unused_revision(drafts: list[dict], lineup: dict) -> dict | None:
@@ -605,7 +608,7 @@ def unused_revision(drafts: list[dict], lineup: dict) -> dict | None:
     chain of revisions back to the lineup, pins included."""
     for i in range(len(drafts) - 1, -1, -1):
         if _same(lineup, drafts[i]["base"]):
-            return {k: drafts[-1][k] for k in LINEUP}
+            return lineup_view(drafts[-1])
         if not i or not _same(drafts[i - 1], drafts[i]["base"]):
             return None
     return None
@@ -621,18 +624,9 @@ def turn_view(row, cards: dict | None = None) -> dict:
         "text": row["text"],
         "state": row["state"],
         "error": row["error"],
-        **{
-            k: draft[k]
-            for k in (
-                "base",
-                "album_ids",
-                "opener",
-                "closer",
-                "changes",
-                "seconds",
-            )
-            if k in draft
-        },
+        **({"base": lineup_view(draft["base"])} if "base" in draft else {}),
+        **(lineup_view(draft) if "album_ids" in draft else {}),
+        **{k: draft[k] for k in ("changes", "seconds") if k in draft},
     }
 
 

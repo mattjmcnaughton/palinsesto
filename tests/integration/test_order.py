@@ -1,4 +1,4 @@
-"""Order checks, opener and closer pins, and Sequence, on real Postgres.
+"""Order checks, row pins, and Sequence, on real Postgres.
 
 The Maestro's side of Sequence is a pydantic-ai FunctionModel, so no request
 leaves the process.
@@ -14,7 +14,7 @@ from sqlalchemy import update
 
 from palinsesto.models.jobs import runs as job_runs
 from palinsesto.models.library import albums as album_table
-from palinsesto.models.spin_sessions import refine_turns, spin_entries
+from palinsesto.models.spin_sessions import refine_turns, spin_entries, spin_sessions
 from tests.integration.test_desk_api import run
 from tests.integration.test_sources import library
 
@@ -73,27 +73,29 @@ def test_order_checks_pins_and_a_sequenced_order():
         lineup = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
         assert results(desk["order_checks"]) == {
             "run": (False, "Jazz, 1 to 3"),
-            "opener": (False, "Not set"),
-            "closer": (False, "Not set"),
         }
 
         # Without a model key (the harness runs the stub), it is drafted without
         # the Maestro.
-        body = {"album_ids": lineup, "closer": ids["Low Orbit"]}
+        body = {"album_ids": lineup, "pinned": [ids["Low Orbit"]]}
         drafted = await h.call("POST", "/sequence", json=body)
         assert drafted["source"] == "rules"
         assert drafted["note"] == "Drafted without the Maestro."
         order = [s["album_id"] for s in drafted["steps"]]
-        assert sorted(order) == sorted(lineup) and order[-1] == ids["Low Orbit"]
-        assert drafted["closer"] == ids["Low Orbit"]
+        # Low Orbit is pinned, so it keeps its place.
+        spot = lineup.index(ids["Low Orbit"])
+        assert sorted(order) == sorted(lineup) and order[spot] == ids["Low Orbit"]
+        assert drafted["pinned"] == [ids["Low Orbit"]]
         assert all(ok for ok, _ in results(drafted["order_checks"]).values())
 
         # The Maestro drafts it in one request, with energy and segues.
         h.app.state.sequence_model, calls = model_answering(
             lambda titles: sorted(titles, reverse=True)
         )
-        body = {"album_ids": lineup, "opener": lineup[-1], "closer": lineup[0]}
+        # Reversing five albums leaves the pinned middle one in its place.
+        body = {"album_ids": lineup, "pinned": [lineup[2]]}
         drafted = await h.call("POST", "/sequence", json=body)
+        assert drafted["pinned"] == [lineup[2]]
         assert len(calls) == 1 and len(calls[0]) == 5
         assert drafted["source"] == "maestro" and drafted["note"] is None
         assert [s["album_id"] for s in drafted["steps"]] == lineup[::-1]
@@ -107,12 +109,17 @@ def test_order_checks_pins_and_a_sequenced_order():
         desk = await h.call("GET", "/desk")
         assert [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]] == lineup
 
-        # A draft that moves a pinned album falls back.
-        h.app.state.sequence_model, calls = model_answering(sorted)
+        # A draft that moves a pinned album falls back; each pinned album
+        # keeps the place it has in the order sent, last and middle alike.
+        h.app.state.sequence_model, calls = model_answering(
+            lambda titles: sorted(titles, reverse=True)
+        )
+        body = {"album_ids": lineup, "pinned": [lineup[1], lineup[-1]]}
         drafted = await h.call("POST", "/sequence", json=body)
         assert drafted["source"] == "rules"
-        assert drafted["steps"][0]["album_id"] == lineup[-1]
-        assert drafted["steps"][-1]["album_id"] == lineup[0]
+        steps = [s["album_id"] for s in drafted["steps"]]
+        assert steps[1] == lineup[1]
+        assert steps[-1] == lineup[-1]
 
         # Albums outside the Library are refused.
         await h.call(
@@ -124,28 +131,28 @@ def test_order_checks_pins_and_a_sequenced_order():
 
         # Apply: the order and its pins in one write.
         order = [s["album_id"] for s in drafted["steps"]]
-        applied = {"album_ids": order, "opener": order[0], "closer": order[-1]}
+        applied = {"album_ids": order, "pinned": [order[2], order[-1]]}
         desk = await h.call("PUT", "/spin-session/order", json=applied)
         week = desk["spin_sessions"][-1]
         assert [e["album_id"] for e in week["entries"]] == order
-        assert (week["opener"], week["closer"]) == (order[0], order[-1])
+        # Pinned albums read in lineup order.
+        assert week["pinned"] == [order[2], order[-1]]
         assert all(ok for ok, _ in results(desk["order_checks"]).values())
 
-        # A stale order and an opener that is also the closer are refused.
+        # A stale order and a pin outside the order are refused.
         await h.call(
             "PUT", "/spin-session/order", json={"album_ids": order[1:]}, status=409
         )
-        same = {**applied, "closer": order[0]}
-        await h.call("PUT", "/spin-session/order", json=same, status=422)
+        outside = {**applied, "pinned": ["00000000-0000-0000-0000-000000000000"]}
+        await h.call("PUT", "/spin-session/order", json=outside, status=422)
 
-        # Moving the opener down fails its check; removing it clears the pin.
+        # Moving a pinned album keeps it pinned; removing it clears the pin.
         desk = await h.call(
-            "POST", "/spin-session/move", json={"album_id": order[0], "to": 2}
+            "POST", "/spin-session/move", json={"album_id": order[2], "to": 0}
         )
-        assert results(desk["order_checks"])["opener"][0] is False
-        desk = await h.call("DELETE", f"/spin-session/entries/{order[0]}")
-        assert desk["spin_sessions"][-1]["opener"] is None
-        assert results(desk["order_checks"])["opener"] == (False, "Not set")
+        assert desk["spin_sessions"][-1]["pinned"] == [order[2], order[-1]]
+        desk = await h.call("DELETE", f"/spin-session/entries/{order[2]}")
+        assert desk["spin_sessions"][-1]["pinned"] == [order[-1]]
 
     run(scenario)
 
@@ -157,22 +164,29 @@ def test_a_lineup_keeps_its_pins_and_order_checks():
         for title, genre in GENRES.items():
             await h.call("PATCH", f"/albums/{ids[title]}", json={"genre": genre})
         chosen = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
-        body = {"album_ids": chosen, "opener": chosen[0], "closer": chosen[-1]}
+        body = {"album_ids": chosen, "pinned": [chosen[-1], chosen[0]]}
         desk = await h.call("PUT", "/spin-session/lineup", json=body)
-        assert desk["spin_sessions"][-1]["opener"] == chosen[0]
+        assert desk["spin_sessions"][-1]["pinned"] == [chosen[0], chosen[-1]]
         assert all(ok for ok, _ in results(desk["order_checks"]).values())
 
-        # A save without pins keeps them; the closer leaving drops its pin.
+        # A save without pins keeps them; an album leaving drops its pin.
         desk = await h.call(
             "PUT", "/spin-session/lineup", json={"album_ids": chosen[:2]}
         )
-        assert desk["spin_sessions"][-1]["opener"] == chosen[0]
-        assert desk["spin_sessions"][-1]["closer"] is None
-        assert results(desk["order_checks"])["closer"] == (False, "Not set")
+        assert desk["spin_sessions"][-1]["pinned"] == [chosen[0]]
 
-        # A pin must be in the order.
-        bad = {"album_ids": chosen[:2], "closer": chosen[2]}
+        # A pin must be in the order, and an empty list unpins everything.
+        bad = {"album_ids": chosen[:2], "pinned": [chosen[2]]}
         await h.call("PUT", "/spin-session/lineup", json=bad, status=422)
+        none = {"album_ids": chosen[:2], "pinned": []}
+        desk = await h.call("PUT", "/spin-session/lineup", json=none)
+        assert desk["spin_sessions"][-1]["pinned"] == []
+
+        # A legacy opener still stored in its column reads as pinned.
+        async with h.sessions() as db, db.begin():
+            await db.execute(update(spin_sessions).values(opener_album_id=chosen[1]))
+        desk = await h.call("GET", "/desk")
+        assert desk["spin_sessions"][-1]["pinned"] == [chosen[1]]
 
     run(scenario)
 
@@ -252,7 +266,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         albums = await library(h)
         ids = {title: albums[title]["id"] for title in [*GENRES, "Saltmarsh"]}
         chosen = [ids[t] for t in ("Brass Weather", "Tidal Lamps", "Paper Harbour")]
-        pinned = {"opener": chosen[0], "closer": chosen[-1]}
+        pinned = {"pinned": [chosen[0], chosen[-1]]}
         await h.call(
             "PUT", "/spin-session/lineup", json={"album_ids": chosen, **pinned}
         )
@@ -313,7 +327,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
         new = [ids["Brass Weather"], ids["Saltmarsh"], ids["Paper Harbour"]]
         assert drafted["state"] == "done" and drafted["album_ids"] == new
         assert drafted["base"]["album_ids"] == chosen
-        assert (drafted["opener"], drafted["closer"]) == (chosen[0], chosen[-1])
+        assert drafted["pinned"] == sorted([chosen[0], chosen[-1]])
         assert drafted["text"] == "Less jazz."
         assert drafted["changes"] == [
             {
@@ -390,7 +404,7 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             args = {"reply": "Folk first.", "lineup": [{"ref": x} for x in lineup]}
             return ModelResponse(parts=[ToolCallPart(tool, args)])
 
-        unpinned = {"album_ids": new, "opener": None, "closer": None}
+        unpinned = {"album_ids": new, "pinned": []}
         await h.call("PUT", "/spin-session/lineup", json=unpinned)
         h.app.state.refine_model = FunctionModel(top)
         await h.call("POST", refine, json={"message": "open with folk"}, status=202)
@@ -427,8 +441,8 @@ def test_refine_is_a_conversation_that_revises_or_explains_the_lineup():
             assert after["base"]["album_ids"] == before["album_ids"]
         assert revisions[2]["album_ids"] == new
 
-        # Pinning an opener makes it another lineup, even with the same albums.
-        pinned_now = {**unpinned, "opener": new[0]}
+        # Pinning an album makes it another lineup, even with the same albums.
+        pinned_now = {**unpinned, "pinned": [new[1]]}
         await h.call("DELETE", refine)
         await h.call("POST", refine, json={"message": "turn"}, status=202)
         await h.run_jobs()
@@ -589,7 +603,7 @@ def test_refine_keeps_what_the_owner_names_across_turns():
             ids["Brass Weather"],
             ids["Paper Harbour"],
         ]
-        assert two["opener"] == ids["Saltmarsh"]
+        assert two["pinned"] == [ids["Saltmarsh"]]
         assert two["text"] == "Saltmarsh leads now."
 
     run(scenario)

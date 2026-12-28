@@ -99,7 +99,7 @@ def test_generate_follows_the_guidance_and_finds_what_the_library_lacks():
         lineup = [titles[e["album_id"]] for e in session["entries"]]
         # The worship album opens the day and is pinned there for Sequence.
         assert lineup[0] == "Paper Harbour"
-        assert session["opener"] == ids["Paper Harbour"]
+        assert session["pinned"] == [ids["Paper Harbour"]]
         # Night Ferry came from outside the Library, confirmed on MusicBrainz
         # and linked to Spotify, in the place the plan gave it; the album no
         # database knows is left out.
@@ -120,8 +120,17 @@ def test_generate_follows_the_guidance_and_finds_what_the_library_lacks():
         rows = [json.loads(x) for x in calls[1].splitlines() if x.startswith("{")]
         assert [r["title"] for r in rows if r.get("keep")] == ["Paper Harbour"]
         session = desk["spin_sessions"][-1]
-        assert session["entries"][0]["album_id"] == session["opener"]
-        assert session["opener"] == ids["Paper Harbour"]
+        assert session["entries"][0]["album_id"] == ids["Paper Harbour"]
+        assert session["pinned"] == [ids["Paper Harbour"]]
+
+        # An album the owner pins in the middle keeps that place too.
+        order = [e["album_id"] for e in session["entries"]]
+        middle = order[len(order) // 2]
+        pins = {"album_ids": order, "pinned": [order[0], middle]}
+        await h.call("PUT", "/spin-session/lineup", json=pins)
+        desk = await h.call("POST", "/spin-session/generate")
+        after = [e["album_id"] for e in desk["spin_sessions"][-1]["entries"]]
+        assert after[0] == order[0] and after.index(middle) == order.index(middle)
 
     run(scenario)
 
@@ -196,7 +205,7 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
             ids["Tidal Lamps"],
             found,
         ]
-        assert reply["opener"] == worship
+        assert reply["pinned"] == [worship]
         assert {"album_id": found, "change": "added", "why": "Warm."} in reply[
             "changes"
         ]
@@ -204,11 +213,11 @@ def test_refine_talks_in_names_moves_the_worship_album_first_and_finds_a_style()
         desk = await h.call(
             "PUT",
             "/spin-session/lineup",
-            json={k: reply[k] for k in ("album_ids", "opener", "closer")},
+            json={k: reply[k] for k in ("album_ids", "pinned")},
         )
         current = desk["spin_sessions"][-1]
         assert [e["album_id"] for e in current["entries"]] == reply["album_ids"]
-        assert current["opener"] == worship
+        assert current["pinned"] == [worship]
 
     run(scenario)
 
@@ -272,7 +281,7 @@ def test_refine_adds_what_musicbrainz_confirms_while_spotify_refuses():
         await h.call(
             "PUT",
             "/spin-session/lineup",
-            json={k: reply[k] for k in ("album_ids", "opener", "closer")},
+            json={k: reply[k] for k in ("album_ids", "pinned")},
         )
 
         # Spotify answers again: Send links it first, and the playlist has it.

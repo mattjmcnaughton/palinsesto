@@ -29,7 +29,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Generated from Tune: a lane and reason under each album, an opener pinned, a jazz run flagged. */
+/** Generated from Tune: a lane and reason under each album, its first album pinned, a jazz run flagged. */
 export const Lineup: Story = { parameters: { msw: mockApi({ desk: withLineup() }) } };
 const lineup = variants(Lineup);
 export const LineupDark: Story = lineup.dark;
@@ -114,8 +114,7 @@ export const RefineApplied: Story = {
             withOpenSession(
               (s) => ({
                 ...s,
-                opener: revised.opener ?? null,
-                closer: revised.closer ?? null,
+                pinned: revised.pinned ?? [],
                 entries: (revised.album_ids ?? []).map(
                   (album_id) =>
                     s.entries.find((e) => e.album_id === album_id) ?? {

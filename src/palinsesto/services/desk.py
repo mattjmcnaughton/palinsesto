@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Integer,
     and_,
     column,
@@ -196,10 +197,10 @@ def picks_of(data: dict) -> list[p.Pick]:
     ]
 
 
-def order_checks_of(desk: r.Desk, album_ids, slots: dict) -> list[dict]:
+def order_checks_of(desk: r.Desk, album_ids) -> list[dict]:
     """The order checks for one order, given as album IDs."""
     order = [desk.albums[i] for i in album_ids if i in desk.albums]
-    return [asdict(c) for c in ordering.checks(order, slots["opener"], slots["closer"])]
+    return [asdict(c) for c in ordering.checks(order)]
 
 
 def view(data: dict, rules: r.Rules) -> dict:
@@ -211,7 +212,7 @@ def view(data: dict, rules: r.Rules) -> dict:
     return {
         **data,
         "order_checks": order_checks_of(
-            desk, [e["album_id"] for e in on_desk["entries"]], on_desk
+            desk, [e["album_id"] for e in on_desk["entries"]]
         ),
         "rules": asdict(rules),
         "open_spin_session_id": current.id,
@@ -438,17 +439,29 @@ async def entries_of(session, session_id):
     )
 
 
-async def renumber(session, ordered_ids: list[int]) -> None:
-    """Number the entries in order with one statement, at any length."""
+async def renumber(
+    session, ordered_ids: list[int], pinned: set[int] | None = None
+) -> None:
+    """Number the entries in order with one statement, at any length, and pin
+    exactly the entries in `pinned` when it is given."""
     if not ordered_ids:
         return
     order = values(
-        column("id", BigInteger), column("position", Integer), name="ordered"
-    ).data([(entry_id, position) for position, entry_id in enumerate(ordered_ids)])
+        column("id", BigInteger),
+        column("position", Integer),
+        column("pinned", Boolean),
+        name="ordered",
+    ).data(
+        [
+            (entry_id, position, bool(pinned and entry_id in pinned))
+            for position, entry_id in enumerate(ordered_ids)
+        ]
+    )
+    changes = {"position": order.c.position}
+    if pinned is not None:
+        changes["pinned"] = order.c.pinned
     await session.execute(
-        update(spin_entries)
-        .where(spin_entries.c.id == order.c.id)
-        .values(position=order.c.position)
+        update(spin_entries).where(spin_entries.c.id == order.c.id).values(changes)
     )
 
 
@@ -708,38 +721,31 @@ def save_public_profile(setting: dict):
     return change
 
 
-def slot_values(album_ids: list[UUID], slots: dict | None, stored) -> dict:
-    """Opener and closer columns for a new order.
-
-    `slots` holds the pins the owner chose ({"opener": …, "closer": …}); None
-    keeps the stored ones. A pin whose album left the order is dropped.
-    """
-    chosen = (
-        slots
-        if slots is not None
-        else {
-            slot: stored and stored[f"{slot}_album_id"] for slot in ("opener", "closer")
+def pinned_entries(on_desk, entries, album_ids, pins) -> set[int]:
+    """The IDs of the entries to pin, marked on `entries` too, for renumber.
+    `pins` None keeps the pins of the albums that stay, a stored opener or
+    closer included; callers clear those columns from before row pins."""
+    legacy = {on_desk["opener_album_id"], on_desk["closer_album_id"]}
+    if pins is None:
+        pins = {
+            a
+            for a, e in zip(album_ids, entries, strict=True)
+            if e["pinned"] or a in legacy
         }
-    )
-    opener, closer = chosen.get("opener"), chosen.get("closer")
-    if slots is not None and (
-        any(pin is not None and pin not in album_ids for pin in (opener, closer))
-        or (opener is not None and opener == closer and len(album_ids) > 1)
-    ):
-        raise RejectionError(
-            "invalid_slots", "Pin an opener and a different closer from the order.", 422
-        )
-    return {
-        "opener_album_id": opener if opener in album_ids else None,
-        "closer_album_id": closer if closer in album_ids else None,
-    }
+    elif not pins <= set(album_ids):
+        raise RejectionError("invalid_pins", "Pin albums from the lineup.", 422)
+    ids = {e["id"] for a, e in zip(album_ids, entries, strict=True) if a in pins}
+    for e in entries:
+        e["pinned"] = e["id"] in ids
+    return ids
 
 
 async def put_lineup(
-    session, workspace, album_ids: list[UUID], slots, data: dict | None = None
+    session, workspace, album_ids: list[UUID], pins, data: dict | None = None
 ) -> dict:
-    """Make the session's lineup these albums in this order. Albums already on
-    it keep their lane, reason and Feature; new ones get theirs from the engine.
+    """Make the session's lineup these albums in this order, with these pinned
+    (None keeps the pins of albums that stay). Albums already on it keep their
+    lane, reason and Feature; new ones get theirs from the engine.
 
     `data` is the desk's records read in this transaction before the change, if
     the caller has them. Returns them with the new lineup."""
@@ -796,7 +802,7 @@ async def put_lineup(
     order = f.keep_blocks(
         [e["id"] for e in left], {e["id"]: e["feature"] for e in left}
     )
-    await renumber(session, order)
+    await renumber(session, order, pinned_entries(on_desk, left, album_ids, pins))
     updated = (
         (
             await session.execute(
@@ -804,7 +810,8 @@ async def put_lineup(
                 .where(spin_sessions.c.id == on_desk["id"])
                 .values(
                     skipped=[s for s in on_desk["skipped"] if s not in album_ids],
-                    **slot_values(album_ids, slots, on_desk),
+                    opener_album_id=None,
+                    closer_album_id=None,
                 )
                 .returning(spin_sessions)
             )
@@ -820,12 +827,12 @@ async def put_lineup(
     return data
 
 
-def set_lineup(album_ids: list[UUID], slots: dict | None = None):
-    """Replace the lineup, from Refine, undo or the Library; `slots` sets the
-    opener and closer, None keeps them."""
+def set_lineup(album_ids: list[UUID], pins: set[UUID] | None = None):
+    """Replace the lineup, from Refine, undo or the Library; `pins` sets the
+    pinned albums, None keeps the pins of albums that stay."""
 
     async def change(session, workspace):
-        return await put_lineup(session, workspace, album_ids, slots)
+        return await put_lineup(session, workspace, album_ids, pins)
 
     return change
 
@@ -841,35 +848,43 @@ async def fill(
     if data is None:
         data = await load(session, workspace["id"])
     view = g.again(data) if again else data
-    ids = [UUID(i) for i in g.fill(view, data["tune"], rng)]
+    ids = [UUID(i) for i in g.keep_places(data, g.fill(view, data["tune"], rng))]
     return await put_lineup(session, workspace, ids, None, data)
 
 
-def set_order(album_ids: list[UUID], slots: dict):
-    """Put the lineup in this order, with its opener and closer."""
+def set_order(album_ids: list[UUID], pins: set[UUID] | None):
+    """Put the lineup in this order, with these albums pinned (None keeps
+    the pins)."""
 
     async def change(session, workspace):
         on_desk = await unlocked(session, workspace["id"])
         entries = await repo.rows(
             session,
-            select(spin_entries.c.id, spin_entries.c.feature, albums.c.uuid)
+            select(
+                spin_entries.c.id,
+                spin_entries.c.feature,
+                spin_entries.c.pinned,
+                albums.c.uuid,
+            )
             .join(albums, albums.c.id == spin_entries.c.album_id)
             .where(spin_entries.c.session_id == on_desk["id"]),
         )
         by_album = {e["uuid"]: e["id"] for e in entries}
+        row = {e["uuid"]: dict(e) for e in entries}
         if len(album_ids) != len(by_album) or set(album_ids) != set(by_album):
             raise RejectionError(
                 "stale_order", "The lineup changed. Sequence it again.", 409
             )
         # A Feature's albums stay together where its first one lands.
         feature = {e["id"]: e["feature"] for e in entries}
+        pinned = pinned_entries(on_desk, [row[a] for a in album_ids], album_ids, pins)
         await renumber(
-            session, f.keep_blocks([by_album[a] for a in album_ids], feature)
+            session, f.keep_blocks([by_album[a] for a in album_ids], feature), pinned
         )
         await session.execute(
             update(spin_sessions)
             .where(spin_sessions.c.id == on_desk["id"])
-            .values(**slot_values(album_ids, slots, None))
+            .values(opener_album_id=None, closer_album_id=None)
         )
 
     return change
@@ -915,7 +930,7 @@ def remove_entry(album_uuid: UUID):
                 spin_entries.c.album_id == album,
             )
         )
-        # A removed album is no longer the opener or closer.
+        # A removed album is no longer pinned by a stored opener or closer.
         for slot in ("opener_album_id", "closer_album_id"):
             if on_desk[slot] == album_uuid:
                 await session.execute(

@@ -143,7 +143,13 @@ async def read_session(context: ToolContext, _: NoInput) -> dict:
         "finalized": current["finalized"],
         "brief": owner_text(current["brief"]),
         "lineup": [
-            _album(data, e["album_id"], lane=e["lane"], reason=untrusted(e["reason"]))
+            _album(
+                data,
+                e["album_id"],
+                lane=e["lane"],
+                reason=untrusted(e["reason"]),
+                pinned=e["album_id"] in current["pinned"],
+            )
             for e in current["entries"]
         ],
         "checks": [

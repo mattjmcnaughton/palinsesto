@@ -149,12 +149,15 @@ def tune_of(stored: dict, rules: dict) -> dict:
     }
 
 
-def slots_of(row) -> dict:
-    """The pinned opener and closer of a session, as album UUIDs."""
-    return {
-        slot: row[f"{slot}_album_id"] and str(row[f"{slot}_album_id"])
-        for slot in ("opener", "closer")
-    }
+def pins_of(row, entries, album_uuid) -> list[str]:
+    """The session's pinned albums, as album UUIDs in lineup order. A stored
+    opener or closer, from before row pins, counts as pinned."""
+    legacy = {str(row[f"{slot}_album_id"]) for slot in ("opener", "closer")}
+    return [
+        album_uuid[e["album_id"]]
+        for e in entries
+        if e["pinned"] or album_uuid[e["album_id"]] in legacy
+    ]
 
 
 async def load(session, workspace_id: int) -> dict:
@@ -347,7 +350,7 @@ def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
         "skipped": [str(s) for s in row["skipped"]],
         "brief": row["brief"],
         "tune": row["tune"],
-        **slots_of(row),
+        "pinned": pins_of(row, entries, album_uuid),
         "entries": [
             {
                 "album_id": album_uuid[e["album_id"]],

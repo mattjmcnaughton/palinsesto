@@ -20,7 +20,8 @@ has room, and otherwise a later library sync or the next Send links it
 (domains/generate.follow): albums already in the session stay, and nothing
 kicked, played in the last six days, by a blocked artist or by an artist
 already in the lineup comes in. When the guidance says what plays first or
-last, that album is pinned as the opener or closer, so Sequence keeps it there.
+last, that album is pinned there, so Sequence keeps it there; albums the owner
+pinned keep their places.
 
 Planning runs outside the Workspace lock; the lineup is written under it.
 Without guidance, a brief, a key or a usable answer, Generate is the plain fill.
@@ -414,21 +415,18 @@ async def fill(session, workspace, plan: Plan | None, again=False) -> dict:
     ids = g.follow(
         view, data["tune"], plan.album_ids, base, plan.closer, also=plan.found
     )
-    pins = {
-        "opener": UUID(ids[0]) if plan.opener and ids[0] == plan.album_ids[0] else None,
-        "closer": UUID(ids[-1])
-        if plan.closer and ids[-1] == plan.album_ids[-1] and len(ids) > 1
-        else None,
-    }
+    # Albums the owner pinned keep their places; the plan pins the album it
+    # puts first or last when the guidance says what starts or ends the day.
+    ids = g.keep_places(data, ids)
     current = data["spin_sessions"][-1]
-    stored = {"opener": current["opener"], "closer": current["closer"]}
-    # A pin the owner set stays; the plan only fills an empty one.
-    slots = {k: UUID(stored[k]) if stored[k] else pins[k] for k in pins}
-    if slots["opener"] and slots["opener"] == slots["closer"]:
-        slots["closer"] = None
+    pins = set(current["pinned"])
+    if plan.opener and ids[0] == plan.album_ids[0]:
+        pins.add(ids[0])
+    if plan.closer and ids[-1] == plan.album_ids[-1]:
+        pins.add(ids[-1])
     had = {e["album_id"] for e in current["entries"]}
     data = await desk.put_lineup(
-        session, workspace, [UUID(i) for i in ids], slots, data
+        session, workspace, [UUID(i) for i in ids], {UUID(i) for i in pins}, data
     )
     # A guided album the engine has no lane for, or one from outside the
     # Library, says why the guidance put it there.

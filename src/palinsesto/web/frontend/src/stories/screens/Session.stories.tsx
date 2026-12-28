@@ -11,6 +11,7 @@ import {
   withFeature,
   withFinalized,
   withLineup,
+  withNotSent,
   withOpenSession,
   withPlaylistName,
   withSent,
@@ -244,6 +245,14 @@ export const PastDay: Story = {
 const pastDay = variants(PastDay);
 export const PastDayPhone: Story = pastDay.phone;
 export const PastDayPhoneDark: Story = pastDay.phoneDark;
+/** A past day closed without a Send: marked Not sent, with nothing to rate. */
+export const PastDayNotSent: Story = {
+  args: { day: "2026-11-09" },
+  parameters: { msw: mockApi({ desk: withNotSent() }) },
+};
+const notSent = variants(PastDayNotSent);
+export const PastDayNotSentPhone: Story = notSent.phone;
+export const PastDayNotSentPhoneDark: Story = notSent.phoneDark;
 /** A day ahead of the open session, with the brief written for it. */
 export const UpcomingDay: Story = {
   args: { day: "2026-11-17" },

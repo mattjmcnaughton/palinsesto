@@ -204,6 +204,18 @@ def test_a_scheduled_session_is_generated_then_sent_once():
             desk = await h.run_jobs()
             assert desk["tagging"]["state"] == "succeeded"
             assert desk["spin_sessions"][-1]["starts_on"] == on(14)
+            # Closed by the 6 a.m. Generate or by hand, only the sessions sent
+            # first played: Wednesday's and the waiting Monday's never did, so
+            # History, Stats and the six days leave them out.
+            assert [(s["starts_on"], s["played"]) for s in desk["spin_sessions"]] == [
+                (on(0), True),
+                (on(2), False),
+                (on(4), True),
+                (on(7), False),
+                (on(14), False),
+            ]
+            assert desk["spin_sessions"][3]["closed"]
+            assert desk["stats"]["closed_sessions"] == 2
             await scheduler.tick(MONDAY_630 + timedelta(days=14) + 3 * HOURS)
             listed = {s["kind"]: s["last"] for s in (await last())["schedules"]}
             assert listed["daily_mix"]["outcome"] == "skipped"

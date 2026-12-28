@@ -57,7 +57,7 @@ export function HistoryView({ today }: { today: string }) {
       ),
   );
   const waiting = toRate(desk, today).sessions.filter((g) => rating.has(g.session.id));
-  const past = desk.spin_sessions.filter((s) => s.closed && !rating.has(s.id)).reverse();
+  const past = desk.spin_sessions.filter((s) => s.played && !rating.has(s.id)).reverse();
   const [open, setOpen] = useState<string | null>(
     past.find((s) => s.entries.some((e) => !rated(e)))?.id ?? past[0]?.id ?? null,
   );

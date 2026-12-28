@@ -177,9 +177,9 @@ def clock(albums: list[dict], total: int, css) -> str:
 
 
 def played(data: dict):
-    """Each played entry with its session's day: closed sessions, Missed aside."""
+    """Each played entry with its session's day: played sessions, Missed aside."""
     for s in data["spin_sessions"]:
-        if s["closed"]:
+        if s["played"]:
             day = date.fromisoformat(s["starts_on"])
             for e in s["entries"]:
                 if not e["missed"] and e["album_id"] in data["albums"]:

@@ -183,6 +183,8 @@ async def search_library(context: ToolContext, args: SearchLibraryInput) -> dict
     picked = {p["album_id"] for p in data["picks"]}
     played: dict[str, list] = {}
     for session in data["spin_sessions"]:
+        if session["closed"] and not session["played"]:
+            continue
         for e in session["entries"]:
             played.setdefault(e["album_id"], []).append(
                 {
@@ -225,7 +227,7 @@ async def read_taste(context: ToolContext, _: NoInput) -> dict:
         tuned = await desk.standing_tune(session, workspace["id"])
         kept = await repo.memories_of(session, context.actor.user_id, ("kept",))
     genres: Counter[str] = Counter()
-    closed = [w for w in data["spin_sessions"] if w["closed"]]
+    closed = [w for w in data["spin_sessions"] if w["played"]]
     played_entries = [e for w in closed for e in w["entries"] if not e["missed"]]
     for e in played_entries:
         if album := data["albums"].get(e["album_id"]):
@@ -299,13 +301,13 @@ def _stats(data: dict) -> dict:
 
 class HistoryInput(ToolInput):
     sessions: int = Field(
-        default=12, ge=1, le=120, description="Closed sessions, newest first."
+        default=12, ge=1, le=120, description="Sessions in History, newest first."
     )
 
 
 async def read_history(context: ToolContext, args: HistoryInput) -> dict:
     data = await _desk(context)
-    closed = [w for w in data["spin_sessions"] if w["closed"]][-args.sessions :]
+    closed = [w for w in data["spin_sessions"] if w["played"]][-args.sessions :]
     return {
         "spin_sessions": [
             {
@@ -1116,8 +1118,8 @@ TOOLS: tuple[CatalogTool, ...] = (
     ),
     CatalogTool(
         "read_history",
-        "Closed sessions, newest first, with each album's stars (1 to 5) or missed, "
-        "and its note.",
+        "Sessions in History (closed after a Send), newest first, with each "
+        "album's stars (1 to 5) or missed, and its note.",
         HistoryInput,
         read_history,
     ),

@@ -31,7 +31,7 @@ function lastPlays(d: Desk) {
     if (!seen || day >= seen.day) last.set(id, { day, stars: stars ?? null });
   };
   for (const s of d.spin_sessions)
-    if (s.closed) for (const e of s.entries) played(e.album_id, s.starts_on, e.stars);
+    if (s.played) for (const e of s.entries) played(e.album_id, s.starts_on, e.stars);
   return last;
 }
 

@@ -1711,6 +1711,7 @@
       "starts_on": "2026-09-28",
       "name": "Week 40",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-09-28T09:00:00+00:00",
@@ -1784,6 +1785,7 @@
       "starts_on": "2026-10-05",
       "name": "Week 41",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-10-05T09:00:00+00:00",
@@ -1857,6 +1859,7 @@
       "starts_on": "2026-10-12",
       "name": "Week 42",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-10-12T09:00:00+00:00",
@@ -1930,6 +1933,7 @@
       "starts_on": "2026-10-19",
       "name": "Week 43",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-10-19T09:00:00+00:00",
@@ -2003,6 +2007,7 @@
       "starts_on": "2026-10-26",
       "name": "Week 44",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-10-26T09:00:00+00:00",
@@ -2076,6 +2081,7 @@
       "starts_on": "2026-11-02",
       "name": "Week 45",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-11-02T09:00:00+00:00",
@@ -2139,6 +2145,7 @@
       "starts_on": "2026-11-09",
       "name": "Week 46",
       "closed": true,
+      "played": true,
       "finalized": false,
       "sent": {
         "at": "2026-11-09T09:00:00+00:00",
@@ -2202,6 +2209,7 @@
       "starts_on": "2026-11-16",
       "name": "",
       "closed": false,
+      "played": false,
       "finalized": false,
       "sent": null,
       "skipped": [],

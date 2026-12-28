@@ -52,13 +52,20 @@ def _preference(pool: list[dict], setting: int, measure):
     return lambda album: scores.get(measure(album), 0.0)
 
 
+def heard(session: dict) -> bool:
+    """Open, or closed after it was sent (`played`). A session closed unsent
+    holds nothing back: the owner never heard it."""
+    return not session["closed"] or session["played"]
+
+
 def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
-    """(familiar, blocked): artists in any session (Missed albums aside), and
-    those the owner blocked."""
+    """(familiar, blocked): artists in any session heard or open (Missed
+    albums aside), and those the owner blocked."""
     albums = data["albums"]
     familiar = {
         artist
         for s in data["spin_sessions"]
+        if heard(s)
         for e in s["entries"]
         if not e["missed"]
         for artist in albums.get(e["album_id"], {}).get("artist_ids", ())
@@ -69,13 +76,14 @@ def _excluded_artists(data: dict) -> tuple[set[str], set[str]]:
 
 def _used(data: dict) -> set[str]:
     """Albums in a session in the FRESH_DAYS before the open one. Missed ones
-    too: suggested that recently, they wait out the window like played ones."""
+    too: suggested that recently, they wait out the window like played ones.
+    A session closed unsent was never heard, so its albums don't wait."""
     current = data["spin_sessions"][-1]
     since = date.fromisoformat(current["starts_on"]) - timedelta(days=FRESH_DAYS)
     return {
         e["album_id"]
         for s in data["spin_sessions"]
-        if since.isoformat() <= s["starts_on"]
+        if since.isoformat() <= s["starts_on"] and heard(s)
         for e in s["entries"]
     }
 

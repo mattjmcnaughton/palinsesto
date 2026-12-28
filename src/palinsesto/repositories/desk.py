@@ -324,6 +324,16 @@ def artist_marks(
     return marks
 
 
+def played(row, entries) -> bool:
+    """Closed after it was sent to Spotify: only then is it in History and
+    are its albums played. A closed session rated without a send, copied
+    from before Send or rated before this rule, counts too, so no stars go."""
+    return row["closed_at"] is not None and (
+        row["sent"] is not None
+        or any(stars_of(e) is not None or e["missed"] for e in entries)
+    )
+
+
 def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
     """A session as `load` shows it, from its row and its entry rows in order."""
     return {
@@ -331,6 +341,7 @@ def session_of(row, entries, album_uuid: dict[int, str]) -> dict:
         "starts_on": row["starts_on"].isoformat(),
         "name": row["name"],
         "closed": row["closed_at"] is not None,
+        "played": played(row, entries),
         "finalized": row["finalized_at"] is not None,
         "sent": row["sent"],
         "skipped": [str(s) for s in row["skipped"]],

@@ -665,6 +665,7 @@ def test_must_include_comes_back_once_and_play_again_soon_lasts_until_played():
         lamps, harbour = ids["Tidal Lamps"], ids["Paper Harbour"]
         for album in (lamps, harbour):
             await h.call("POST", "/spin-session/entries", json={"album_id": album})
+        await h.call("POST", "/spotify/send")
         await h.call("POST", "/spin-session/next")
         # Both played yesterday, inside the six days Generate leaves them out.
         desk = await h.call("PUT", f"/albums/{lamps}/again", json={"again": "must"})
@@ -676,9 +677,15 @@ def test_must_include_comes_back_once_and_play_again_soon_lasts_until_played():
         assert [e["album_id"] for e in lineup][0] == lamps
         assert harbour not in [e["album_id"] for e in lineup]
         assert (lineup[0]["lane"], lineup[0]["reason"]) == ("manual", "Must include.")
-        # Asked back until the session it plays in closes; Play again soon
+        # Asked back until the session it plays in closes after a Send;
+        # closed unsent, it never played, so the mark stays. Play again soon
         # waits out the six days.
         assert desk["albums"][lamps]["again"] == "must"
+        desk = await h.call("POST", "/spin-session/next")
+        assert desk["albums"][lamps]["again"] == "must"
+        assert desk["up_next"] == [lamps]
+        await h.call("POST", "/spin-session/generate")
+        await h.call("POST", "/spotify/send")
         desk = await h.call("POST", "/spin-session/next")
         assert desk["albums"][lamps]["again"] is None
         assert desk["albums"][harbour]["again"] == "soon"

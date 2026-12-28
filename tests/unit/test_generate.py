@@ -28,10 +28,13 @@ def album(id_, artist, released="2000-01-01", seconds=3600):
     }
 
 
-def session(starts_on, *entries):
-    """Entries are (album ID, missed)."""
+def session(starts_on, *entries, sent=True):
+    """A session that closed, sent unless `sent` is False. Entries are
+    (album ID, missed)."""
     return {
         "starts_on": starts_on,
+        "closed": True,
+        "played": sent,
         "entries": [{"album_id": i, "missed": m} for i, m in entries],
     }
 
@@ -136,6 +139,20 @@ def test_generate_again_takes_back_set_aside_albums_only_to_fill_the_length():
     chosen = fill(again(full), {**full["tune"], "hours": 3}, random.Random(1))
     assert chosen[:2] == ["x0", "x3"] and len(chosen) == 3
     assert chosen[2] in {"x1", "x2"}
+
+
+def test_a_session_closed_unsent_holds_nothing_back():
+    # Yesterday's lineup never went to Spotify: a1 and its artist A are new.
+    yesterday = session("2026-12-13", ("a1", False), sent=False)
+    assert sorted(fill(data(yesterday), {**SETTINGS, "hours": 9})) == [
+        "a1",
+        "b1",
+        "c1",
+    ]
+    # Sent, it would wait out the six days.
+    assert "a1" not in fill(
+        data({**yesterday, "played": True}), SETTINGS | {"hours": 9}
+    )
 
 
 def test_generate_fills_around_a_short_lineup_as_before():

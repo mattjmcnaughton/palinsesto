@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { demoDesk } from "../stories/mocks/api";
-import { shownDay, stepDay } from "./desk";
+import { demoDesk, withNotSent } from "../stories/mocks/api";
+import { shownDay, stepDay, toRate } from "./desk";
 
 // The demo desk: weeks 40 to 46 closed on Mondays from 28 September, the open
 // session on Monday 16 November.
@@ -25,4 +25,13 @@ it("steps back by sessions and forward by days", () => {
   expect(stepDay(demoDesk, OPEN, 1, TODAY)).toBe("2026-11-17");
   expect(stepDay(demoDesk, "2026-11-17", -1, TODAY)).toBe(OPEN);
   expect(stepDay(demoDesk, "2027-01-17", 1, TODAY)).toBeNull();
+});
+
+it("keeps a day closed unsent on the arrows but out of To rate", () => {
+  const desk = withNotSent();
+  expect(stepDay(desk, OPEN, -1, TODAY)).toBe("2026-11-09");
+  expect(shownDay(desk, "2026-11-09", TODAY)).toBe("2026-11-09");
+  // The latest session played, not the latest closed, waits to be rated.
+  expect(toRate(desk, TODAY).sessions.map((x) => x.session.starts_on)).toEqual(["2026-11-02"]);
+  expect(toRate(demoDesk, TODAY).sessions.map((x) => x.session.starts_on)).toEqual(["2026-11-09"]);
 });

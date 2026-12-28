@@ -82,6 +82,9 @@ export interface SpinSession {
    *  screens show `sessionTitle`. */
   name: string;
   closed: boolean;
+  /** Closed after it was sent (or rated before): in History, its albums played.
+   *  A session closed unsent shows only on the Session screen's days. */
+  played: boolean;
   /** Locked for sending; Reopen unlocks it. */
   finalized: boolean;
   sent: Sent | null;
@@ -363,10 +366,10 @@ export interface ToRate {
 /** Rated: stars, or marked Missed. */
 export const rated = (e: Pick<Entry, "stars" | "missed">) => e.stars !== null || e.missed;
 
-/** What was played and wants rating: the sessions closed in the seven days
- *  before today, and always the latest closed one. */
+/** What was played and wants rating: the sessions played in the seven days
+ *  before today, and always the latest played one. */
 export function toRate(d: Desk, today: string): ToRate {
-  const closed = d.spin_sessions.filter((s) => s.closed);
+  const closed = d.spin_sessions.filter((s) => s.played);
   const latest = closed[closed.length - 1];
   const from = addDays(today, -7);
   const sessions = closed

@@ -173,8 +173,11 @@ export function AlbumPage({ album: a }: { album: Album }) {
   const bringBack = useBringBack();
   const open = openSession(desk);
   const inLineup = open.entries.some((e) => e.album_id === a.id);
+  // A session closed unsent never played, so it isn't one of the album's.
   const plays = desk.spin_sessions.flatMap((s) =>
-    s.entries.filter((e) => e.album_id === a.id).map((e) => ({ s, e })),
+    s.closed && !s.played
+      ? []
+      : s.entries.filter((e) => e.album_id === a.id).map((e) => ({ s, e })),
   );
   const H = SERVICE_ORDER.length * ROW;
   const mid = H / 2;

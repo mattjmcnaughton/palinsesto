@@ -55,7 +55,8 @@ function Title({ title, day, today }: { title: string; day: string; today: strin
   );
 }
 
-/** A closed session, as it played: its lineup, name and whether it was sent. */
+/** A closed session, as it played: its lineup, name and whether it was sent.
+ *  One closed unsent is in no History, so it has nothing to rate. */
 export function PastSession({ session: s, today }: { session: SpinSession; today: string }) {
   const { desk } = useStore();
   const albums = s.entries.flatMap((e) => desk.albums[e.album_id] ?? []);
@@ -108,11 +109,13 @@ export function PastSession({ session: s, today }: { session: SpinSession; today
             </div>
           );
         })}
-        <p>
-          <a className="btn" href="#/history">
-            Rate in History
-          </a>
-        </p>
+        {s.played && (
+          <p>
+            <a className="btn" href="#/history">
+              Rate in History
+            </a>
+          </p>
+        )}
       </section>
     </main>
   );

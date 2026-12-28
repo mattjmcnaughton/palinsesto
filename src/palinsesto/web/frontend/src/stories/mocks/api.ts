@@ -818,6 +818,7 @@ export function withToRate(rated = false): Desk {
     starts_on: day,
     name: "",
     closed: true,
+    played: true,
     finalized: true,
     sent: sent(day, albums),
     brief: "",
@@ -917,6 +918,26 @@ export const withSent = (): Desk =>
     }),
     withFinalized(),
   );
+
+/** The demo desk with its latest closed session closed unsent and unrated:
+ *  it shows on the Session screen's days, marked Not sent, and not in History. */
+export function withNotSent(): Desk {
+  const sessions = demoDesk.spin_sessions;
+  const last = sessions.length - 2;
+  return {
+    ...demoDesk,
+    spin_sessions: sessions.map((s, i) =>
+      i === last
+        ? {
+            ...s,
+            played: false,
+            sent: null,
+            entries: s.entries.map((e) => ({ ...e, stars: null, missed: false })),
+          }
+        : s,
+    ),
+  };
+}
 
 const SEGUES = [
   "Both lean on long, patient builds, so the room stays still.",

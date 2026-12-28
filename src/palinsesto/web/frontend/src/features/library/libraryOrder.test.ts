@@ -17,6 +17,7 @@ const session = (starts_on: string, closed: boolean, entries: [string, Stars | n
   id: starts_on,
   starts_on,
   closed,
+  played: closed,
   entries: entries.map(([album_id, stars]) => ({
     album_id,
     lane: "manual",

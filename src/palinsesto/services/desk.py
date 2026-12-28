@@ -111,7 +111,10 @@ def domain(data: dict, rules: r.Rules) -> r.Desk:
                 w["closed"],
                 w["name"],
             )
+            # A session closed unsent never played, so lanes, Stats, Trails
+            # and Picks never see it.
             for w in data["spin_sessions"]
+            if g.heard(w)
         ),
         rules=rules,
         marks={
@@ -312,8 +315,11 @@ def up_next_of(data: dict) -> list[str]:
     then Picks marked for the next lineup whose album is held and on no
     lineup yet. Removed
     from a lineup before it plays, an album comes back. Missed albums don't
-    go Up next: a whole missed session would fill the next lineup."""
-    placed = {e["album_id"] for s in data["spin_sessions"] for e in s["entries"]}
+    go Up next: a whole missed session would fill the next lineup. A session
+    closed unsent never played, so its albums come back too."""
+    placed = {
+        e["album_id"] for s in data["spin_sessions"] if g.heard(s) for e in s["entries"]
+    }
     blocked = {k for k, a in data["artists"].items() if a["mark"] == "blocked"}
     picked = [
         x["album_id"]
@@ -1212,8 +1218,8 @@ def finalize(final: bool):
 
 
 async def close_and_start(session, workspace, on: date | None = None) -> None:
-    """Move the open session to the history and start the next, dated
-    `on` or the next scheduled day."""
+    """Close the open session, into History once it was sent, and start the
+    next, dated `on` or the next scheduled day."""
     on_desk = await repo.open_session(session, workspace["id"])
     if not await entries_of(session, on_desk["id"]):
         raise RejectionError("session_empty", "Add an album before closing.", 409)
@@ -1222,25 +1228,25 @@ async def close_and_start(session, workspace, on: date | None = None) -> None:
         .where(spin_sessions.c.id == on_desk["id"])
         .values(closed_at=datetime.now(UTC))
     )
-    # Play again soon and Must include last one session; Keep all week its
-    # days, whatever sessions close in them.
+    # Play again soon and Must include last one session played, so one
+    # closed unsent keeps them; Keep all week its days, whatever sessions
+    # close in them.
     ended = today_of(workspace) - timedelta(days=g.WEEK_DAYS)
+    spent = [and_(albums.c.again == "week", albums.c.again_on <= ended)]
+    if on_desk["sent"] is not None:
+        spent.append(
+            and_(
+                albums.c.id.in_(
+                    select(spin_entries.c.album_id).where(
+                        spin_entries.c.session_id == on_desk["id"]
+                    )
+                ),
+                albums.c.again.in_(("soon", "must")),
+            )
+        )
     await session.execute(
         update(albums)
-        .where(
-            albums.c.workspace_id == workspace["id"],
-            or_(
-                and_(
-                    albums.c.id.in_(
-                        select(spin_entries.c.album_id).where(
-                            spin_entries.c.session_id == on_desk["id"]
-                        )
-                    ),
-                    albums.c.again.in_(("soon", "must")),
-                ),
-                and_(albums.c.again == "week", albums.c.again_on <= ended),
-            ),
-        )
+        .where(albums.c.workspace_id == workspace["id"], or_(*spent))
         .values(again=None, again_on=None)
     )
     starts = on or await next_day(session, workspace, on_desk["starts_on"])

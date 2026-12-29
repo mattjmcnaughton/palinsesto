@@ -1,7 +1,8 @@
 """A small fake of MusicBrainz, ListenBrainz Labs and Wikidata, for tests.
 
 One Starlette app serves all three: `/ws/2/...` stands in for MusicBrainz,
-`/similar-artists/json` for ListenBrainz Labs, and `/sparql` and `/w/api.php`
+`/similar-artists/json` for ListenBrainz Labs, `/1/explore/fresh-releases/`
+for ListenBrainz Fresh Releases (the titles in `fresh`), and `/sparql` and `/w/api.php`
 for Wikidata. Response shapes follow the real services. Every album, artist
 and award here is invented, and the albums match tests/fakes/spotify_server.py.
 
@@ -82,6 +83,8 @@ class FakeSources:
         # Titles whose releases link no Spotify album (the rest link the fake
         # Spotify's own ID for the title).
         self.unlinked: set[str] = set()
+        # Titles of groups Fresh Releases lists, released on their `released` day.
+        self.fresh: list[str] = []
         self.app = Starlette(
             routes=[
                 Route("/ws/2/release-group/", self.find_groups),
@@ -93,6 +96,7 @@ class FakeSources:
                 Route("/ws/2/url", self.url),
                 Route("/ws/2/artist/", self.find_artists),
                 Route("/similar-artists/json", self.similar),
+                Route("/1/explore/fresh-releases/", self.fresh_releases),
                 Route("/sparql", self.sparql),
                 Route("/w/api.php", self.search_entities),
             ]
@@ -306,6 +310,29 @@ class FakeSources:
                     + [{"artist_mbid": mbid(n), "name": n, "score": s} for n, s in rows]
                 )
         return JSONResponse([])
+
+    async def fresh_releases(self, request: Request):
+        self._seen(request)
+        rows = [r for r in self.groups if r[0] in self.fresh]
+        return JSONResponse(
+            {
+                "payload": {
+                    "releases": [
+                        {
+                            "artist_credit_name": " & ".join(names),
+                            "artist_mbids": [mbid(n) for n in names],
+                            "release_date": self.released.get(title, "2020-01-01"),
+                            "release_group_mbid": mbid(title),
+                            "release_group_primary_type": "Album",
+                            "release_mbid": mbid("release:" + title),
+                            "release_name": title,
+                            "release_tags": [],
+                        }
+                        for title, names, _, _ in rows
+                    ]
+                }
+            }
+        )
 
     async def search_entities(self, request: Request):
         self._seen(request)

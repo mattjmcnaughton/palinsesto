@@ -6,10 +6,11 @@ calling User's own provisioned key; there is no shared key, so the provider
 never falls back to OPENROUTER_API_KEY from the environment.
 
 Web search and page fetch are OpenRouter server tools on the Exa engine,
-billed to the same key. OpenRouter's ZDR routing does not cover Exa, which
-keeps its own retention policy, so they are added only when
-PRODUCER_WEB_TOOLS is on. Their results reach the model inside OpenRouter, not
-through Palinsesto, so the instructions mark them as untrusted.
+billed to the same key; Discover's search prefers the model's own provider
+search (DISCOVER_TOOLS). OpenRouter's ZDR routing covers neither Exa nor a
+provider's search, which keep their own retention policies, so they are added
+only when PRODUCER_WEB_TOOLS is on. Their results reach the model inside
+OpenRouter, not through Palinsesto, so the instructions mark them as untrusted.
 """
 
 import hashlib
@@ -38,13 +39,18 @@ WEB_TOOLS = [
         "parameters": {"engine": "exa", "max_uses": 3, "max_content_tokens": 20000},
     },
 ]
-# Discover's search: no page fetch, at most three searches of five short results,
-# so a batch pays at most $0.021 to Exa on top of the model's tokens.
+# Discover's search: no page fetch, at most three searches. It prefers the
+# model's own provider search, Google Search for Gemini, which follows Google's
+# retention rather than Exa's (Matt accepted it on 2026-12-29). On a key with
+# a spend limit OpenRouter uses Google only when the workspace allows uncapped
+# native search; otherwise, and for a model without its own search, it falls
+# back to Exa, held to three searches of five short results.
 DISCOVER_TOOLS = [
     {
         "type": "openrouter:web_search",
         "parameters": {
-            "engine": "exa",
+            "engine": "native",
+            "allow_uncapped_native": True,
             "max_results": 5,
             "max_uses": 3,
             "max_total_results": 15,

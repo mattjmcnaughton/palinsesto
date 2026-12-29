@@ -83,6 +83,7 @@ class Harness:
             producer_model="stub",
             musicbrainz_url=music_sources.MUSICBRAINZ,
             listenbrainz_url=music_sources.LISTENBRAINZ,
+            listenbrainz_api_url=music_sources.LISTENBRAINZ,
             wikidata_sparql_url=music_sources.WIKIDATA_SPARQL,
             wikidata_api_url=music_sources.WIKIDATA_API,
         )

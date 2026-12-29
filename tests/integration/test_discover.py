@@ -420,8 +420,9 @@ def test_a_batch_reads_the_same_however_long_the_history(monkeypatch):
     harbour_group = f"/ws/2/release-group/{music_sources.mbid('Paper Harbour')}"
     assert (searched_again, fetched_again) == (3, [harbour_group]), found
     # Two albums wait, short of 12, so each batch looks once more for
-    # ListenBrainz neighbours before it stops.
-    assert (first, again) == (119, 103), found
+    # ListenBrainz neighbours before it stops. The Fresh Releases step reads
+    # the owner's taste once more and finds its seeds' MusicBrainz IDs.
+    assert (first, again) == (141, 125), found
 
 
 def test_discover_shows_only_albums_with_a_player_and_keeps_looking(monkeypatch):
@@ -466,5 +467,44 @@ def test_discover_shows_only_albums_with_a_player_and_keeps_looking(monkeypatch)
         assert not any(bloom in p for p in h.sources.paths)
         again = (await h.call("GET", "/discover"))["waiting"]
         assert [c["title"] for c in again] == titles
+
+    run(scenario)
+
+
+def test_discover_finds_fresh_releases_by_neighbours_of_starred_artists():
+    """Fresh Releases offers Juniper Static's album, heard alongside Marisol
+    Vane, whom the owner starred, by its MusicBrainz ID, with no search; an
+    album by an artist near no starred artist stays out."""
+
+    async def scenario(h):
+        await favourite_session(h)
+        h.sources.extra += [
+            ("Quiet Static", ["Juniper Static"], 100, [("ambient", 3)]),
+            ("Static Bloom", ["Juniper Static"], 100, [("ambient", 3)]),
+            ("Far Field", ["Una Distant"], 100, [("folk", 3)]),
+        ]
+        h.sources.released |= {
+            "Quiet Static": (date.today() - timedelta(days=60)).isoformat(),
+            "Static Bloom": (date.today() - timedelta(days=30)).isoformat(),
+            "Far Field": (date.today() - timedelta(days=20)).isoformat(),
+        }
+        # Static Bloom is Juniper Static's latest, but Fresh Releases lists
+        # only Quiet Static.
+        h.sources.fresh = ["Quiet Static", "Far Field"]
+
+        await h.call("POST", "/discover", status=202)
+        await h.run_jobs()
+        found = await h.call("GET", "/discover")
+        assert found["run"]["state"] == "succeeded", found["run"]
+        cards = {c["title"]: c for c in found["waiting"]}
+        assert "Far Field" not in cards and "Static Bloom" not in cards
+        quiet = cards["Quiet Static"]
+        group = music_sources.mbid("Quiet Static")
+        assert quiet["source"] == "ListenBrainz"
+        assert quiet["source_url"] == f"https://listenbrainz.org/album/{group}/"
+        assert quiet["reason"].startswith(
+            "ListenBrainz listeners play Juniper Static alongside Marisol Vane"
+        )
+        assert "/1/explore/fresh-releases/" in h.sources.paths
 
     run(scenario)

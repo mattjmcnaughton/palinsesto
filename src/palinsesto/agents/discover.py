@@ -1,14 +1,15 @@
 """Discover's web search: one model request that finds new albums online.
 
 The Discover job (services/discover.py) hands this agent what the owner likes
-(albums at four or five stars, albums marked Interested), what they passed on, their
-guidance and brief, and what they ask Discover for. The agent searches the web
-through OpenRouter's Exa engine (at most three searches,
-services/openrouter.DISCOVER_TOOLS) for albums first released in the last year,
-or in the period the ask names, and answers with up to eight leads, each with
-the page it came from. With an ask, it also names the period and up to three
-artists to start ListenBrainz from. The job checks every lead on MusicBrainz before the
-owner sees it, so an invented album never reaches a card.
+(albums at four or five stars, albums marked Interested), what they passed on,
+their guidance and brief, the genres they play, and what they ask Discover for.
+The agent searches the web with the model's own provider search, Google for
+Gemini (services/openrouter.DISCOVER_TOOLS), one of those genres at a time, for
+albums first released in the last year, or in the period the ask names, and
+answers with up to eight leads, each with the page it came from. With an ask, it
+also names the period and up to three artists to start ListenBrainz from. The
+job checks every lead on MusicBrainz before the owner sees it, so an invented
+album never reaches a card.
 
 Only DISCOVER_PROMPT, the ask, the brief and the guidance are instructions; search
 results, album and artist names are data.
@@ -16,21 +17,29 @@ results, album and artist names are data.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, PromptedOutput
 
 from palinsesto.agents.maestro import BLOCK_TAG
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 DISCOVER_PROMPT = """\
 You find new albums for the owner of Palinsesto. Palinsesto plans sessions of \
 whole albums and sends each to Spotify as a playlist.
 
 Search the web (at most three searches) for full-length albums first released \
-in the last twelve months that fit the owner's taste below: reviews, \
-year-end lists, label pages. When there is an <ask>, it comes first: find \
-what it asks for, in the period it names if it names one. Prefer artists the \
-owner has never heard. Never suggest an artist in the "Passed" list, and lean \
-away from what those albums have in common.
+in the last twelve months that fit the owner's taste below. Search one of the \
+owner's genres at a time, such as "best new country albums 2026", and spread \
+the albums across those genres; don't search for year-end lists of every \
+genre, which pull in what critics like instead of what the owner plays. When \
+there is an <ask>, it comes first: find what it asks for, in the period it \
+names if it names one. Prefer artists the owner has never heard. Never \
+suggest an artist in the "Passed" list, and lean away from what those albums \
+have in common.
 
 Answer with up to eight albums you found on a page. For each: the main \
 artist, the album title, its year, one sentence on why it fits that names the \
@@ -73,6 +82,7 @@ def render_discover(
     passed: list[str],
     avoid_genres: list[str],
     ask: str = "",
+    genres: Sequence[str] = (),
 ) -> str:
     lines = ["<discover>", f"Today: {today}."]
     if ask.strip():
@@ -85,6 +95,8 @@ def render_discover(
             BLOCK_TAG.sub("[redacted]", guidance.strip()[:2000]),
             "</guidance>",
         ]
+    if genres:
+        lines.append("Genres the owner plays: " + ", ".join(genres))
     lines += ["Liked:", *([f"- {x}" for x in liked] or ["- nothing marked yet"])]
     lines += ["Passed:", *([f"- {x}" for x in passed] or ["- none"])]
     if avoid_genres:

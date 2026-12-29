@@ -108,6 +108,7 @@ class Sources:
         self.listenbrainz = ListenBrainz(
             agent,
             base_url=config.listenbrainz_url,
+            api_url=config.listenbrainz_api_url,
             transport=transport,
             interval=interval,
         )

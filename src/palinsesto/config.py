@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     )
     musicbrainz_url: str = "https://musicbrainz.org/ws/2"
     listenbrainz_url: str = "https://labs.api.listenbrainz.org"
+    listenbrainz_api_url: str = "https://api.listenbrainz.org"
     wikidata_sparql_url: str = "https://query.wikidata.org/sparql"
     wikidata_api_url: str = "https://www.wikidata.org/w/api.php"
 

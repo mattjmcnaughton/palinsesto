@@ -1,20 +1,28 @@
 """Discover: new albums, shown one at a time, that the owner marks or passes.
 
-A background job (KIND) fills the queue to TARGET waiting albums in four
+A background job (KIND) fills the queue to TARGET waiting albums in five
 phases, each one bounded step at a time:
 
 1. link: Interested albums without a Spotify link get one Spotify search each,
    so they can be sent. Any Spotify failure skips this phase; nothing else in
    Discover calls Spotify.
-2. web: one model request on the owner's OpenRouter key with at most three
-   Exa searches (agents/discover.py) returns up to eight leads with the page
-   each came from. Its cost is counted on the run, in millionths of a dollar.
-   When the owner asked for something (their Discover guidance), the answer
-   also names the period to look in and the artists to start ListenBrainz from.
-3. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
+2. web: one model request on the owner's OpenRouter key, searching with the
+   model's own provider search where it has one (Google for Gemini), aimed at
+   the genres the owner plays (agents/discover.py), returns up to eight leads
+   with the page each came from. Its cost is counted on the run, in millionths
+   of a dollar. When the owner asked for something (their Discover guidance),
+   the answer also names the period to look in and the artists to start
+   ListenBrainz from.
+3. fresh: ListenBrainz Fresh Releases, the albums of the last 90 days, by
+   ListenBrainz neighbours of FRESH_SEEDS artists picked at random from those
+   the owner starred (four or five stars) or marked favourite. Up to
+   FRESH_LEADS of them, picked at random, one per artist, each with its
+   MusicBrainz release group, so none needs a search. Skipped when the ask
+   names a period.
+4. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
    the ask named, else favourite artists, ones with an album at four or five
    stars, or ones marked Interested; never one in the Library.
-4. match: one lead a step. MusicBrainz confirms the album, its first-release
+5. match: one lead a step. MusicBrainz confirms the album, its first-release
    date (within NEW_DAYS, or the period asked for), genres, track count and
    length, so Interested needs no lookup and an invented album never reaches
    a card. Each lead is checked with a few small reads: an album already
@@ -31,6 +39,7 @@ and the web search is told what the owner passed on. Both can be undone.
 """
 
 import asyncio
+import random
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -79,7 +88,11 @@ LINKS_PER_RUN = 8
 BUSY_STEPS = 6
 REQUEST_LIMIT = 3
 GUIDANCE_CHARS = 300
-PHASES = ("link", "web", "similar", "match")
+PHASES = ("link", "web", "fresh", "similar", "match")
+FRESH_SEEDS = 6
+FRESH_LEADS = 8
+# Genres the web search is pointed at: the Library's most common ones.
+TOP_GENRES = 6
 # Passes through similar and match a batch makes to fill the queue.
 ROUNDS = 3
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
@@ -165,8 +178,19 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
     liked_genres = {x["genre"] for x in interested} | {
         data["albums"][a]["genre"] for _, a, _, _ in liked
     }
+    # The genres the owner plays: starred ones first, then the Library's most
+    # common.
+    held: dict[str, int] = {}
+    for a in data["albums"].values():
+        held[a["genre"]] = held.get(a["genre"], 0) + 1
+    genres = [data["albums"][a]["genre"] for _, a, _, _ in liked] + sorted(
+        held, key=lambda g: -held[g]
+    )
     return {
         "data": data,
+        "genres": list(dict.fromkeys(g for g in genres if g != "unsorted"))[
+            :TOP_GENRES
+        ],
         "liked": [
             (
                 ", ".join(names(a)),
@@ -523,6 +547,7 @@ class Discover:
             [f"{a}, {t} ({g})" for a, t, g in taste["passed"]],
             taste["avoid_genres"],
             ask,
+            taste["genres"],
         )
         counts: dict[str, int] = {"searched": 1}
         leads: list[dict] = []
@@ -576,6 +601,72 @@ class Discover:
             )
             counts["search_failed"] = 1
         return Step(counts, False, {**self._next(cursor), "leads": leads, **steer})
+
+    async def _fresh(self, run: JobRun, cursor: dict) -> Step:
+        """Fresh Releases by neighbours of artists the owner starred, at random."""
+        if cursor.get("era"):
+            return Step({}, False, self._next(cursor))
+        async with self.sessions() as session, session.begin():
+            taste = await _taste(session, run.workspace_id)
+        starred: dict[str, tuple[str, str]] = {}
+        for name, why in taste["seeds"]:
+            if name.casefold() not in taste["passed_artists"]:
+                starred.setdefault(name.casefold(), (name, why))
+        seeds = random.sample(list(starred.values()), min(FRESH_SEEDS, len(starred)))
+        skip = (
+            taste["library_artists"]
+            | taste["passed_artists"]
+            | taste["known_artists"]
+            | {lead["artist"].casefold() for lead in cursor["leads"]}
+        )
+        # Neighbour MBID -> (name, seed, why), nearest first for each seed.
+        near: dict[str, tuple[str, str, str]] = {}
+        fresh = []
+        sources = self.sources()
+        try:
+            for seed, why in seeds:
+                try:
+                    mbid = await sources.artist_mbid(run.workspace_id, seed)
+                except RejectionError:
+                    mbid = None
+                if not mbid:
+                    continue
+                for artist in await sources.listenbrainz.similar_artists(mbid, 100):
+                    if artist.name and artist.name.casefold() not in skip:
+                        near.setdefault(artist.mbid, (artist.name, seed, why))
+            if near:
+                fresh = await sources.listenbrainz.fresh_albums()
+        except SourceError as error:
+            if error.code == "busy":
+                return await self._busy(cursor)
+            log.warning("discover_fresh", error=f"{error.service}_{error.code}")
+        random.shuffle(fresh)
+        leads: list[dict] = []
+        for release in fresh:
+            artist = next((m for m in release.artist_mbids if m in near), None)
+            if artist is None or release.artist.casefold() in skip:
+                continue
+            name, seed, why = near.pop(artist)
+            leads.append(
+                {
+                    "via": "similar",
+                    "artist": name,
+                    "artist_mbid": artist,
+                    "mbid": release.group_mbid,
+                    "reason": f"ListenBrainz listeners play {name} "
+                    f"alongside {seed}{', ' + why if why else ''}.",
+                    "source": "ListenBrainz",
+                    "url": f"https://listenbrainz.org/album/{release.group_mbid}/",
+                }
+            )
+            if len(leads) >= FRESH_LEADS:
+                break
+        log.info("discover_fresh", seeds=len(seeds), leads=len(leads))
+        # Web and fresh leads take turns, so neither crowds out the other.
+        web = cursor["leads"]
+        mixed = [x for pair in zip(web, leads, strict=False) for x in pair]
+        mixed += web[len(leads) :] + leads[len(web) :]
+        return Step({}, False, {**self._next(cursor), "leads": mixed})
 
     async def _similar(self, run: JobRun, cursor: dict) -> Step:
         async with self.sessions() as session, session.begin():
@@ -697,7 +788,9 @@ class Discover:
         sources = self.sources()
         mb = sources.musicbrainz
         since, until = dates
-        if lead["via"] == "web":
+        if lead.get("mbid"):
+            mbid = lead["mbid"]
+        elif lead["via"] == "web":
             mbid = await sources.find(lead["title"], lead["artist"])
         else:
             found = [

@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -68,12 +69,9 @@ async def lifespan(app: FastAPI):
     runner = JobRunner(app.state.auth_settings, sessions, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
-    # Public pages that are on, written once per start; visitors read only files.
-    try:
-        await public_profile.publish_all(sessions)
-    except Exception:
-        structlog.get_logger(__name__).warning("public_profiles_unpublished")
-    await save_access_requests(app, sessions)
+    # The server listens before this finishes: a Box deploy gives a new
+    # release about 10 seconds to listen, and Neon can take seconds to wake.
+    started = asyncio.create_task(start_up(app, sessions))
     # Starts due schedules and Monday's Prep; the runner does the work.
     schedule = asyncio.create_task(
         schedules.schedules_for(app).run_forever(runner.wake)
@@ -83,10 +81,23 @@ async def lifespan(app: FastAPI):
             yield
     finally:
         schedule.cancel()
+        started.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await started
         app.state.wake_jobs = None
         await runner.stop()
         # A deploy replaces the release folder, inbox file and all.
         await save_access_requests(app, sessions)
+
+
+async def start_up(app: FastAPI, sessions) -> None:
+    """Once per start, while the runner's first pass wakes the database anyway."""
+    # Public pages that are on; visitors read only files.
+    try:
+        await public_profile.publish_all(sessions)
+    except Exception:
+        structlog.get_logger(__name__).warning("public_profiles_unpublished")
+    await save_access_requests(app, sessions)
 
 
 async def save_access_requests(app: FastAPI, sessions) -> None:

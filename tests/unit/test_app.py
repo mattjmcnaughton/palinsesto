@@ -1,5 +1,9 @@
 """Check the application boundary shared by development and production."""
 
+import asyncio
+import subprocess
+import sys
+import threading
 from collections import deque
 
 import pytest
@@ -8,6 +12,7 @@ from fastapi.testclient import TestClient
 from palinsesto.app import create_app
 from palinsesto.db import get_session
 from palinsesto.services import access_requests
+from palinsesto.services import profile as public_profile
 from palinsesto.web import serve
 
 
@@ -23,6 +28,31 @@ def test_liveness_is_available_with_frontend_mounted(client):
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_the_server_answers_before_start_up_work_reaches_the_database(monkeypatch):
+    # A Box deploy waits about 10 seconds for the port, and Neon can take
+    # seconds to wake, so publishing pages must not hold up listening.
+    answered, timed_out = threading.Event(), []
+
+    async def slow_database(_sessions):
+        if not await asyncio.to_thread(answered.wait, 5):
+            timed_out.append(True)
+
+    monkeypatch.setattr(public_profile, "publish_all", slow_database)
+    with TestClient(create_app()) as client:
+        assert client.get("/healthz").status_code == 200
+        answered.set()
+    assert not timed_out
+
+
+def test_starting_the_app_leaves_the_maestro_unloaded():
+    # pydantic_ai is about a second of every cold start; load it on first use.
+    code = "import sys, palinsesto.app; print('pydantic_ai' in sys.modules)"
+    loaded = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert loaded.stdout.strip() == "False"
 
 
 @pytest.mark.parametrize("path", ["/", "/plan/review"])

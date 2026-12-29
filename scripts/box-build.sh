@@ -21,6 +21,14 @@ uv pip install --python "$python" --target "$out/site" --require-hashes -r .box-
 uv build --wheel --out-dir .box-build/dist
 uv pip install --python "$python" --target "$out/site" --no-deps .box-build/dist/palinsesto-*.whl
 
+# The release is read-only on the Box, so Python can't cache bytecode there:
+# without this, every start compiles about 6,500 modules from source (8 to 17
+# seconds) and misses the deploy's 10-second wait for the port. Unchecked
+# hashes skip the source timestamp check, which unpacking could invalidate.
+"$python" -m compileall -q -j 0 --invalidation-mode unchecked-hash \
+  "$out/python/lib/python3.12" "$out/site" >/dev/null
+
 test -f "$out/site/palinsesto/web/frontend/dist/index.html"
 test -f "$out/site/certifi/cacert.pem"
+test -n "$(find "$out/site/palinsesto/__pycache__" -name 'app.*.pyc')"
 rm -rf .box-build

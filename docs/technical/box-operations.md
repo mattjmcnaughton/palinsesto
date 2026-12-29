@@ -68,6 +68,31 @@ ahead of it by expand-only migrations, so the running release stays ready betwee
 expand migration and the deploy. After a contract migration (`expand = False`) the
 old release fails readiness until the new one is deployed, so deploy right after it.
 
+### Startup must stay under the Box's 10-second wait
+
+After it restarts the service, the Box runner waits about 10 seconds for the port.
+If nothing listens by then, it switches back to the previous release, which gets
+the same wait, and the deploy fails. Neither wait can be set: `.amp/box.yaml` has
+no option for it. Uvicorn listens only after the app is imported and the lifespan
+startup has finished, so both must fit well inside 10 seconds.
+
+- The release folder is read-only, so Python can't write bytecode there.
+  `scripts/box-build.sh` compiles the interpreter's standard library and `site`
+  with unchecked hashes. Without that step, every start compiled about 6,500
+  modules from source: 8 to 17 seconds on the Box, which caused the first-try
+  failures before 2026-12-29.
+- Startup imports nothing heavy it doesn't need. The Maestro's `pydantic_ai`
+  loads on first use (`test_app.py` fails if `palinsesto.app` loads it).
+- The lifespan doesn't wait for the database. It starts the job runner and
+  schedule loop, then writes the public pages and saves waiting access requests
+  in the background, while the runner's first pass wakes Neon anyway. `/readyz`
+  still checks the database and schema on every call.
+
+To check a release's startup time, compare the journal's `Started` line from
+systemd with uvicorn's `Uvicorn running on` line. From `amp boxes exec` the import
+alone can be timed as the app:
+`cd box-release && PYTHONPATH=site python/bin/python3 -X importtime -c 'import palinsesto.app'`.
+
 ## Debugging with Amp
 
 ```sh

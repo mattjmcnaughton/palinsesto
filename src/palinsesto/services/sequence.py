@@ -17,7 +17,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from palinsesto.agents.maestro import BLOCK_TAG
 from palinsesto.domains import candidates as r
 from palinsesto.domains import order as ordering
 from palinsesto.repositories import desk as repo
@@ -77,6 +76,10 @@ class Draft(BaseModel):
 
 def wishes(data: dict) -> str:
     """The owner's Tune guidance and the open session's brief, as tagged blocks."""
+    # Here, not at the top: the agent module loads pydantic_ai, a second of
+    # every cold start.
+    from palinsesto.agents.maestro import BLOCK_TAG
+
     guidance = data["tune"]["guidance"].strip()[:GUIDANCE]
     brief = data["spin_sessions"][-1]["brief"].strip()
     lines = []

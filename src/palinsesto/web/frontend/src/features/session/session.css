@@ -841,3 +841,62 @@ main.spin {
 .spin .lineup-row .pin[aria-pressed="true"] svg {
   fill: currentColor;
 }
+
+/* Drag a row by its grip, with a mouse or a finger. */
+.spin .lineup-row .grip {
+  width: 26px;
+  margin-left: -6px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.spin .lineup-row .grip:active {
+  cursor: grabbing;
+}
+.spin .lineup-row[data-dragging] {
+  background: var(--well);
+  box-shadow: 0 0 0 2px var(--accent);
+  border-radius: 8px;
+  user-select: none;
+}
+
+/* A Refine revision's albums in the lineup, until applied. */
+.lineup-row[data-proposed] {
+  border-left: 3px dashed var(--accent);
+  padding-left: 8px;
+}
+.lineup-row[data-proposed="added"] {
+  background: var(--well);
+  border-radius: 0 8px 8px 0;
+}
+.lineup-row[data-proposed="removed"] .credit > strong,
+.lineup-row[data-proposed="removed"] .credit > span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.credit .reason .proposed-tag {
+  color: var(--accent);
+}
+.spin .lineup-row .use {
+  color: var(--accent);
+}
+.spin .tools .use-all {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+/* On a phone the grip takes its touch size; the second line lines up past it. */
+@media (max-width: 620px) {
+  .spin .lineup-row .grip {
+    margin-left: -10px;
+  }
+  .lineup-row:has(.grip) .credit {
+    flex-basis: calc(100% - 85px);
+  }
+  .lineup-row:has(.grip) .duration {
+    margin-left: 85px;
+  }
+  /* A proposed row has one more button, so its second line starts at the edge. */
+  .lineup-row[data-proposed]:has(.use) .duration {
+    margin: 0 auto 0 0;
+  }
+}

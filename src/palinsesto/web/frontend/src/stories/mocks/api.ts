@@ -14,6 +14,7 @@ import { http, HttpResponse, delay } from "msw";
 import type { Discover, DiscoverCard } from "../../features/discover/DiscoverView";
 import type { FoundAlbum } from "../../features/library/FindAlbum";
 import type { RefineConversation, RefineTurn } from "../../features/session/Refine";
+import type { Lineup } from "../../features/session/revision";
 import type { Schedule, Schedules } from "../../features/settings/Schedules";
 import type {
   Album,
@@ -602,6 +603,29 @@ export function mockApi(options: Options = {}) {
       if (custom) return custom();
       await delay(300);
       const body = typeof desk === "string" ? demoDesk : desk;
+      // A saved lineup, such as a dragged row or an applied revision, shows.
+      if (path === "/spin-session/lineup" && request.method === "PUT") {
+        const { album_ids, pinned } = (await request.json()) as Lineup;
+        return HttpResponse.json(
+          withOpenSession(
+            (s) => ({
+              ...s,
+              pinned: pinned ?? s.pinned,
+              entries: album_ids.map(
+                (album_id) =>
+                  s.entries.find((e) => e.album_id === album_id) ?? {
+                    ...s.entries[0],
+                    album_id,
+                    lane: "manual",
+                    reason: "",
+                    feature: null,
+                  },
+              ),
+            }),
+            body,
+          ),
+        );
+      }
       return HttpResponse.json(
         (path === "/spotify/sync" || path === "/sources/tags") && request.method === "POST"
           ? { job: { id: "00000000-0000-4000-8000-000000000001", created: true }, desk: body }

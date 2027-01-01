@@ -6,6 +6,7 @@ import {
   Check,
   Disc3,
   ExternalLink,
+  GripVertical,
   ListMusic,
   LoaderCircle,
   Lock,
@@ -18,7 +19,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import { Clock } from "../../components/Clock";
 import { Cover } from "../../components/Cover";
 import {
@@ -49,14 +50,32 @@ import {
 import { DayNav, PastSession, UpcomingSession } from "./Days";
 import { Order } from "./Order";
 import { Proposed } from "./Proposed";
-import { type Lineup, Refine, type RefineHandle, sameLineup } from "./Refine";
+import { Refine, type RefineHandle, useRefineTalk } from "./Refine";
 import { SessionArtwork } from "./SessionArtwork";
 import { type BriefHandle, SessionBrief } from "./SessionBrief";
 import { Tune } from "./Tune";
+import {
+  type Lineup,
+  type Revision,
+  anyProposed,
+  applyOne,
+  latestRevision,
+  proposed,
+  revisions,
+  sameLineup,
+  withAdded,
+} from "./revision";
 import "./session.css";
 
 const STEPS = ["Generate", "Refine", "Finalize", "Send"] as const;
 const PANEL = "palinsesto-session-panel";
+
+/** `ids` with the album at `from` moved to `to`. */
+const moved = (ids: string[], from: number, to: number) => {
+  const next = [...ids];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+};
 
 /** Titles of the albums the last Send left out of the playlist. */
 const leftOut = (desk: Desk) =>
@@ -112,6 +131,28 @@ function OpenSession({ today }: { today: string }) {
   // one that edit left.
   const [undo, setUndo] = useState<{ before: Lineup; after: Lineup }>();
   const canUndo = undo && sameLineup(undo.after, current);
+  // A Refine revision shows in the lineup too: the one that grew from this
+  // lineup, or the one whose albums the owner is using one at a time.
+  const talk = useRefineTalk(s.id, panel === "maestro" && !s.finalized);
+  const turns = talk.data?.turns ?? [];
+  const [using, setUsing] = useState<Revision>();
+  const done = revisions(turns);
+  const latest = done[done.length - 1];
+  const revision =
+    s.finalized || turns.some((t) => t.state === "pending")
+      ? undefined
+      : (latestRevision(turns, current) ?? (using && using.id === latest?.id ? using : undefined));
+  const proposal = revision && proposed(revision, ids);
+  const changed = revision && !sameLineup(revision, current);
+  // The lineup before a revision was applied whole, from the lineup or Refine.
+  const [applied, setApplied] = useState<{ before: Lineup; after: Lineup }>();
+  const undoApplied =
+    applied && sameLineup(applied.after, current)
+      ? () => void save(applied.before.album_ids, applied.before.pinned)
+      : undefined;
+  // A row being dragged, or just dropped and saving, and where it lands.
+  const [drag, setDrag] = useState<{ id: string; to: number; dropped?: boolean }>();
+  const rowRefs = useRef(new Map<string, HTMLElement | null>());
   const brief = useRef<BriefHandle>(null);
   const [briefSaving, setBriefSaving] = useState(false);
   const stepping = useRef(false);
@@ -169,9 +210,57 @@ function OpenSession({ today }: { today: string }) {
   // The brief's own save leaves the steps on, so a click that blurred it lands.
   const held = busy && !briefSaving;
   function move(i: number, to: number) {
-    const next = [...ids];
-    next.splice(to, 0, ...next.splice(i, 1));
-    void save(next);
+    void save(moved(ids, i, to));
+  }
+  async function applyRevision(next: Lineup) {
+    const before = current;
+    const ok = await save(next.album_ids, next.pinned);
+    if (ok) setApplied({ before, after: next });
+    return ok;
+  }
+  async function applyAlbum(id: string) {
+    if (!revision) return;
+    setUsing(revision);
+    const next = applyOne(revision, current, id);
+    await save(next.album_ids, next.pinned);
+  }
+  /** Drag a row by its handle, with a mouse or a finger; it lands where the
+   *  pointer lets go, and the lineup shows that place meanwhile. */
+  function startDrag(ev: ReactPointerEvent<HTMLButtonElement>, id: string) {
+    if (busy || ev.button > 0) return;
+    ev.preventDefault();
+    // Followed on the window: moving the row to show where it lands moves
+    // its grip in the page, which drops pointer capture.
+    const from = ids.indexOf(id);
+    // Row middles on the page, as the lineup stood when the drag began.
+    const middles = ids.map((i) => {
+      const r = rowRefs.current.get(i)?.getBoundingClientRect();
+      return r ? r.top + r.height / 2 + window.scrollY : 0;
+    });
+    let to = from;
+    setDrag({ id, to });
+    const follow = (e: PointerEvent) => {
+      if (e.clientY < 72) window.scrollBy(0, -14);
+      else if (e.clientY > window.innerHeight - 72) window.scrollBy(0, 14);
+      const y = e.clientY + window.scrollY;
+      const next = middles.filter((m, i) => i !== from && m < y).length;
+      if (next !== to) {
+        to = next;
+        setDrag({ id, to });
+      }
+    };
+    const end = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (e.type !== "pointerup" || to === from) return setDrag(undefined);
+      // Shown where it landed until the save answers, so it doesn't jump back.
+      setDrag({ id, to, dropped: true });
+      void save(moved(ids, from, to)).finally(() => setDrag(undefined));
+    };
+    window.addEventListener("pointermove", follow);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   }
   const finalize = (final: boolean) =>
     act("PUT", "/spin-session/finalize", { final }, final ? `${title} is final.` : undefined);
@@ -227,14 +316,60 @@ function OpenSession({ today }: { today: string }) {
     </span>
   );
 
-  const lineup = s.entries.map((e, i) => {
-    const a = desk.albums[e.album_id];
+  // While a row is dragged, the lineup shows where it would land.
+  const shown = drag ? moved(ids, ids.indexOf(drag.id), drag.to) : ids;
+  const entryOf = new Map(s.entries.map((e) => [e.album_id, e]));
+  const whyOf = new Map((revision?.changes ?? []).map((c) => [c.album_id, c.why]));
+  const rows = withAdded(revision ?? current, shown, proposal?.added ?? []);
+  const apply = (a: Album) => (
+    <button
+      type="button"
+      className="use"
+      disabled={busy}
+      aria-label={`Apply ${a.title}`}
+      onClick={() => void applyAlbum(a.id)}
+    >
+      <Check />
+    </button>
+  );
+
+  const lineup = rows.map(({ id, added }) => {
+    const a = desk.albums[id];
     if (!a) return null;
-    const feature = e.feature ?? null;
-    const opens = feature && s.entries[i - 1]?.feature !== feature;
-    const pinned = current.pinned.includes(a.id);
+    const why = whyOf.get(id);
+    if (added)
+      return (
+        <div key={`proposed-${id}`} className="lineup-item">
+          <div className="lineup-row proposed" data-proposed="added">
+            <span className="position" />
+            <Cover album={a} />
+            <span className="credit">
+              <strong>{a.title}</strong>
+              <span>{artistNames(desk, a)}</span>
+              <em className="reason">
+                <b className="proposed-tag">Proposed</b>
+                {why && ` · ${why}`}
+              </em>
+            </span>
+            <span className="duration">{fmtDur(a.seconds)}</span>
+            {apply(a)}
+          </div>
+        </div>
+      );
+    const i = shown.indexOf(id);
+    const e = entryOf.get(id);
+    const feature = e?.feature ?? null;
+    const opens = feature && entryOf.get(shown[i - 1])?.feature !== feature;
+    const pinned = current.pinned.includes(id);
+    const out = proposal?.removed.has(id);
+    const shifted =
+      proposal?.moved.has(id) && revision
+        ? applyOne(revision, current, id).album_ids.indexOf(id) < ids.indexOf(id)
+          ? "Moves up"
+          : "Moves down"
+        : null;
     return (
-      <div key={a.id} className="lineup-item">
+      <div key={id} className="lineup-item" ref={(el) => void rowRefs.current.set(id, el)}>
         {opens && (
           <div className="feat-h">
             <span className="feat-tag">Feature</span>
@@ -253,20 +388,51 @@ function OpenSession({ today }: { today: string }) {
             )}
           </div>
         )}
-        <div className={`lineup-row${feature ? " feat" : ""}`}>
+        <div
+          className={`lineup-row${feature ? " feat" : ""}`}
+          data-proposed={out ? "removed" : shifted ? "moved" : undefined}
+          data-dragging={(drag?.id === id && !drag.dropped) || undefined}
+        >
+          {!s.finalized && (
+            <button
+              type="button"
+              className="grip"
+              disabled={busy}
+              aria-label={`Drag ${a.title}`}
+              onPointerDown={(ev) => startDrag(ev, id)}
+              onKeyDown={(ev) => {
+                const to = { ArrowUp: i - 1, ArrowDown: i + 1 }[ev.key];
+                if (to === undefined || to < 0 || to >= ids.length) return;
+                ev.preventDefault();
+                move(i, to);
+              }}
+            >
+              <GripVertical />
+            </button>
+          )}
           <span className="position">{String(i + 1).padStart(2, "0")}</span>
           <Cover album={a} />
           <span className="credit">
             <strong>{a.title}</strong>
             <span>{artistNames(desk, a)}</span>
             <em className="reason">
-              <b>{laneName(e.lane)}</b>
-              {e.reason && !s.finalized && ` · ${e.reason}`}
+              {out || shifted ? (
+                <>
+                  <b className="proposed-tag">{out ? "Proposed out" : shifted}</b>
+                  {why && ` · ${why}`}
+                </>
+              ) : (
+                <>
+                  <b>{laneName(e?.lane ?? "manual")}</b>
+                  {e?.reason && !s.finalized && ` · ${e.reason}`}
+                </>
+              )}
             </em>
           </span>
           <span className="duration">{fmtDur(a.seconds)}</span>
           {!s.finalized && (
             <>
+              {(out || shifted) && apply(a)}
               <button
                 type="button"
                 className="why"
@@ -290,7 +456,7 @@ function OpenSession({ today }: { today: string }) {
                 onClick={() =>
                   save(
                     ids,
-                    pinned ? current.pinned.filter((id) => id !== a.id) : [...current.pinned, a.id],
+                    pinned ? current.pinned.filter((p) => p !== id) : [...current.pinned, id],
                   )
                 }
               >
@@ -316,7 +482,7 @@ function OpenSession({ today }: { today: string }) {
                 type="button"
                 disabled={busy}
                 aria-label={`Remove ${a.title}`}
-                onClick={() => save(ids.filter((id) => id !== a.id))}
+                onClick={() => save(ids.filter((p) => p !== id))}
               >
                 <X />
               </button>
@@ -448,6 +614,16 @@ function OpenSession({ today }: { today: string }) {
                     <Undo2 />
                   </button>
                 )}
+                {changed && revision && proposal && anyProposed(proposal) && (
+                  <button
+                    className="fill use-all"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void applyRevision(revision)}
+                  >
+                    <Check /> Apply all
+                  </button>
+                )}
                 <Tune />
                 <button
                   className="fill"
@@ -576,7 +752,9 @@ function OpenSession({ today }: { today: string }) {
                   ref={refine}
                   sessionId={s.id}
                   lineup={current}
-                  apply={(next) => save(next.album_ids, next.pinned)}
+                  draft={revision}
+                  apply={applyRevision}
+                  undo={undoApplied}
                 />
               )}
               {panel === "maestro" && !ids.length && (

@@ -321,6 +321,101 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(2);
 }, 20000);
 
+it("shows a revision's albums in the lineup, used one at a time or all, in step with Refine", async () => {
+  const server = show(withOpenSession((s) => ({ ...s, entries: [], pinned: [] })));
+  await screen.findByText("Generate, or add an album from your Library.");
+  fireEvent.click(step("Generate"));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual(LINEUP));
+  const last = LINEUP[LINEUP.length - 1];
+  const row = (id: string) =>
+    screen.getAllByText(title(id), { selector: "strong" })[0].closest(".lineup-row") as HTMLElement;
+  // OTHER in the place the revision gives it, before the album it replaces.
+  const oneUsed = [...LINEUP.slice(0, -1), OTHER, last];
+  const chatApply = () => screen.queryByRole("button", { name: "Apply" });
+
+  // The Maestro's revision swaps the last album for OTHER.
+  fireEvent.click(screen.getAllByRole("tab", { name: "Maestro" })[0]);
+  fireEvent.change(await screen.findByLabelText("Message the Maestro"), {
+    target: { value: "softer ending" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(chatApply()).toBeTruthy(), { timeout: 4000 });
+  expect(row(OTHER).dataset.proposed).toBe("added");
+  expect(within(row(OTHER)).getByText("Proposed")).toBeTruthy();
+  expect(row(last).dataset.proposed).toBe("removed");
+  // Nothing changed yet.
+  expect(server.lineup().album_ids).toEqual(LINEUP);
+
+  // One album from the lineup: OTHER comes in, the last album stays, and the
+  // rest is still proposed in both places.
+  fireEvent.click(screen.getByRole("button", { name: `Apply ${title(OTHER)}` }));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual(oneUsed));
+  expect(row(OTHER).dataset.proposed).toBeUndefined();
+  expect(row(last).dataset.proposed).toBe("removed");
+  expect(chatApply()).toBeTruthy();
+
+  // Then the other: the lineup is the revision, and the chat offers nothing.
+  fireEvent.click(screen.getByRole("button", { name: `Apply ${title(last)}` }));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual([...LINEUP.slice(0, -1), OTHER]));
+  await waitFor(() => expect(chatApply()).toBeNull());
+  expect(document.querySelector("[data-proposed]")).toBeNull();
+
+  // Undo takes back the one album, and it is proposed again.
+  fireEvent.click(screen.getByRole("button", { name: "Undo last edit" }));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual(oneUsed));
+  await waitFor(() => expect(row(last).dataset.proposed).toBe("removed"));
+
+  // Apply all from the lineup, undone from the chat.
+  fireEvent.click(screen.getByRole("button", { name: "Apply all" }));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual([...LINEUP.slice(0, -1), OTHER]));
+  expect(await screen.findByText("Lineup updated")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(server.lineup().album_ids).toEqual(oneUsed));
+}, 20000);
+
+it("drags an album to another place, with a pointer or the keyboard, and its pin goes along", async () => {
+  // jsdom has no scrolling.
+  vi.stubGlobal("scrollBy", () => {});
+  const server = show(withOpenSession((s) => ({ ...s, pinned: [] })));
+  const first = LINEUP[0];
+  fireEvent.click(await screen.findByRole("button", { name: `Pin ${title(first)}` }));
+  await waitFor(() => expect(server.lineup().pinned).toEqual([first]));
+
+  // Rows have no layout here, so any pointer position past them is the end.
+  const grip = screen.getByRole("button", { name: `Drag ${title(first)}` });
+  const pointer = (type: string, clientY: number) =>
+    act(() => {
+      grip.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY, button: 0 }));
+    });
+  pointer("pointerdown", 0);
+  pointer("pointermove", 500);
+  // Meanwhile the lineup shows where it would land, and nothing is saved.
+  const titles = () =>
+    [...document.querySelectorAll(".lineup-row .credit > strong")].map((e) => e.textContent);
+  expect(titles()[titles().length - 1]).toBe(title(first));
+  expect(server.lineup().album_ids[0]).toBe(first);
+  pointer("pointerup", 500);
+  await waitFor(() => expect(server.lineup().album_ids).toEqual([...LINEUP.slice(1), first]));
+  expect(server.lineup().pinned).toEqual([first]);
+
+  // A cancelled drag saves nothing.
+  const writes = server.writes.length;
+  const again = screen.getByRole("button", { name: `Drag ${title(first)}` });
+  act(() => {
+    again.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 500 }));
+    again.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientY: -500 }));
+    again.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+  });
+  await settle();
+  expect(server.writes.length).toBe(writes);
+
+  // The keyboard moves it one place at a time from its grip.
+  fireEvent.keyDown(screen.getByRole("button", { name: `Drag ${title(first)}` }), {
+    key: "ArrowUp",
+  });
+  await waitFor(() => expect(server.lineup().album_ids.slice(-2)[0]).toBe(first));
+});
+
 it("shows a Send is heard at once and until Spotify answers, also after coming back", async () => {
   const server = show(withOpenSession((s) => ({ ...s, finalized: true, sent: null })));
   const button = () => screen.getByRole("button", { name: "Send to Spotify" });

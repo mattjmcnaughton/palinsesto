@@ -8,6 +8,7 @@ import type { Proposal } from "../../lib/maestro";
 import { useStore } from "../../lib/store";
 import { Markdown } from "../maestro/Markdown";
 import { TuneCard } from "./TuneCard";
+import { type Lineup, type Revision, sameLineup } from "./revision";
 import "./refine.css";
 
 const SIGN = { added: "+", removed: "−", moved: "↕" } as const;
@@ -15,15 +16,6 @@ const SIGN = { added: "+", removed: "−", moved: "↕" } as const;
 /** What a reply changed, without albums that only shifted along with others. */
 const shown = (changes?: RefineChange[]) =>
   (changes ?? []).filter((c) => c.change !== "moved" || c.why);
-
-/** A lineup with its pins, as the server keeps it. */
-export interface Lineup {
-  album_ids: string[];
-  pinned: string[];
-}
-export const sameLineup = (a: Lineup, b?: Partial<Lineup>) =>
-  a.album_ids.join() === b?.album_ids?.join() &&
-  [...a.pinned].sort().join() === [...(b.pinned ?? [])].sort().join();
 
 /** One stored turn. A Maestro turn is pending until its job run answers it,
  *  then carries the lineup it leaves and what changed. */
@@ -57,61 +49,50 @@ export const refineKey = (workspaceId: string, sessionId: string) => [
   sessionId,
 ];
 
-/** The latest revision that grew from this lineup: each answered turn works
- *  on the one before it while that is unused, so follow them back to it, pins
- *  included. The server picks the same one for the next turn. */
-function latestRevision(turns: RefineTurn[], lineup: Lineup) {
-  const done = turns.flatMap((t) =>
-    t.role === "producer" && t.state === "done" && t.album_ids
-      ? [{ ...t, album_ids: t.album_ids, pinned: t.pinned ?? [] }]
-      : [],
-  );
-  for (let i = done.length - 1; i >= 0; i--) {
-    if (sameLineup(lineup, done[i].base)) return done[done.length - 1];
-    if (!i || !sameLineup(done[i - 1], done[i].base)) return undefined;
-  }
-  return undefined;
+/** The open session's Refine conversation. The lineup reads it too, to show
+ *  a revision's albums in place; `enabled` false still gives what was read. */
+export function useRefineTalk(sessionId: string, enabled = true) {
+  const { workspaceId } = useStore();
+  return useQuery({
+    queryKey: refineKey(workspaceId, sessionId),
+    queryFn: () =>
+      fetchJson<RefineConversation>(`/api/workspaces/${workspaceId}/spin-session/refine`),
+    enabled,
+    // Check back while the Maestro is answering.
+    refetchInterval: (q) => (q.state.data?.turns.some((t) => t.state === "pending") ? 1500 : false),
+  });
 }
 
 /** The open session's conversation with the Maestro, kept on the server so it
  *  survives a reload or another device, and a reply still coming shows up when
- *  the owner comes back. It fills its container and assumes no column or width. */
+ *  the owner comes back. It fills its container and assumes no column or width.
+ *  `draft` is the revision the lineup shows too; `undo`, when set, takes back
+ *  the revision just applied from either place. */
 export function Refine({
   sessionId,
   lineup,
+  draft,
   apply,
+  undo,
   ref,
 }: {
   sessionId: string;
   lineup: Lineup;
+  draft?: Revision;
   apply: (next: Lineup) => Promise<boolean>;
+  undo?: () => void;
   ref?: Ref<RefineHandle>;
 }) {
   const { desk, workspaceId, call, busy } = useStore();
   const client = useQueryClient();
   const key = refineKey(workspaceId, sessionId);
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () =>
-      fetchJson<RefineConversation>(`/api/workspaces/${workspaceId}/spin-session/refine`),
-    // Check back while the Maestro is answering.
-    refetchInterval: (q) => (q.state.data?.turns.some((t) => t.state === "pending") ? 1500 : false),
-  });
+  const query = useRefineTalk(sessionId);
   const [message, setMessage] = useState("");
-  // The lineup before the last Apply, offered back while the lineup is still
-  // the one it left.
-  const [applied, setApplied] = useState<{ before: Lineup; after: Lineup }>();
   const turns = query.data?.turns ?? [];
   const waiting = turns.some((t) => t.state === "pending");
-  const draft = latestRevision(turns, lineup);
   // A reply still coming revises this draft, so it waits for that.
   const changed = draft && !waiting && !sameLineup(draft, lineup);
-  const undoable = !changed && !waiting && applied && sameLineup(applied.after, lineup);
-
-  async function applyDraft(next: Lineup) {
-    const before = lineup;
-    if (await apply(next)) setApplied({ before, after: next });
-  }
+  const undoable = !changed && !waiting && undo;
 
   async function send(text: string) {
     if (!text || waiting) return;
@@ -180,7 +161,7 @@ export function Refine({
             type="button"
             className="btn primary"
             disabled={busy}
-            onClick={() => void applyDraft(draft)}
+            onClick={() => void apply(draft)}
           >
             Apply
           </button>
@@ -191,12 +172,7 @@ export function Refine({
           <output>
             <Check aria-hidden /> Lineup updated
           </output>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void apply(applied.before)}
-          >
+          <button type="button" className="btn" disabled={busy} onClick={undo}>
             Undo
           </button>
         </div>

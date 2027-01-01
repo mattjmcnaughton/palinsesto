@@ -140,6 +140,15 @@ export const RefineApplied: Story = {
 const applied = variants(RefineApplied);
 export const RefineAppliedDark: Story = applied.dark;
 export const RefineAppliedPhone: Story = applied.phone;
+/** A revision shown in the lineup too: one album proposed in, one out, one
+ *  moved, each with Apply, and Apply all above the lineup. */
+export const Proposed: Story = {
+  beforeEach: refineTab,
+  parameters: { msw: mockApi({ desk: withLineup(), refine: refineTalk() }) },
+};
+const proposedVariants = variants(Proposed);
+export const ProposedDark: Story = proposedVariants.dark;
+export const ProposedPhone: Story = proposedVariants.phone;
 /** Back on the screen while the Maestro is still answering. */
 export const Refining: Story = {
   beforeEach: refineTab,

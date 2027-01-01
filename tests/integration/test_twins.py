@@ -12,7 +12,7 @@ from palinsesto.services import twins
 from tests.integration.test_desk_api import run
 
 
-def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
+def test_merge_keeps_the_plain_edition_and_moves_everything_onto_it():
     async def scenario(h):
         await h.provision()
         await h.sign_in()
@@ -59,9 +59,9 @@ def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
                     )
                 return row
 
-            # The plain copy came first and is in the open lineup; the deluxe
-            # copy was played and rated, picked, and named in a proposal.
-            plain = await album("Tidal Lamps", 10, "plain", note="Rainy days.")
+            # The plain copy is in the open lineup and picked; the longer
+            # deluxe copy was played and rated, and is named in a proposal.
+            plain = await album("Tidal Lamps", 5, "plain", note="Rainy days.")
             deluxe = await album(
                 "Tidal Lamps (Deluxe Edition)", 14, "deluxe", genre="folk"
             )
@@ -129,7 +129,7 @@ def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
                     workspace_id=ws,
                     interface="trails",
                     tool="propose_pick",
-                    input={"album_id": str(plain.uuid), "spotify_ref": None},
+                    input={"album_id": str(deluxe.uuid), "spotify_ref": None},
                     display={"title": "Tidal Lamps"},
                 )
             )
@@ -138,8 +138,8 @@ def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
             assert len(groups) == 1
             group = groups[0]
             assert group.cause == "edition"
-            assert group.keep.id == deluxe.id
-            assert [c.id for c in group.merge] == [plain.id]
+            assert group.keep.id == plain.id
+            assert [c.id for c in group.merge] == [deluxe.id]
             assert [c.id for c in group.short] == [single.id]
             await twins.merge(db, ws, group)
 
@@ -147,19 +147,19 @@ def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
         titles = sorted(a["title"] for a in desk["albums"].values())
         assert titles == [
             "Tidal Lamps",
-            "Tidal Lamps (Deluxe Edition)",
+            "Tidal Lamps",
             "Tidal Lamps (Vol. 2)",
         ]
         assert str(single.uuid) in desk["albums"] and str(volume.uuid) in desk["albums"]
-        kept = desk["albums"][str(deluxe.uuid)]
+        kept = desk["albums"][str(plain.uuid)]
         assert (kept["genre"], kept["note"]) == ("folk", "Rainy days.")
-        assert [x["ref"] for x in kept["links"]] == ["spotify:album:deluxe"]
+        assert [x["ref"] for x in kept["links"]] == ["spotify:album:plain"]
         # Both copies were in the closed session: one entry, the stars and note kept.
         history, lineup = desk["spin_sessions"][0], desk["spin_sessions"][-1]
         assert [(e["album_id"], e["stars"], e["note"]) for e in history["entries"]] == [
-            (str(deluxe.uuid), 5, "Side two.")
+            (str(plain.uuid), 5, "Side two.")
         ]
-        assert [e["album_id"] for e in lineup["entries"]] == [str(deluxe.uuid)]
+        assert [e["album_id"] for e in lineup["entries"]] == [str(plain.uuid)]
         async with h.sessions() as db:
             assert (
                 await db.execute(
@@ -167,11 +167,11 @@ def test_merge_keeps_the_copy_with_history_and_moves_everything_onto_it():
                         picks.c.workspace_id == ws
                     )
                 )
-            ).all() == [(deluxe.id, True)]
+            ).all() == [(plain.id, True)]
             stored = await db.scalar(
                 select(proposals.c.input).where(proposals.c.workspace_id == ws)
             )
-        assert stored["album_id"] == str(deluxe.uuid)
+        assert stored["album_id"] == str(plain.uuid)
         # Nothing is left to merge.
         async with h.sessions() as db:
             assert [g.merge for g in await twins.find(db, ws)] == [[]]

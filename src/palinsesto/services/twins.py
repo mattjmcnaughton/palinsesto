@@ -2,17 +2,18 @@
 
 Copies are albums whose titles match with edition notes aside
 (`repo.album_key`) and that share a credited artist, or that share a UPC. The
-copy kept has the most history, then a Spotify link, a MusicBrainz link, a
-genre, then is the oldest. Merging moves every session entry, star, note,
-Pick, Discover card, sync record, service link the kept copy lacks, mark on
-the album and stored album ID onto it, then deletes the other copies. A
-single or EP beside the album (at most 3 tracks, or under half the album's)
-is listed but never merged.
+copy kept is the plain edition (no edition note in its title), then one with
+a Spotify link, a MusicBrainz link, a genre, the fewest tracks, the oldest.
+Merging moves every session entry, star, note, Pick, Discover card, sync
+record, service link the kept copy lacks, mark on the album and stored album
+ID onto it, then deletes the other copies. A
+single or EP beside the album (at most 3 tracks) is listed but never merged.
 
 Imports stop making new copies through `repo.twin`; this is for the ones
 made before it.
 """
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -54,14 +55,20 @@ class Copy:
     came_from: str = "other"
 
     def rank(self):
+        # The plain edition first, since Send plays every track of the copy
+        # kept; history moves onto it, so it never decides.
         return (
-            -self.rated,
-            -self.entries,
+            album_key(self.title) != _plain(self.title),
             "spotify" not in self.links,
             "musicbrainz" not in self.links,
             self.genre == "unsorted",
+            self.tracks,
             self.id,
         )
+
+
+def _plain(title: str) -> str:
+    return re.sub(r"[^0-9a-z]+", "", title.casefold())
 
 
 @dataclass
@@ -176,10 +183,7 @@ async def find(session, workspace_id: int) -> list[Group]:
     for members in together.values():
         if len(members) < 2:
             continue
-        longest = max(c.tracks for c in members)
-        full = [
-            c for c in members if c.tracks > SHORT_TRACKS and c.tracks * 2 >= longest
-        ]
+        full = [c for c in members if c.tracks > SHORT_TRACKS]
         short = [c for c in members if c not in full]
         if not full:
             continue

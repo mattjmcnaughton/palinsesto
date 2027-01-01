@@ -2662,3 +2662,25 @@ a.btn {
     height: 40px;
   }
 }
+
+/* A press heard and waiting on an answer, such as Send waiting on Spotify.
+   With reduced motion it only fades. */
+.spinner {
+  animation: spinner 0.9s linear infinite;
+}
+@keyframes spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: thinking-fade 1.6s ease-in-out infinite;
+  }
+}
+/* A busy button is off but still plainly the one working. */
+.spin button[aria-busy="true"]:disabled,
+.btn[aria-busy="true"]:disabled {
+  opacity: 1;
+  cursor: progress;
+}

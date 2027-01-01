@@ -1,8 +1,8 @@
 import { type FormEvent, useId, useState } from "react";
 import { Logo } from "../../components/Logo";
 import { ApiError, fetchJson } from "../../lib/api";
-import peak from "../peak.webp";
 import peakSmall from "../peak-small.webp";
+import peak from "../peak.webp";
 import "./landing.css";
 import discoverDark from "./shots/discover-dark.webp";
 import discoverDeskDark from "./shots/discover-desk-dark.webp";

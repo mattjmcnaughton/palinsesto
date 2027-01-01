@@ -456,8 +456,8 @@ export function mockApi(options: Options = {}) {
     ),
     http.get(`${base}/desk`, () => answer(desk)),
     http.get(`${base}/jobs`, () => {
-      const { sync, tagging, trails } = typeof desk === "string" ? demoDesk : desk;
-      return HttpResponse.json({ sync, tagging, trails });
+      const { sync, tagging, trails, sending } = typeof desk === "string" ? demoDesk : desk;
+      return HttpResponse.json({ sync, tagging, trails, sending });
     }),
     http.get(`${base}/spotify/setup`, () => answer(options.setup ?? setup)),
     http.post(`${base}/spotify/search`, () => HttpResponse.json(SEARCH)),

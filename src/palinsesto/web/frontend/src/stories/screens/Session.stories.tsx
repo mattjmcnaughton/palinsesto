@@ -165,6 +165,13 @@ export const Sequenced: Story = {
 };
 /** Finalized: the lineup locked, Reopen and Send. */
 export const Finalized: Story = { parameters: { msw: mockApi({ desk: withFinalized() }) } };
+/** Send pressed and waiting on Spotify: a spinner on both Send buttons, which stay off. */
+export const Sending: Story = {
+  parameters: { msw: mockApi({ desk: { ...withFinalized(), sending: true } }) },
+};
+const sendingVariants = variants(Sending);
+export const SendingDark: Story = sendingVariants.dark;
+export const SendingPhone: Story = sendingVariants.phone;
 /** Sent: Open in Spotify and Start next session. */
 export const Sent: Story = { parameters: { msw: mockApi({ desk: withSent() }) } };
 const sent = variants(Sent);

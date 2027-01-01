@@ -346,13 +346,21 @@ def up_next_of(data: dict) -> list[str]:
     ]
 
 
+# Workspaces with a Send under way in this process, so a screen that comes
+# back mid-Send, or another device, shows it until Spotify answers.
+SENDING: set[UUID] = set()
+
+
 async def read(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
     async with session.begin():
         workspace = await owned_workspace(session, actor, workspace_uuid, lock=True)
         await ensure_open_session(session, workspace)
         data = await load(session, workspace["id"])
     public_profile.publish(workspace["uuid"], data, today_of(workspace))
-    return view(data, rules_of(workspace["policy"]))
+    return {
+        **view(data, rules_of(workspace["policy"])),
+        "sending": workspace_uuid in SENDING,
+    }
 
 
 async def job_runs(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> dict:
@@ -369,6 +377,7 @@ async def job_runs(session, actor: AuthenticatedActor, workspace_uuid: UUID) -> 
         "sync": public_sync(runs.get(SYNC_KIND)),
         "tagging": public_sync(runs.get(TAG_KIND)),
         "trails": public_sync(runs.get(TRAILS_KIND)),
+        "sending": workspace_uuid in SENDING,
     }
 
 
@@ -390,7 +399,7 @@ async def write(session, actor, workspace_uuid, change) -> dict:
             data = await load(session, workspace["id"])
     # Committed: the public page follows, while the database is awake.
     public_profile.publish(workspace["uuid"], data, today_of(workspace))
-    return view(data, rules_of(stored))
+    return {**view(data, rules_of(stored)), "sending": workspace_uuid in SENDING}
 
 
 def not_found(what: str):
@@ -469,6 +478,14 @@ async def renumber(
 
 
 async def send(session, actor, workspace_uuid, spotify):
+    SENDING.add(workspace_uuid)
+    try:
+        await _send(session, actor, workspace_uuid, spotify)
+    finally:
+        SENDING.discard(workspace_uuid)
+
+
+async def _send(session, actor, workspace_uuid, spotify):
     # Albums found on MusicBrainz get their Spotify link first, if they can.
     await spotify.link_lineup(actor, workspace_uuid)
     try:

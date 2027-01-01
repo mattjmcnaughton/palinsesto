@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Desk, type SpinSession, nextPlaylistName, sessionTitle } from "../../lib/desk";
 import { DeskProvider, useStore } from "../../lib/store";
@@ -25,6 +26,8 @@ function fakeServer(start: Desk) {
   const writes: string[] = [];
   const held = new Map<string, () => void>();
   const failing = new Set<string>();
+  // True while a Send is under way, as the server reports it.
+  let sending = false;
   const open = () => openOf(desk);
   const change = (edit: (s: SpinSession) => SpinSession) => {
     desk = withOpenSession(edit, desk);
@@ -102,7 +105,14 @@ function fakeServer(start: Desk) {
   const fetch = async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     const route = `${method} ${path.slice(base.length)}`;
-    if (route === "GET /desk") return Response.json(desk);
+    if (route === "GET /desk") return Response.json({ ...desk, sending });
+    if (route === "GET /jobs")
+      return Response.json({
+        sync: desk.sync,
+        tagging: desk.tagging,
+        trails: desk.trails,
+        sending,
+      });
     if (route.endsWith(" /spin-session/refine")) {
       if (method === "POST") {
         writes.push(route);
@@ -145,7 +155,9 @@ function fakeServer(start: Desk) {
     }
     writes.push(route);
     const wait = held.get(route);
+    if (route === "POST /spotify/send") sending = true;
     if (wait) await new Promise<void>((resolve) => held.set(route, resolve));
+    sending = false;
     if (failing.delete(route))
       return Response.json(
         { detail: { code: "unavailable", message: "Try again." } },
@@ -183,16 +195,31 @@ const TODAY = "2026-11-16";
 
 function show(start: Desk, day?: string) {
   const server = fakeServer(start);
+  mount(server, day);
+  return server;
+}
+
+/** The screen on `server`, with a way to leave it and come back while the
+ *  app stays open. */
+function mount(server: ReturnType<typeof fakeServer>, day?: string) {
   vi.stubGlobal("fetch", server.fetch);
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  function App() {
+    const [here, setHere] = useState(true);
+    return (
       <DeskProvider workspaceId={WORKSPACE} fallback={() => null}>
-        <SessionView day={day} today={TODAY} />
+        <button type="button" onClick={() => setHere(!here)}>
+          {here ? "Elsewhere" : "Back"}
+        </button>
+        {here && <SessionView day={day} today={TODAY} />}
         <Toast />
       </DeskProvider>
+    );
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <App />
     </QueryClientProvider>,
   );
-  return server;
 }
 
 /** A step button; the first of its name is the step's own. */
@@ -293,6 +320,39 @@ it("generates, refines, applies and undoes with the pins, then finalizes and sen
   expect(await screen.findByRole("button", { name: "Start next session" })).toBeTruthy();
   expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(2);
 }, 20000);
+
+it("shows a Send is heard at once and until Spotify answers, also after coming back", async () => {
+  const server = show(withOpenSession((s) => ({ ...s, finalized: true, sent: null })));
+  const button = () => screen.getByRole("button", { name: "Send to Spotify" });
+  const release = server.hold("POST /spotify/send");
+  fireEvent.click(await screen.findByRole("button", { name: "Send to Spotify" }));
+  // At once, before the server answers: busy, and a second press sends nothing.
+  expect(button().getAttribute("aria-busy")).toBe("true");
+  expect(button().hasAttribute("disabled")).toBe(true);
+  expect(step("Send").getAttribute("aria-busy")).toBe("true");
+  fireEvent.click(button());
+  await settle();
+  expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(1);
+
+  // Another screen and back, with the app still open.
+  fireEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(
+    (await screen.findByRole("button", { name: "Send to Spotify" })).getAttribute("aria-busy"),
+  ).toBe("true");
+
+  // Opened again from scratch, as after a reload or on another device.
+  cleanup();
+  mount(server);
+  await waitFor(() => expect(button().getAttribute("aria-busy")).toBe("true"));
+
+  // Spotify answers: the reopened screen follows it to Sent.
+  release();
+  expect(
+    await screen.findByRole("button", { name: "Start next session" }, { timeout: 6000 }),
+  ).toBeTruthy();
+  expect(server.writes.filter((w) => w === "POST /spotify/send")).toHaveLength(1);
+}, 15000);
 
 it("calls the session by its playlist name, and once sent by the name Spotify has", async () => {
   const day = openOf(demoDesk).starts_on;

@@ -31,7 +31,7 @@ A sync's `phase` is `saved`, `playlists`, `tracks`, `albums` or `done`. Its coun
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | GET | `/desk` | | The desk; opens a session if none is open, dated by the next New session day, else today. `discover_waiting` counts the albums waiting on Discover |
-| GET | `/jobs` | | `{sync, tagging, trails}`: the desk's latest job runs alone, in the same shape. The browser reads it every few seconds while one is queued or running, then reads the desk once it ends |
+| GET | `/jobs` | | `{sync, tagging, trails, sending}`: the desk's latest job runs alone, in the same shape, and whether a Send is under way. The browser reads it every few seconds while one is queued or running or a Send is under way, then reads the desk once it ends |
 | PUT | `/tune` | `{guidance, discovery, era, variety, album_length, track_length, hours, rules?}` | Workspace guidance (up to 8,000 characters), familiar to experimental, old to new, focused to diverse genres, short to long albums and average tracks (0–100, neutral at 50), target length (1–12 hours). Generate reads them. With `rules` (every key of `rules`), Tune's limits are saved in the same write. |
 | PUT | `/spin-session/lineup` | `{album_ids, pinned?}` | Save the open session's lineup: up to 100 distinct Library albums in order, with the albums pinned in their places. Leave out `pinned` to keep the pins of the albums that stay; a pin outside the order answers 422 `invalid_pins`. `opener` and `closer`, from before row pins, are accepted as extra pins. 409 `finalized` once finalized; Refine applies through it. |
 | POST | `/spin-session/generate` | | Fill the lineup from Tune within its limits, keeping albums already on it. With guidance or a brief and a model key, one Maestro request plans it in play order and may add albums from outside the Library (confirmed on MusicBrainz, linked to Spotify); otherwise no model call |
@@ -81,7 +81,7 @@ Also under `/api/workspaces/{workspace_id}`. Failures answer `spotify_<code>` wi
 | DELETE | `/spotify/sync` | Stop the active sync; albums it imported stay |
 | POST | `/spotify/search` | `{q}`: up to 10 albums, each with `in_library` |
 | POST | `/spotify/import` | `{ref, add}`: put the album in the Library, and add it to the open session |
-| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the playlist's description and cover. A failure after the playlist exists records no `sent`; the next send fills that playlist |
+| POST | `/spotify/send` | Finalize the open session and create or replace its private playlist; records `sent` and writes the playlist's description and cover. A failure after the playlist exists records no `sent`; the next send fills that playlist. Until it answers, every desk and `/jobs` response says `sending: true` |
 | DELETE | `/spotify` | Forget the credentials and token; the Library and links stay |
 
 ## Sources

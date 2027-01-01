@@ -281,6 +281,8 @@ export interface Desk {
   sync: SyncRun | null;
   tagging: TagRun | null;
   trails: TrailRun | null;
+  /** A Send is under way: from the press until Spotify answers. */
+  sending?: boolean;
   /** Proposals waiting for the owner, from Trails or any agent, newest first. */
   proposals: Proposal[];
 }
@@ -402,8 +404,9 @@ export const syncing = (d: Desk) => active(d.sync);
 export const tagging = (d: Desk) => active(d.tagging);
 export const following = (d: Desk) => active(d.trails);
 /** The desk's job runs, as GET /jobs returns them while one runs. */
-export type JobRuns = Pick<Desk, "sync" | "tagging" | "trails">;
-export const working = (d: JobRuns) => active(d.sync) || active(d.tagging) || active(d.trails);
+export type JobRuns = Pick<Desk, "sync" | "tagging" | "trails" | "sending">;
+export const working = (d: JobRuns) =>
+  active(d.sync) || active(d.tagging) || active(d.trails) || !!d.sending;
 
 /** The open session, always last. */
 export const openSession = (d: Desk) => d.spin_sessions[d.spin_sessions.length - 1];

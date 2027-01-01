@@ -7,6 +7,7 @@ import {
   Disc3,
   ExternalLink,
   ListMusic,
+  LoaderCircle,
   Lock,
   Pin,
   Plus,
@@ -174,7 +175,12 @@ function OpenSession({ today }: { today: string }) {
   }
   const finalize = (final: boolean) =>
     act("PUT", "/spin-session/finalize", { final }, final ? `${title} is final.` : undefined);
+  // Shown at once, and kept in the store so a screen that comes back mid-Send
+  // still shows it; the server's answer, or GET /jobs, clears it.
+  const sending = !!desk.sending;
   const send = async () => {
+    if (sending) return false;
+    client.setQueryData<Desk>(deskKey(workspaceId), (d) => d && { ...d, sending: true });
     const ok = await act("POST", "/spotify/send");
     const after = client.getQueryData<Desk>(deskKey(workspaceId));
     if (ok && after) {
@@ -211,7 +217,7 @@ function OpenSession({ today }: { today: string }) {
       off: !ids.length,
     },
     Finalize: { run: () => finalize(true), off: s.finalized || !ids.length },
-    Send: { run: send, off: !s.finalized || isSent || !connected },
+    Send: { run: send, off: !s.finalized || isSent || !connected || sending },
   };
 
   const credit = (a: Album) => (
@@ -372,10 +378,19 @@ function OpenSession({ today }: { today: string }) {
                   type="button"
                   className={i < step ? "done" : ""}
                   aria-current={i === step ? "step" : undefined}
+                  aria-busy={name === "Send" && sending ? true : undefined}
                   disabled={held || off}
                   onClick={() => void runStep(run)}
                 >
-                  <b>{i < step ? <Check aria-label="Done" /> : i + 1}</b>
+                  <b>
+                    {name === "Send" && sending ? (
+                      <LoaderCircle className="spinner" aria-hidden />
+                    ) : i < step ? (
+                      <Check aria-label="Done" />
+                    ) : (
+                      i + 1
+                    )}
+                  </b>
                   {label}
                 </button>
               </li>
@@ -515,7 +530,14 @@ function OpenSession({ today }: { today: string }) {
                   Start next session
                 </button>
               ) : connected ? (
-                <button type="button" className="btn primary" disabled={busy} onClick={send}>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy || sending}
+                  aria-busy={sending || undefined}
+                  onClick={send}
+                >
+                  {sending && <LoaderCircle className="spinner" aria-hidden />}
                   {s.sent ? "Send again" : "Send to Spotify"}
                 </button>
               ) : (

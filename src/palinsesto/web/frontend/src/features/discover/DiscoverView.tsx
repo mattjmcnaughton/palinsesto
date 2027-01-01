@@ -21,7 +21,16 @@ export interface DiscoverCard {
   source: string;
   source_url: string | null;
   state: "waiting" | "interested" | "passed";
+  /** Your artists: a new album by a Library artist; New artists: the rest. */
+  section: Section;
 }
+export type Section = "your_artists" | "new_artists";
+const SECTIONS: { id: Section; name: string }[] = [
+  { id: "your_artists", name: "Your artists" },
+  { id: "new_artists", name: "New artists" },
+];
+/** A batch stops once this many albums wait in each section. */
+const SECTION_TARGET = 6;
 export interface Discover {
   waiting: DiscoverCard[];
   run: JobRun<"searched" | "found" | "dropped" | "linked" | "cost_microusd"> | null;
@@ -111,7 +120,8 @@ function UpNext() {
   );
 }
 
-/** New albums one at a time: Interested puts it Up next, Not for me passes. */
+/** New albums one at a time, in two sections: Interested puts it Up next, Not
+ * for me passes. */
 export function DiscoverView() {
   const { workspaceId, act, call, busy, say } = useStore();
   const client = useQueryClient();
@@ -124,6 +134,7 @@ export function DiscoverView() {
       q.state.data?.run && ["queued", "running"].includes(q.state.data.run.state) ? 3000 : false,
   });
   const [last, setLast] = useState<{ card: DiscoverCard; decision: Decision } | null>(null);
+  const [chosen, setChosen] = useState<Section | null>(null);
   // Albums decided here stay hidden, so a read the batch's polling started
   // before the decision landed cannot bring one back.
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
@@ -137,7 +148,11 @@ export function DiscoverView() {
   // Saving Looking for leaves the buttons enabled; Find waits for it instead.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const data = query.data;
-  const waiting = data?.waiting.filter((c) => !decided.has(c.id)) ?? [];
+  const all = data?.waiting.filter((c) => !decided.has(c.id)) ?? [];
+  const count = (id: Section) => all.filter((c) => c.section === id).length;
+  // Your artists first, until the owner picks a section or it runs out.
+  const section = chosen ?? (count("your_artists") ? "your_artists" : "new_artists");
+  const waiting = all.filter((c) => c.section === section);
   const card = waiting[0];
   const finding = !!data?.run && ["queued", "running"].includes(data.run.state);
   const failed = data?.run?.state === "failed";
@@ -210,13 +225,25 @@ export function DiscoverView() {
   return (
     <main className="discover">
       <Ask saved={data.guidance} onSave={guide} />
+      <div className="disc-sections" role="tablist" aria-label="Sections">
+        {SECTIONS.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={section === x.id}
+            onClick={() => setChosen(x.id)}
+          >
+            {x.name} <span className="dim">{count(x.id)}</span>
+          </button>
+        ))}
+      </div>
       {card ? (
         <article
           className="disc-card"
           key={card.id}
           aria-label={`${card.artists[0]}, ${card.title}`}
         >
-          <p className="disc-count dim">{waiting.length} waiting</p>
           <Cover album={{ id: card.id, image_url: card.image_url }} className="disc-cover" />
           <h2>
             <span className="disc-artist">{card.artists.join(", ")}</span>
@@ -288,7 +315,7 @@ export function DiscoverView() {
           <span />
         )}
         {card &&
-          waiting.length < 12 &&
+          waiting.length < SECTION_TARGET &&
           (finding ? (
             <span className="dim">Finding more…</span>
           ) : (

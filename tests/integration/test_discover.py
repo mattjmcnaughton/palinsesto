@@ -415,14 +415,15 @@ def test_a_batch_reads_the_same_however_long_the_history(monkeypatch):
     (first, searches, fetched), (again, searched_again, fetched_again) = found["long"]
     # Three searches for three different leads; each new album fetched once.
     assert searches == 3 and len(fetched) == len(set(fetched)) == 3, found
-    # The next batch: Night Ferry is known before any fetch. The Library's
-    # Paper Harbour has no MusicBrainz link, so only its title rules it out.
+    # The next batch: Night Ferry's artist already has a card waiting, so it is
+    # never searched. The Library's Paper Harbour has no MusicBrainz link, so
+    # only its title rules it out.
     harbour_group = f"/ws/2/release-group/{music_sources.mbid('Paper Harbour')}"
-    assert (searched_again, fetched_again) == (3, [harbour_group]), found
+    assert (searched_again, fetched_again) == (2, [harbour_group]), found
     # Two albums wait, short of 12, so each batch looks once more for
     # ListenBrainz neighbours before it stops. The Fresh Releases step reads
     # the owner's taste once more and finds its seeds' MusicBrainz IDs.
-    assert (first, again) == (141, 125), found
+    assert (first, again) == (147, 125), found
 
 
 def test_discover_shows_only_albums_with_a_player_and_keeps_looking(monkeypatch):
@@ -471,40 +472,57 @@ def test_discover_shows_only_albums_with_a_player_and_keeps_looking(monkeypatch)
     run(scenario)
 
 
-def test_discover_finds_fresh_releases_by_neighbours_of_starred_artists():
-    """Fresh Releases offers Juniper Static's album, heard alongside Marisol
-    Vane, whom the owner starred, by its MusicBrainz ID, with no search; an
-    album by an artist near no starred artist stays out."""
+def test_discover_fills_your_artists_and_new_artists_with_one_card_per_seed(
+    monkeypatch,
+):
+    """Fresh Releases gives two sections. Your artists: Marisol Vane, in the
+    Library with five stars, has a new album. New artists: two neighbours of
+    Marisol Vane have new albums, but only one card may come from her, and the
+    next batch adds none from her while that card waits. An album by an
+    artist near no starred artist stays out."""
+    monkeypatch.setitem(
+        music_sources.SIMILAR,
+        "Marisol Vane",
+        [("Juniper Static", 3100), ("Wren Ashby", 2000)],
+    )
 
     async def scenario(h):
-        await favourite_session(h)
+        _, marked = await favourite_session(h)
         h.sources.extra += [
             ("Quiet Static", ["Juniper Static"], 100, [("ambient", 3)]),
-            ("Static Bloom", ["Juniper Static"], 100, [("ambient", 3)]),
+            ("Kettle Songs", ["Wren Ashby"], 100, [("folk", 3)]),
+            ("Lamps Again", ["Marisol Vane"], 100, [("roots reggae", 3)]),
             ("Far Field", ["Una Distant"], 100, [("folk", 3)]),
         ]
-        h.sources.released |= {
-            "Quiet Static": (date.today() - timedelta(days=60)).isoformat(),
-            "Static Bloom": (date.today() - timedelta(days=30)).isoformat(),
-            "Far Field": (date.today() - timedelta(days=20)).isoformat(),
-        }
-        # Static Bloom is Juniper Static's latest, but Fresh Releases lists
-        # only Quiet Static.
-        h.sources.fresh = ["Quiet Static", "Far Field"]
+        recent = (date.today() - timedelta(days=20)).isoformat()
+        h.sources.released |= dict.fromkeys(
+            ["Quiet Static", "Kettle Songs", "Lamps Again", "Far Field"], recent
+        )
+        h.sources.fresh = ["Quiet Static", "Kettle Songs", "Lamps Again", "Far Field"]
 
         await h.call("POST", "/discover", status=202)
         await h.run_jobs()
         found = await h.call("GET", "/discover")
         assert found["run"]["state"] == "succeeded", found["run"]
+        sections = {c["title"]: c["section"] for c in found["waiting"]}
+        assert sections.pop("Lamps Again") == "your_artists", found["waiting"]
+        assert list(sections.values()) == ["new_artists"], found["waiting"]
+        assert set(sections) < {"Quiet Static", "Kettle Songs"}
         cards = {c["title"]: c for c in found["waiting"]}
-        assert "Far Field" not in cards and "Static Bloom" not in cards
-        quiet = cards["Quiet Static"]
-        group = music_sources.mbid("Quiet Static")
-        assert quiet["source"] == "ListenBrainz"
-        assert quiet["source_url"] == f"https://listenbrainz.org/album/{group}/"
-        assert quiet["reason"].startswith(
-            "ListenBrainz listeners play Juniper Static alongside Marisol Vane"
+        assert cards["Lamps Again"]["reason"] == (
+            f"New from Marisol Vane, whose album you gave 5 stars on {marked}."
+        )
+        (new,) = sections
+        group = music_sources.mbid(new)
+        assert cards[new]["source_url"] == f"https://listenbrainz.org/album/{group}/"
+        assert cards[new]["reason"].endswith(
+            f"alongside Marisol Vane, whose album you gave 5 stars on {marked}."
         )
         assert "/1/explore/fresh-releases/" in h.sources.paths
+
+        await h.call("POST", "/discover", status=202)
+        await h.run_jobs()
+        again = await h.call("GET", "/discover")
+        assert [c["title"] for c in again["waiting"]] == list(cards)
 
     run(scenario)

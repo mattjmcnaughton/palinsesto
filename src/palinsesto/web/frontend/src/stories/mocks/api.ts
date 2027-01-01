@@ -375,6 +375,7 @@ const card = (
   reason: string,
   source: string,
   source_url: string | null,
+  section: DiscoverCard["section"] = "new_artists",
 ): DiscoverCard => ({
   id: `7f0c2a52-0000-4000-8000-0000000000d${n}`,
   title,
@@ -390,6 +391,7 @@ const card = (
   source,
   source_url,
   state: "waiting",
+  section,
 });
 /** Discover with invented albums waiting: two from a web search, one from ListenBrainz. */
 export const discover: Discover = {
@@ -424,6 +426,23 @@ export const discover: Discover = {
   ],
   run: null,
   guidance: "Spiritual jazz and afrobeat, nothing too loud",
+};
+/** Discover with albums waiting in both sections. */
+export const discoverBoth: Discover = {
+  ...discover,
+  waiting: [
+    ...discover.waiting,
+    card(
+      4,
+      "Calder Moss",
+      "Second Ferry",
+      "afrobeat",
+      "New from Calder Moss, whose album you gave 5 stars on Mon 16 Nov.",
+      "ListenBrainz",
+      "https://listenbrainz.org/album/00000000-0000-4000-8000-000000000004/",
+      "your_artists",
+    ),
+  ],
 };
 const finding: Discover = {
   waiting: [],

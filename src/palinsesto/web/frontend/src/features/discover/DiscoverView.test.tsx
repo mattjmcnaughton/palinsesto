@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest";
 import type { Desk } from "../../lib/desk";
 import { App } from "../../routes/__root";
-import { WORKSPACE, demoDesk, discover, session } from "../../stories/mocks/api";
+import { WORKSPACE, demoDesk, discover, discoverBoth, session } from "../../stories/mocks/api";
 import type { Discover, DiscoverCard } from "./DiscoverView";
 
 afterEach(() => {
@@ -127,7 +127,7 @@ it("moves on at once, and a read made before a decision lands never brings the a
   await settle();
   expect(reads()).toBe(before + 1);
   expect(screen.queryByText(lanterns.title)).toBeNull();
-  expect(screen.getByText("2 waiting")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "New artists 2" })).toBeTruthy();
   await passing();
   await screen.findByRole("button", { name: "Undo Not for me" });
 
@@ -165,7 +165,7 @@ it("brings the album back on Undo, even past a read that started before it", asy
   await stale();
   await settle();
   expect(screen.getByText(lanterns.title)).toBeTruthy();
-  expect(screen.getByText("3 waiting")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "New artists 3" })).toBeTruthy();
 });
 
 it("puts the album back and says why when a decision fails", async () => {
@@ -196,4 +196,16 @@ it("finds albums when Find is clicked straight from Looking for, after saving it
   await screen.findByText("Finding albums…");
   const writes = server.calls.filter((c) => !c.startsWith("GET"));
   expect(writes).toEqual(["PUT /discover/guidance", "POST /discover"]);
+});
+
+it("shows Your artists first, each section with its own count, and switches on a tab", async () => {
+  serve(discoverBoth);
+  show();
+  await screen.findByText("Second Ferry");
+  expect(screen.getByRole("tab", { name: "Your artists 1", selected: true })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "New artists 3" })).toBeTruthy();
+  expect(screen.queryByText(lanterns.title)).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "New artists 3" }));
+  expect(screen.getByText(lanterns.title)).toBeTruthy();
+  expect(screen.queryByText("Second Ferry")).toBeNull();
 });

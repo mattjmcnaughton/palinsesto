@@ -1,7 +1,8 @@
 """Discover: new albums, shown one at a time, that the owner marks or passes.
 
-A background job (KIND) fills the queue to TARGET waiting albums in five
-phases, each one bounded step at a time:
+Each card is in one section: Your artists, a new album by an artist already in
+the Library, or New artists. A background job (KIND) fills each section to
+SECTION_TARGET waiting albums in five phases, each one bounded step at a time:
 
 1. link: Interested albums without a Spotify link get one Spotify search each,
    so they can be sent. Any Spotify failure skips this phase; nothing else in
@@ -13,12 +14,13 @@ phases, each one bounded step at a time:
    of a dollar. When the owner asked for something (their Discover guidance),
    the answer also names the period to look in and the artists to start
    ListenBrainz from.
-3. fresh: ListenBrainz Fresh Releases, the albums of the last 90 days, by
-   ListenBrainz neighbours of FRESH_SEEDS artists picked at random from those
-   the owner starred (four or five stars) or marked favourite. Up to
-   FRESH_LEADS of them, picked at random, one per artist, each with its
-   MusicBrainz release group, so none needs a search. Skipped when the ask
-   names a period.
+3. fresh: ListenBrainz Fresh Releases, the albums of the last 90 days, each
+   with its MusicBrainz release group, so none needs a search. Your artists:
+   up to FRESH_LEADS by Library artists, starred and favourite artists first.
+   New artists: up to FRESH_LEADS, picked at random, by ListenBrainz
+   neighbours of FRESH_SEEDS artists picked at random from those the owner
+   starred (four or five stars) or marked favourite, one per seed. Skipped
+   when the ask names a period.
 4. similar: ListenBrainz artists heard alongside up to SEEDS artists: those
    the ask named, else favourite artists, ones with an album at four or five
    stars, or ones marked Interested; never one in the Library.
@@ -29,8 +31,11 @@ phases, each one bounded step at a time:
    shown or in the Library is dropped before MusicBrainz is asked about it.
    Only an album MusicBrainz links to Spotify shows, so every card plays
    Spotify's player; others are kept unseen so no later batch asks about them
-   again. When the leads run out short of TARGET, the batch goes back to
+   again. When the leads run out short of the targets, the batch goes back to
    similar for new neighbours, up to ROUNDS passes in all.
+
+Variety: the queue holds at most one waiting card per credited artist and one
+per seed (the starred artist whose neighbours led to it), whatever the source.
 
 Interested makes the album a Library album (linked to MusicBrainz, and to
 the Spotify album its card plays, with no Spotify request) and a Pick marked
@@ -54,7 +59,13 @@ from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError
 from palinsesto.models.accounts import workspaces
-from palinsesto.models.discovery import SHOWN, discoveries
+from palinsesto.models.discovery import (
+    NEW_ARTISTS,
+    SECTIONS,
+    SHOWN,
+    YOUR_ARTISTS,
+    discoveries,
+)
 from palinsesto.models.library import album_artists, albums, artists, service_links
 from palinsesto.models.maestro import picks
 from palinsesto.models.spin_sessions import spin_entries, spin_sessions
@@ -78,11 +89,12 @@ from palinsesto.services.sources import plain_title, same_title, title_key
 log = structlog.get_logger(__name__)
 
 KIND = "discover"
-# A batch stops once this many albums wait.
-TARGET = 12
+# A batch stops once this many albums wait in each section.
+SECTION_TARGET = 6
 # "New": first released within about eighteen months.
 NEW_DAYS = 548
-SEEDS = 3
+SEEDS = 6
+# Neighbours per artist the ask named; the owner's own seeds give one each.
 NEIGHBOURS = 3
 LINKS_PER_RUN = 8
 BUSY_STEPS = 6
@@ -93,6 +105,8 @@ FRESH_SEEDS = 6
 FRESH_LEADS = 8
 # Genres the web search is pointed at: the Library's most common ones.
 TOP_GENRES = 6
+# Various Artists: its compilations are nobody's new album.
+VARIOUS_ARTISTS = "89ad4ac3-39f7-470e-963a-56509c546377"
 # Passes through similar and match a batch makes to fill the queue.
 ROUNDS = 3
 COVER = "https://coverartarchive.org/release-group/{}/front-250"
@@ -112,6 +126,17 @@ def window(cursor: dict) -> tuple[str, str]:
     return (date.today() - timedelta(days=NEW_DAYS)).isoformat(), "9999-12-31"
 
 
+def full(waiting: dict[str, int]) -> bool:
+    """Whether every section has its target waiting."""
+    return all(waiting.get(x, 0) >= SECTION_TARGET for x in SECTIONS)
+
+
+def turns(*lists: list) -> list:
+    """The lists' items taking turns, so none crowds out the others."""
+    longest = max((len(x) for x in lists), default=0)
+    return [x[i] for i in range(longest) for x in lists if i < len(x)]
+
+
 def card(row) -> dict:
     return {
         "id": str(row["uuid"]),
@@ -127,6 +152,7 @@ def card(row) -> dict:
         "source": row["source"],
         "source_url": row["source_url"],
         "state": row["state"],
+        "section": row["section"],
     }
 
 
@@ -160,6 +186,14 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         .all()
     )
     library_artists = {a["name"].casefold() for a in data["artists"].values()}
+    # MusicBrainz artist ID -> a Library artist's name.
+    library_mbids = {
+        link["ref"]: a["name"]
+        for a in data["artists"].values()
+        for link in a.get("links") or []
+        if link["service"] == "musicbrainz"
+    }
+    shown = [x for x in rows if x["state"] == "waiting" and x["spotify_ref"]]
     blocked = {
         domain.artists[a].casefold()
         for a in domain.marked("blocked")
@@ -227,7 +261,10 @@ async def _taste(session, workspace_id: int) -> dict[str, Any]:
         ),
         "known_artists": {n.casefold() for x in rows for _, n in x["artists"]},
         "library_artists": library_artists,
-        "waiting": sum(1 for x in rows if x["state"] == "waiting" and x["spotify_ref"]),
+        "library_mbids": library_mbids,
+        "waiting": {x: sum(1 for y in shown if y["section"] == x) for x in SECTIONS},
+        "waiting_artists": {n.casefold() for x in shown for _, n in x["artists"]},
+        "waiting_seeds": {x["seed"].casefold() for x in shown if x["seed"]},
     }
 
 
@@ -528,7 +565,7 @@ class Discover:
                     ).where(workspaces.c.id == run.workspace_id)
                 )
             ).one()
-        if taste["waiting"] >= TARGET:
+        if full(taste["waiting"]):
             return Step({}, True, cursor)
         try:
             chosen = model_id(self.config)
@@ -567,16 +604,22 @@ class Discover:
             if cost:
                 counts["cost_microusd"] = round(float(cost) * 1_000_000)
             # A model sometimes names an album twice; ask MusicBrainz once.
+            # A model sometimes names an album twice; ask MusicBrainz once, and
+            # not at all about an artist who already has a card waiting.
             seen: set[tuple[str, str]] = set()
             for lead in result.output.albums:
-                same = (title_key(lead.title), lead.artist.strip().casefold())
-                if same in seen:
+                name = lead.artist.strip().casefold()
+                same = (title_key(lead.title), name)
+                if same in seen or name in taste["waiting_artists"]:
                     continue
                 seen.add(same)
                 url = lead.url if (lead.url or "").startswith("https://") else None
                 leads.append(
                     {
                         "via": "web",
+                        "section": YOUR_ARTISTS
+                        if name in taste["library_artists"]
+                        else NEW_ARTISTS,
                         "artist": lead.artist.strip(),
                         "title": lead.title.strip(),
                         "reason": " ".join(lead.reason.split())[:300],
@@ -603,24 +646,29 @@ class Discover:
         return Step(counts, False, {**self._next(cursor), "leads": leads, **steer})
 
     async def _fresh(self, run: JobRun, cursor: dict) -> Step:
-        """Fresh Releases by neighbours of artists the owner starred, at random."""
+        """Fresh Releases: new albums by Library artists (Your artists), and by
+        neighbours of artists the owner starred, one per seed, at random (New
+        artists)."""
         if cursor.get("era"):
             return Step({}, False, self._next(cursor))
         async with self.sessions() as session, session.begin():
             taste = await _taste(session, run.workspace_id)
+        closed = taste["passed_artists"] | taste["waiting_artists"]
         starred: dict[str, tuple[str, str]] = {}
         for name, why in taste["seeds"]:
             if name.casefold() not in taste["passed_artists"]:
                 starred.setdefault(name.casefold(), (name, why))
-        seeds = random.sample(list(starred.values()), min(FRESH_SEEDS, len(starred)))
+        taken = taste["waiting_seeds"] | set(cursor.get("seeded", []))
+        pool = [x for key, x in starred.items() if key not in taken]
+        seeds = random.sample(pool, min(FRESH_SEEDS, len(pool)))
         skip = (
             taste["library_artists"]
-            | taste["passed_artists"]
+            | closed
             | taste["known_artists"]
             | {lead["artist"].casefold() for lead in cursor["leads"]}
         )
-        # Neighbour MBID -> (name, seed, why), nearest first for each seed.
-        near: dict[str, tuple[str, str, str]] = {}
+        # Neighbour MBID -> [(name, seed, why)], one per seed it came from.
+        near: dict[str, list[tuple[str, str, str]]] = {}
         fresh = []
         sources = self.sources()
         try:
@@ -633,49 +681,95 @@ class Discover:
                     continue
                 for artist in await sources.listenbrainz.similar_artists(mbid, 100):
                     if artist.name and artist.name.casefold() not in skip:
-                        near.setdefault(artist.mbid, (artist.name, seed, why))
-            if near:
-                fresh = await sources.listenbrainz.fresh_albums()
+                        near.setdefault(artist.mbid, []).append(
+                            (artist.name, seed, why)
+                        )
+            fresh = await sources.listenbrainz.fresh_albums()
         except SourceError as error:
             if error.code == "busy":
                 return await self._busy(cursor)
             log.warning("discover_fresh", error=f"{error.service}_{error.code}")
         random.shuffle(fresh)
-        leads: list[dict] = []
+        mine: list[dict] = []
+        theirs: list[dict] = []
+        used_seeds: set[str] = set()
+        used: set[str] = set()
         for release in fresh:
-            artist = next((m for m in release.artist_mbids if m in near), None)
-            if artist is None or release.artist.casefold() in skip:
+            if VARIOUS_ARTISTS in release.artist_mbids:
                 continue
-            name, seed, why = near.pop(artist)
-            leads.append(
+            own = next(
+                (
+                    taste["library_mbids"][m]
+                    for m in release.artist_mbids
+                    if m in taste["library_mbids"]
+                ),
+                release.artist
+                if release.artist.casefold() in taste["library_artists"]
+                else None,
+            )
+            if own is not None:
+                key = own.casefold()
+                if key in closed or key in used:
+                    continue
+                used.add(key)
+                why = starred.get(key, (own, "an artist in your Library"))[1]
+                mine.append(
+                    _fresh_lead(release, own, YOUR_ARTISTS, f"New from {own}, {why}.")
+                )
+                continue
+            artist = next((m for m in release.artist_mbids if m in near), None)
+            if artist is None or len(theirs) >= FRESH_LEADS:
+                continue
+            open_seeds = [x for x in near[artist] if x[1].casefold() not in used_seeds]
+            name = near[artist][0][0]
+            if (
+                not open_seeds
+                or name.casefold() in used
+                or release.artist.casefold() in skip
+            ):
+                continue
+            name, seed, why = open_seeds[0]
+            used_seeds.add(seed.casefold())
+            used.add(name.casefold())
+            theirs.append(
                 {
-                    "via": "similar",
-                    "artist": name,
+                    **_fresh_lead(
+                        release,
+                        name,
+                        NEW_ARTISTS,
+                        f"ListenBrainz listeners play {name} "
+                        f"alongside {seed}{', ' + why if why else ''}.",
+                    ),
                     "artist_mbid": artist,
-                    "mbid": release.group_mbid,
-                    "reason": f"ListenBrainz listeners play {name} "
-                    f"alongside {seed}{', ' + why if why else ''}.",
-                    "source": "ListenBrainz",
-                    "url": f"https://listenbrainz.org/album/{release.group_mbid}/",
+                    "seed": seed,
                 }
             )
-            if len(leads) >= FRESH_LEADS:
-                break
-        log.info("discover_fresh", seeds=len(seeds), leads=len(leads))
-        # Web and fresh leads take turns, so neither crowds out the other.
-        web = cursor["leads"]
-        mixed = [x for pair in zip(web, leads, strict=False) for x in pair]
-        mixed += web[len(leads) :] + leads[len(web) :]
-        return Step({}, False, {**self._next(cursor), "leads": mixed})
+        # Starred and favourite artists first, the rest at random.
+        mine.sort(key=lambda x: x["artist"].casefold() not in starred)
+        mine = mine[:FRESH_LEADS]
+        log.info("discover_fresh", seeds=len(seeds), leads=len(theirs), own=len(mine))
+        return Step(
+            {},
+            False,
+            {**self._next(cursor), "leads": turns(cursor["leads"], theirs, mine)},
+        )
 
     async def _similar(self, run: JobRun, cursor: dict) -> Step:
         async with self.sessions() as session, session.begin():
             taste = await _taste(session, run.workspace_id)
+        asked_for = cursor.get("seeds", [])
+        # The artists the ask named, three neighbours each; else the owner's
+        # own, one each, leaving out seeds that already have a card waiting.
+        taken = taste["waiting_seeds"] | set(cursor.get("seeded", []))
+        start = [(name, "") for name in asked_for] or [
+            x
+            for x in (
+                taste["seeds"][:2] + taste["interested_seeds"][:1] + taste["seeds"][2:]
+            )
+            if x[0].casefold() not in taken
+        ]
+        per_seed = NEIGHBOURS if asked_for else 1
         seeds: list[tuple[str, str]] = []
-        # The artists the ask named, else the owner's own.
-        start = [(name, "") for name in cursor.get("seeds", [])] or (
-            taste["seeds"][:2] + taste["interested_seeds"][:1] + taste["seeds"][2:]
-        )
         for name, why in start:
             if name.casefold() in taste["passed_artists"]:
                 continue
@@ -699,7 +793,7 @@ class Discover:
                     continue
                 found = 0
                 for artist in await sources.listenbrainz.similar_artists(mbid, 12):
-                    if found >= NEIGHBOURS or not artist.name:
+                    if found >= per_seed or not artist.name:
                         break
                     if artist.name.casefold() in skip:
                         continue
@@ -707,8 +801,10 @@ class Discover:
                     leads.append(
                         {
                             "via": "similar",
+                            "section": NEW_ARTISTS,
                             "artist": artist.name,
                             "artist_mbid": artist.mbid,
+                            "seed": None if asked_for else seed,
                             "reason": f"ListenBrainz listeners play {artist.name} "
                             f"alongside {seed}{', ' + why if why else ''}.",
                             "source": "ListenBrainz",
@@ -744,12 +840,16 @@ class Discover:
 
     async def _match(self, run: JobRun, cursor: dict) -> Step:
         async with self.sessions() as session:
-            waiting = await session.scalar(
-                select(func.count()).where(
-                    discoveries.c.workspace_id == run.workspace_id, SHOWN
-                )
+            waiting = dict(
+                (
+                    await session.execute(
+                        select(discoveries.c.section, func.count())
+                        .where(discoveries.c.workspace_id == run.workspace_id, SHOWN)
+                        .group_by(discoveries.c.section)
+                    )
+                ).all()
             )
-        if waiting >= TARGET:
+        if full(waiting):
             return Step({}, True, cursor)
         if not cursor["leads"]:
             again = cursor.get("round", 1) + 1
@@ -757,6 +857,13 @@ class Discover:
                 return Step({}, True, cursor)
             return Step({}, False, {**cursor, "phase": "similar", "round": again})
         lead, rest = cursor["leads"][0], cursor["leads"][1:]
+        seed = (lead.get("seed") or "").casefold()
+        # A full section, or a seed that already gave a card this batch, needs
+        # no MusicBrainz request.
+        if waiting.get(lead.get("section", NEW_ARTISTS), 0) >= SECTION_TARGET or (
+            seed and seed in cursor.get("seeded", [])
+        ):
+            return Step({}, False, {**cursor, "leads": rest})
         try:
             row = await self._confirm(
                 run.workspace_id, lead, window(cursor), cursor.get("avoid", [])
@@ -778,6 +885,8 @@ class Discover:
             )
         if not row["spotify_ref"]:
             return Step({"dropped": 1}, False, nxt)
+        if seed and done.rowcount:
+            nxt["seeded"] = [*cursor.get("seeded", []), seed]
         return Step({"found": done.rowcount}, False, nxt)
 
     async def _confirm(
@@ -818,7 +927,8 @@ class Discover:
             if await _closed_to(session, workspace_id, group.title, names):
                 return None
         genre = genre_from(group.genres) or "unsorted"
-        if lead["via"] == "similar" and genre in avoid:
+        new_artist = lead.get("section", NEW_ARTISTS) == NEW_ARTISTS
+        if lead["via"] == "similar" and new_artist and genre in avoid:
             return None
         releases = await mb.releases(group.mbid)
         dated = (
@@ -843,6 +953,8 @@ class Discover:
             "source": lead["source"],
             "source_url": lead.get("url"),
             "via": lead["via"],
+            "section": lead.get("section", NEW_ARTISTS),
+            "seed": (lead.get("seed") or "")[:300] or None,
         }
 
 
@@ -871,7 +983,8 @@ async def _known(session, workspace_id: int, mbid: str) -> bool:
 
 async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -> bool:
     """Whether an album with this title by these artists is already in the
-    Library, or one of them was passed on Discover or is blocked.
+    Library, or one of them was passed on Discover, is blocked, or already has
+    a card waiting (one per artist in the queue).
 
     Reads only rows that name one of the artists, so it costs the same however
     long the history; names compare casefolded, as everywhere in Discover."""
@@ -895,7 +1008,7 @@ async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -
     passed = await session.scalars(
         select(discoveries.c.artists).where(
             discoveries.c.workspace_id == workspace_id,
-            discoveries.c.state == "passed",
+            or_(discoveries.c.state == "passed", SHOWN),
             exists(select(credit).where(func.lower(credit[1].astext).in_(lowered))),
         )
     )
@@ -937,6 +1050,19 @@ async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -
     return any(
         verdict == "not_for_me" and n.casefold() in folded for n, verdict in latest
     )
+
+
+def _fresh_lead(release, artist: str, section: str, reason: str) -> dict:
+    """A lead for one Fresh Releases album, by its release group."""
+    return {
+        "via": "similar",
+        "section": section,
+        "artist": artist,
+        "mbid": release.group_mbid,
+        "reason": reason,
+        "source": "ListenBrainz",
+        "url": f"https://listenbrainz.org/album/{release.group_mbid}/",
+    }
 
 
 def asked(draft) -> dict[str, Any]:

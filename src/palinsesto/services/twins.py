@@ -4,7 +4,7 @@ Copies are albums whose titles match with edition notes aside
 (`repo.album_key`) and that have the same credited artists, or that share a
 UPC. The
 copy kept is the plain edition (no edition note in its title), then one with
-a Spotify link, a MusicBrainz link, a genre, the fewest tracks, the oldest.
+a Spotify link, the fewest tracks, a MusicBrainz link, a genre, the oldest.
 Merging moves every session entry, star, note, Pick, Discover card, sync
 record, service link the kept copy lacks, mark on the album and stored album
 ID onto it, then deletes the other copies. A
@@ -61,9 +61,9 @@ class Copy:
         return (
             album_key(self.title) != _plain(self.title),
             "spotify" not in self.links,
+            self.tracks,
             "musicbrainz" not in self.links,
             self.genre == "unsorted",
-            self.tracks,
             self.id,
         )
 

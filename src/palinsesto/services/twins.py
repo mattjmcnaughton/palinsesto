@@ -1,7 +1,8 @@
 """Find the albums a Library holds more than once, and merge each into one.
 
 Copies are albums whose titles match with edition notes aside
-(`repo.album_key`) and that share a credited artist, or that share a UPC. The
+(`repo.album_key`) and that have the same credited artists, or that share a
+UPC. The
 copy kept is the plain edition (no edition note in its title), then one with
 a Spotify link, a MusicBrainz link, a genre, the fewest tracks, the oldest.
 Merging moves every session entry, star, note, Pick, Discover card, sync
@@ -167,7 +168,8 @@ async def find(session, workspace_id: int) -> list[Group]:
     first: dict[tuple, int] = {}
     for c in copies.values():
         key = album_key(c.title)
-        marks = [("t", key, a.casefold()) for a in c.artists] if key else []
+        credited = ",".join(sorted({a.casefold() for a in c.artists}))
+        marks = [("t", key, credited)] if key and credited else []
         if c.upc:
             marks.append(("u", c.upc, ""))
         for mark in marks:

@@ -973,17 +973,23 @@ def test_a_kicked_album_stays_out_through_syncs_until_it_comes_back():
         )
         live.update(id=spotify.sid("live"), uri=f"spotify:album:{spotify.sid('live')}")
         fake.albums[live["id"]] = live
-        fake.saved += [reissue["id"], live["id"]]
+        # So is another recording of it, crediting another performer.
+        other = spotify.album_object(
+            "Tidal Lamps", ["Marisol Vane", "Orrin Pell"], "2026-12-02", [300], "3"
+        )
+        other.update(
+            id=spotify.sid("other"), uri=f"spotify:album:{spotify.sid('other')}"
+        )
+        fake.albums[other["id"]] = other
+        fake.saved += [reissue["id"], live["id"], other["id"]]
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
-        assert desk["sync"]["counts"]["imported"] == 1
-        new = {
-            a["title"] for a in desk["albums"].values() if a["id"] not in ids.values()
-        }
-        assert new == {"Tidal Lamps (Live)"}
+        assert desk["sync"]["counts"]["imported"] == 2
+        new = [a for a in desk["albums"].values() if a["id"] not in ids.values()]
+        assert sorted(a["title"] for a in new) == ["Tidal Lamps", "Tidal Lamps (Live)"]
         assert desk["albums"][lamps]["kicked"]["until"] is None
-        live_id = next(a["id"] for a in desk["albums"].values() if "Live" in a["title"])
-        desk = await h.call("PUT", f"/albums/{live_id}/kick", json={})
+        for album in new:
+            desk = await h.call("PUT", f"/albums/{album['id']}/kick", json={})
         assert desk["candidates"] == []
 
         # A timed kick ends on its own on its last day.

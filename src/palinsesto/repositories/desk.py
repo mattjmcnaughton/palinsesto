@@ -494,25 +494,46 @@ async def twin(
 ) -> int | None:
     """The Library album this one is another copy of, or None when it is new:
     the one linked to the same MusicBrainz release group, else one with the
-    same UPC, else the oldest with the same title, edition notes aside, by one
-    of the same credited artists. Reads only that artist's albums."""
+    same UPC, else the oldest with the same title, edition notes aside, and
+    the same credited artists, so another recording of a work stays apart.
+    Reads only the albums of these artists."""
     if mbid:
         found = await linked(session, workspace_id, "musicbrainz", mbid)
         if found and found["album_id"]:
             return found["album_id"]
-    same = func.lower(artists.c.name).in_(sorted({n.lower() for n in names}))
+    lowered = sorted({n.lower() for n in names})
+    near = (
+        select(album_artists.c.album_id)
+        .join(artists, artists.c.id == album_artists.c.artist_id)
+        .where(
+            artists.c.workspace_id == workspace_id,
+            func.lower(artists.c.name).in_(lowered),
+        )
+    )
+    same = albums.c.id.in_(near)
     if upc:
         same = same | (albums.c.upc == upc)
     rows = (
         await session.execute(
-            select(albums.c.id, albums.c.title, albums.c.upc)
+            select(
+                albums.c.id,
+                albums.c.title,
+                albums.c.upc,
+                func.array_agg(func.lower(artists.c.name)).label("names"),
+            )
             .join(album_artists, album_artists.c.album_id == albums.c.id)
             .join(artists, artists.c.id == album_artists.c.artist_id)
             .where(albums.c.workspace_id == workspace_id, same)
+            .group_by(albums.c.id)
             .order_by(albums.c.id)
         )
     ).all()
-    key = album_key(title)
+    key, credited = album_key(title), set(lowered)
     return next((r.id for r in rows if upc and r.upc == upc), None) or next(
-        (r.id for r in rows if key and album_key(r.title) == key), None
+        (
+            r.id
+            for r in rows
+            if key and album_key(r.title) == key and set(r.names) == credited
+        ),
+        None,
     )

@@ -773,6 +773,20 @@ def test_find_adds_an_album_kept_all_week_into_each_session_until_it_ends():
         nothing = {"title": "Glass Choir", "artist": "Ivo Lantern"}
         assert (await h.call("POST", "/albums/find", json=nothing))["album"] is None
         await h.call("POST", "/albums", json={"again": "week"}, status=422)
+        # Saved later on Spotify as a remaster, the album found on MusicBrainz
+        # gains its Spotify link instead of a twin.
+        remaster = spotify.album_object(
+            "Night Ferry - 2024 Remaster", ["Calder Moss"], "2024-03-01", [300], "7"
+        )
+        key = spotify.sid("Night Ferry remaster")
+        remaster |= {"id": key, "uri": f"spotify:album:{key}"}
+        h.spotify.albums[key] = remaster
+        h.spotify.saved = [key]
+        await h.call("POST", "/spotify/sync", status=202)
+        desk = await h.run_jobs()
+        ferries = [a for a in desk["albums"].values() if "Night Ferry" in a["title"]]
+        assert [a["id"] for a in ferries] == [ferry["id"]]
+        assert {x["service"] for x in ferries[0]["links"]} == {"musicbrainz", "spotify"}
 
     run(scenario)
 
@@ -940,21 +954,36 @@ def test_a_kicked_album_stays_out_through_syncs_until_it_comes_back():
         assert desk["candidates"] == []
         assert [p["title"] for p in desk["proposals"]] == ["other"]
 
-        # Saved again under a new Spotify ID, and with another UPC, the
-        # kicked-out album comes in kicked out too.
+        # Saved again as another edition under a new Spotify ID and UPC, the
+        # kicked-out album gains no twin and stays out.
         reissue = spotify.album_object(
-            "Tidal Lamps", ["Marisol Vane"], "2026-11-13", [312], "000000000999"
+            "Tidal Lamps (Deluxe Edition)",
+            ["Marisol Vane"],
+            "2026-11-13",
+            [312, 240],
+            "000000000999",
         )
         reissue.update(
             id=spotify.sid("reissue"), uri=f"spotify:album:{spotify.sid('reissue')}"
         )
         fake.albums[reissue["id"]] = reissue
-        fake.saved.append(reissue["id"])
+        # A live album of the same name is another album.
+        live = spotify.album_object(
+            "Tidal Lamps (Live)", ["Marisol Vane"], "2026-12-01", [400], "2"
+        )
+        live.update(id=spotify.sid("live"), uri=f"spotify:album:{spotify.sid('live')}")
+        fake.albums[live["id"]] = live
+        fake.saved += [reissue["id"], live["id"]]
         await h.call("POST", "/spotify/sync", status=202)
         desk = await h.run_jobs()
         assert desk["sync"]["counts"]["imported"] == 1
-        twin = next(a for a in desk["albums"].values() if a["id"] not in ids.values())
-        assert twin["kicked"] == {"on": today.isoformat(), "until": None}
+        new = {
+            a["title"] for a in desk["albums"].values() if a["id"] not in ids.values()
+        }
+        assert new == {"Tidal Lamps (Live)"}
+        assert desk["albums"][lamps]["kicked"]["until"] is None
+        live_id = next(a["id"] for a in desk["albums"].values() if "Live" in a["title"])
+        desk = await h.call("PUT", f"/albums/{live_id}/kick", json={})
         assert desk["candidates"] == []
 
         # A timed kick ends on its own on its last day.

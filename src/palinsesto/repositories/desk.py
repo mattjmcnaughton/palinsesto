@@ -1,5 +1,6 @@
 """Read a Workspace's Library and spin sessions; write Library records."""
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -465,32 +466,53 @@ async def artist_for(
     return artist
 
 
-async def kicked_twin(
-    session, workspace_id: int, title: str, lead_artist: str, upc: str | None
-) -> tuple[date, date | None] | None:
-    """The kick of an album already kicked out that this one duplicates, by UPC
-    or by title and lead artist, so an import under a new ID stays out too."""
-    same = (func.lower(albums.c.title) == title.lower()) & (
-        func.lower(artists.c.name) == lead_artist.lower()
-    )
+# Edition notes that make another copy of the same album: "(Deluxe Edition)",
+# "[Explicit]", " - 2011 Remaster". Other notes, such as "(Live)", "(Vol. 2)"
+# or "(Taylor's Version)", name a different album and stay.
+EDITION = re.compile(
+    r"\s*[\(\[][^\)\]]*\b(remaster\w*|deluxe|edition|expanded|anniversary|bonus"
+    r"|explicit|clean|mono|stereo|reissue)\b[^\)\]]*[\)\]]"
+    r"|\s+-\s+.*\b(remaster\w*|deluxe|edition|expanded|anniversary|mono|stereo)\b.*$",
+    re.IGNORECASE,
+)
+
+
+def album_key(title: str) -> str:
+    """A title reduced to letters and digits without edition notes, so every
+    copy of one album shares it."""
+    return re.sub(r"[^0-9a-z]+", "", EDITION.sub("", title).casefold())
+
+
+async def twin(
+    session,
+    workspace_id: int,
+    title: str,
+    names: list[str],
+    *,
+    upc: str | None = None,
+    mbid: str | None = None,
+) -> int | None:
+    """The Library album this one is another copy of, or None when it is new:
+    the one linked to the same MusicBrainz release group, else one with the
+    same UPC, else the oldest with the same title, edition notes aside, by one
+    of the same credited artists. Reads only that artist's albums."""
+    if mbid:
+        found = await linked(session, workspace_id, "musicbrainz", mbid)
+        if found and found["album_id"]:
+            return found["album_id"]
+    same = func.lower(artists.c.name).in_(sorted({n.lower() for n in names}))
     if upc:
         same = same | (albums.c.upc == upc)
-    found = (
+    rows = (
         await session.execute(
-            select(albums.c.kicked_on, albums.c.kicked_until)
-            .join(
-                album_artists,
-                (album_artists.c.album_id == albums.c.id)
-                & (album_artists.c.position == 0),
-            )
+            select(albums.c.id, albums.c.title, albums.c.upc)
+            .join(album_artists, album_artists.c.album_id == albums.c.id)
             .join(artists, artists.c.id == album_artists.c.artist_id)
-            .where(
-                albums.c.workspace_id == workspace_id,
-                albums.c.kicked_on.is_not(None),
-                same,
-            )
-            .order_by(albums.c.kicked_on.desc())
-            .limit(1)
+            .where(albums.c.workspace_id == workspace_id, same)
+            .order_by(albums.c.id)
         )
-    ).first()
-    return (found[0], found[1]) if found else None
+    ).all()
+    key = album_key(title)
+    return next((r.id for r in rows if upc and r.upc == upc), None) or next(
+        (r.id for r in rows if key and album_key(r.title) == key), None
+    )

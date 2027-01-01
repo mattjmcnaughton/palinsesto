@@ -17,12 +17,12 @@ Generate and Refine add the albums the Maestro names through the same
 from uuid import UUID
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from palinsesto.domains.genres import genre_from
 from palinsesto.integrations.pacing import SourceError
 from palinsesto.integrations.spotify import SpotifyError
-from palinsesto.models.library import album_artists, albums, artists
+from palinsesto.models.library import albums
 from palinsesto.repositories import desk as repo
 from palinsesto.services.access import RejectionError
 from palinsesto.services.discover import COVER, _album_for
@@ -35,21 +35,6 @@ async def _uuid(session, album_id: int) -> str:
     return str(
         await session.scalar(select(albums.c.uuid).where(albums.c.id == album_id))
     )
-
-
-async def held(session, workspace_id: int, title: str, names: list[str]):
-    """The Library album with this title by one of these artists, or None."""
-    rows = await session.execute(
-        select(albums.c.id, albums.c.title)
-        .join(album_artists, album_artists.c.album_id == albums.c.id)
-        .join(artists, artists.c.id == album_artists.c.artist_id)
-        .where(
-            albums.c.workspace_id == workspace_id,
-            func.lower(artists.c.name).in_([n.lower() for n in names]),
-        )
-        .order_by(albums.c.id)
-    )
-    return next((i for i, t in rows if same_title(t, title)), None)
 
 
 async def look_up(
@@ -68,9 +53,8 @@ async def look_up(
     if group is not None and group.first_release and group.artists:
         names = [name for _, name in group.artists]
         async with sessions() as session:
-            known = await repo.linked(session, workspace["id"], "musicbrainz", mbid)
-            album = (known and known["album_id"]) or await held(
-                session, workspace["id"], group.title, names
+            album = await repo.twin(
+                session, workspace["id"], group.title, names, mbid=mbid
             )
             album_id = album and await _uuid(session, album)
         return {
@@ -106,7 +90,7 @@ async def look_up(
             known = await repo.linked(
                 session, workspace["id"], "spotify", remote["ref"]
             )
-            album = (known and known["album_id"]) or await held(
+            album = (known and known["album_id"]) or await repo.twin(
                 session, workspace["id"], remote["title"], names
             )
             album_id = album and await _uuid(session, album)
@@ -166,8 +150,12 @@ async def add_from_musicbrainz(
     if group is None or not group.first_release or not group.artists:
         return None
     async with sessions() as session:
-        album = await held(
-            session, workspace_id, group.title, [name for _, name in group.artists]
+        album = await repo.twin(
+            session,
+            workspace_id,
+            group.title,
+            [name for _, name in group.artists],
+            mbid=group.mbid,
         )
         if album is not None:
             return await _uuid(session, album)

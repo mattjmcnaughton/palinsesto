@@ -546,7 +546,8 @@ class SpotifyConnection:
         album = await self._call(workspace, api.album(ref))
         async with self.sessions() as session, session.begin():
             await owned_workspace(session, actor, workspace_uuid, lock=True)
-            return await import_remote(session, workspace["id"], album, "search")
+            uuid, _ = await import_remote(session, workspace["id"], album, "search")
+            return uuid
 
     async def start_sync(self, actor, workspace_uuid) -> tuple[UUID, bool]:
         """Queue a library sync, or return the one already running."""
@@ -708,19 +709,35 @@ async def album_uuid(session, album_id) -> UUID:
 
 async def import_remote(
     session, workspace_id, album: RemoteAlbum, matched_by, artist_service="spotify"
-) -> UUID:
-    """A Library album for a Spotify album, reusing an existing link. Caller owns
-    the transaction. Spotify has no album genres, so a new album starts unsorted."""
+) -> tuple[UUID, bool]:
+    """The Library album for a Spotify album, and whether it is new. Caller owns
+    the transaction. An album the Library holds under this Spotify ID, or as
+    another copy (`repo.twin`: another edition, UPC or Spotify ID), is reused,
+    kicked out or not, and gains this link when it has no Spotify link yet.
+    Spotify has no album genres, so a new album starts unsorted."""
     found = await repo.linked(session, workspace_id, "spotify", album.ref)
     if found:
-        return await album_uuid(session, found["album_id"])
-    # A sync never brings back an album kicked out under another Spotify ID;
-    # one the owner adds by hand comes in as asked.
-    kick = None
-    if matched_by == "import" and album.artists:
-        kick = await repo.kicked_twin(
-            session, workspace_id, album.title, album.artists[0][1], album.upc
+        return await album_uuid(session, found["album_id"]), False
+    held = await repo.twin(
+        session,
+        workspace_id,
+        album.title,
+        [name for _, name in album.artists],
+        upc=album.upc,
+    )
+    if held is not None:
+        await session.execute(
+            pg_insert(service_links)
+            .values(
+                workspace_id=workspace_id,
+                album_id=held,
+                service="spotify",
+                ref=album.ref,
+                matched_by=matched_by,
+            )
+            .on_conflict_do_nothing()
         )
+        return await album_uuid(session, held), False
     row = (
         (
             await session.execute(
@@ -734,8 +751,6 @@ async def import_remote(
                     genre="unsorted",
                     upc=album.upc,
                     image_url=album.image_url,
-                    kicked_on=kick and kick[0],
-                    kicked_until=kick and kick[1],
                 )
                 .returning(albums.c.id, albums.c.uuid)
             )
@@ -763,7 +778,7 @@ async def import_remote(
             matched_by=matched_by,
         )
     )
-    return row["uuid"]
+    return row["uuid"], True
 
 
 def sync_step(
@@ -852,7 +867,11 @@ async def import_all(connection, run: JobRun, found: list[RemoteAlbum], source):
             if album.ref in known:
                 continue
             known.add(album.ref)
-            created = await import_remote(session, run.workspace_id, album, "import")
+            created, new_album = await import_remote(
+                session, run.workspace_id, album, "import"
+            )
+            if not new_album:
+                continue
             album_id = await repo.album_id(session, run.workspace_id, created)
             await session.execute(
                 insert(sync_imports).values(
@@ -1317,8 +1336,9 @@ async def import_releases(connection, run: JobRun, found: list) -> int:
     """Import playlist albums MusicBrainz matched, under the Workspace lock.
 
     An album already in the Library under the same MusicBrainz release group,
-    such as one from Discover or one kicked out, gains the Spotify
-    link instead of a twin, and a kicked one stays out. Returns how many were new.
+    such as one from Discover or one kicked out, or as another copy
+    (`repo.twin`), gains the links instead of a twin, and a kicked one stays
+    out. Returns how many were new.
     """
     new = 0
     async with connection.sessions() as session, session.begin():
@@ -1357,7 +1377,7 @@ async def import_releases(connection, run: JobRun, found: list) -> int:
                     .on_conflict_do_nothing()
                 )
                 continue
-            created = await import_remote(
+            created, new_album = await import_remote(
                 session,
                 run.workspace_id,
                 remote_from(ref, release),
@@ -1376,6 +1396,8 @@ async def import_releases(connection, run: JobRun, found: list) -> int:
                 )
                 .on_conflict_do_nothing()
             )
+            if not new_album:
+                continue
             await session.execute(
                 insert(sync_imports).values(
                     workspace_id=run.workspace_id,

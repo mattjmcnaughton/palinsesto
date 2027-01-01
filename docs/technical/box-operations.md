@@ -158,6 +158,25 @@ token, code or secret: `invalid_client`, `redirect_mismatch`, `access_denied`,
 `not_allowlisted`, `premium_required`, `token_revoked`. If owners see
 `secret_unreadable` after a deploy, `CONNECTION_SECRET_KEY` changed.
 
+### Albums held more than once
+
+Imports no longer make copies (`repositories/desk.twin`), but copies made before
+stay until merged. `palinsesto.library_twins` runs as the deployment's own account,
+like the access request list:
+
+```sh
+amp boxes exec mattjmcnaughton/apps --deployment palinsesto --as-app \
+  'cd box-release && PYTHONPATH=site PGSSLROOTCERT=site/certifi/cacert.pem python/bin/python3 -m palinsesto.library_twins --counts'
+```
+
+`--counts` prints only numbers per Workspace: copies, causes, singles and EPs left
+alone, and session entries that would move. With no flag it also lists each album,
+its copies and the copy kept. That reads the owner's Library, so run it only with
+the owner's go-ahead and keep its output out of the repository and logs. `--apply`
+merges everything the dry run lists, in one transaction per Workspace. It is a
+write to production data, so run it only after the owner approves that list
+(CONSTITUTION §7). Neon's 7-day restore window is the way back.
+
 ## Privacy rules for agents
 
 - Do not start Amp threads on the Box against the `palinsesto` deployment, and do

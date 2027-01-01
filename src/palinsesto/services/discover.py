@@ -1115,11 +1115,18 @@ async def _settle(session, row_id: int, **values):
 
 
 async def _album_for(session, workspace_id: int, row) -> tuple[int, bool]:
-    """The Library album for a discovery: one linked to its MusicBrainz ID, or a
-    new one built from the card's facts. Returns (album id, created)."""
-    found = await desk_repo.linked(session, workspace_id, "musicbrainz", row["mbid"])
-    if found and found["album_id"]:
-        return found["album_id"], False
+    """The Library album for a discovery: one linked to its MusicBrainz ID or
+    another copy of it (`twin`), or a new one built from the card's facts.
+    Returns (album id, created)."""
+    found = await desk_repo.twin(
+        session,
+        workspace_id,
+        row["title"],
+        [name for _, name in row["artists"]],
+        mbid=row["mbid"],
+    )
+    if found is not None:
+        return found, False
     album = await session.scalar(
         insert(albums)
         .values(

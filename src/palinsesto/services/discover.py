@@ -982,25 +982,17 @@ async def _known(session, workspace_id: int, mbid: str) -> bool:
 
 
 async def _closed_to(session, workspace_id: int, title: str, names: list[str]) -> bool:
-    """Whether an album with this title by these artists is already in the
-    Library, or one of them was passed on Discover, is blocked, or already has
+    """Whether the Library already holds this album by these artists, as any
+    edition, or one of them was passed on Discover, is blocked, or already has
     a card waiting (one per artist in the queue).
 
     Reads only rows that name one of the artists, so it costs the same however
     long the history; names compare casefolded, as everywhere in Discover."""
     folded = {n.casefold() for n in names}
     lowered = sorted({n.lower() for n in names})
-    held = await session.execute(
-        select(albums.c.title, artists.c.name)
-        .join(album_artists, album_artists.c.album_id == albums.c.id)
-        .join(artists, artists.c.id == album_artists.c.artist_id)
-        .where(
-            albums.c.workspace_id == workspace_id,
-            func.lower(artists.c.name).in_(lowered),
-        )
-    )
-    key = title_key(title)
-    if any(title_key(t) == key and n.casefold() in folded for t, n in held):
+    # Another copy in the Library, edition notes aside; the release group
+    # link is checked before MusicBrainz is asked (`_known`).
+    if await desk_repo.twin(session, workspace_id, title, names):
         return True
     credit = func.jsonb_array_elements(
         discoveries.c.artists, type_=JSONB
